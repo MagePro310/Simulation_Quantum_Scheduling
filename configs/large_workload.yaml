@@ -22,6 +22,8 @@ machines:
 
 scheduling:
   cutting_policy: "greedy"
+  algorithm_params:         # constructor arguments per algorithm name
+    FidelityGNN: {predictor: gnn}   # trained GNN (models/FidelityGNN/); "exact" = its Eq. 1 labels
 
 execution:
   seed: 42
@@ -35,5 +37,18 @@ batch:
     - "Adaptive_FFD"
     - "LPT"
     - "QGroup"
+    - "QuFlex"
+    - "MILQ"
+    - "SCIM_MILQ_Meta"
+    - "SCIM_MILQ_RL"
+    - "QCOEM"
+    - "ResourceAware"
+    - "FidelityGNN"
+    - "Qonductor"
+    - "QOS"
+    - "Ravi"
+    - "Appel"
+    - "DRLQ"
+    - "QFOR"
   auto_compare: true
   output_dir: "results"

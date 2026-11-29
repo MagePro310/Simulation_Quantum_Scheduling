@@ -1,0 +1,205 @@
+"""Calibration-based estimates shared by the paper algorithms (QGroup, MILQ, ...).
+
+Papers that schedule on device data (gate durations, error rates) need the job compiled
+for each candidate machine. These helpers compile exactly as the execution phase does
+(`CircuitPreparation.prepare_batch`), so an estimate and the run it predicts use the same
+transpiled circuit. They are separate from `utils/timing.py::estimate_job_duration`,
+the pre-compilation proxy that FFD and LPT use by design.
+"""
+
+from __future__ import annotations
+
+import math
+
+from qiskit import QuantumCircuit
+
+from source.models.job import JobInfo
+from source.models.machine import MachineCharacteristic
+from source.utils.timing import num_circuit_runs, shots_duration
+
+# Transpiler seed for estimates; the engine uses execution.seed for the real run
+ESTIMATE_SEED = 0
+# Per-shot time (seconds per layer) for a machine without calibration data (unit tests)
+UNCALIBRATED_LAYER_TIME = 1e-7
+DEFAULT_SHOTS = 1024
+
+
+def representative_circuit(job_info: JobInfo) -> QuantumCircuit:
+    """The circuit run per shot: a cut subcircuit's first subexperiment, else the job's."""
+    if getattr(job_info, "subexperiments", None):
+        return job_info.subexperiments[0]
+    return job_info.circuit
+
+
+def is_calibrated(machine: MachineCharacteristic) -> bool:
+    """True if the machine has a backend target to compile against."""
+    backend = machine.quantum_machine
+    return backend is not None and getattr(backend, "target", None) is not None
+
+
+def compile_jobs(machine: MachineCharacteristic, jobs: dict[str, JobInfo]):
+    """Compile jobs together exactly as the execution phase composes a batch."""
+    from source.flow.execution.circuit_composer import CircuitPreparation
+
+    return CircuitPreparation().prepare_batch(machine, jobs, seed=ESTIMATE_SEED)
+
+
+def fits(job_info: JobInfo, machine: MachineCharacteristic) -> bool:
+    """True if the job's circuit fits the machine's capacity (and its backend's width)."""
+    circuit = representative_circuit(job_info)
+    backend_width = getattr(machine.quantum_machine, "num_qubits", machine.capacity)
+    return circuit.num_qubits <= min(machine.capacity, backend_width)
+
+
+def processing_time(job_info: JobInfo, machine: MachineCharacteristic) -> float:
+    """Seconds the engine needs to run the job alone on the machine.
+
+    The engine's own model: shots x (transpiled duration per shot + rep_delay), once per
+    circuit the job runs (every QPD subexperiment of a cut subcircuit). A machine without
+    calibration falls back to a depth proxy per shot.
+    """
+    circuit = representative_circuit(job_info)
+    if is_calibrated(machine):
+        single = JobInfo(job_name=job_info.job_name, circuit=circuit, num_qubits=circuit.num_qubits)
+        per_shot = compile_jobs(machine, {job_info.job_name or "job": single}).duration_per_shot
+    else:
+        per_shot = max(circuit.depth(), 1) * UNCALIBRATED_LAYER_TIME
+    shots = job_info.shots or DEFAULT_SHOTS
+    return shots_duration(per_shot, shots, machine.rep_delay) * num_circuit_runs(job_info)
+
+
+_NON_OPERATIONS = ("barrier", "delay")
+
+
+def _calibration(target, instruction, compiled):
+    """(duration, error) of one instruction from the backend target; (None, None) if absent."""
+    qargs = tuple(compiled.find_bit(q).index for q in instruction.qubits)
+    try:
+        properties = target[instruction.operation.name][qargs]
+    except (KeyError, TypeError):
+        return None, None
+    if properties is None:
+        return None, None
+    return properties.duration, properties.error
+
+
+def critical_path_gate_time(compiled: QuantumCircuit, target, include_measure: bool = False) -> float:
+    """Seconds along the critical path of a compiled circuit, summing calibrated gate lengths.
+
+    Each operation starts when all its qubits are free; the result is the latest finish.
+    Barriers and delays are skipped, and measurements too unless include_measure.
+    """
+    ready = [0.0] * compiled.num_qubits
+    for instruction in compiled.data:
+        name = instruction.operation.name
+        if name in _NON_OPERATIONS or (name == "measure" and not include_measure):
+            continue
+        qubits = [compiled.find_bit(q).index for q in instruction.qubits]
+        if not qubits:
+            continue
+        duration, _ = _calibration(target, instruction, compiled)
+        finish = max(ready[q] for q in qubits) + (duration or 0.0)
+        for q in qubits:
+            ready[q] = finish
+    return max(ready, default=0.0)
+
+
+def success_probability(compiled: QuantumCircuit, target, include_readout: bool = True) -> float:
+    """Product of (1 - calibrated error) over every operation of a compiled circuit,
+    readout included unless `include_readout` is False (the ESP / EPST estimate)."""
+    probability = 1.0
+    for instruction in compiled.data:
+        if instruction.operation.name in _NON_OPERATIONS:
+            continue
+        if not include_readout and instruction.operation.name == "measure":
+            continue
+        _, error = _calibration(target, instruction, compiled)
+        probability *= 1.0 - (error or 0.0)
+    return probability
+
+
+def compile_alone(job_info: JobInfo, machine: MachineCharacteristic) -> QuantumCircuit:
+    """The job's representative circuit compiled alone for the machine, as the engine would."""
+    circuit = representative_circuit(job_info)
+    single = JobInfo(job_name=job_info.job_name, circuit=circuit, num_qubits=circuit.num_qubits)
+    return compile_jobs(machine, {job_info.job_name or "job": single}).transpiled_circuit
+
+
+_NOT_GATES = ("barrier", "delay", "measure", "reset")
+
+
+def mean_gate_errors(target) -> tuple[float, float]:
+    """Device-average (one-qubit, two-qubit) gate error over every calibrated instance."""
+    one, two = [], []
+    for name in target.operation_names:
+        if name in _NOT_GATES:
+            continue
+        for qargs, properties in (target[name] or {}).items():
+            if qargs is None or properties is None or properties.error is None:
+                continue
+            (one if len(qargs) == 1 else two if len(qargs) == 2 else []).append(properties.error)
+    mean = lambda values: sum(values) / len(values) if values else 0.0  # noqa: E731
+    return mean(one), mean(two)
+
+
+def mean_durations(target) -> tuple[float, float, float]:
+    """Device-average (one-qubit gate, two-qubit gate, measurement) duration in seconds."""
+    one, two, measure = [], [], []
+    for name in target.operation_names:
+        if name in _NOT_GATES and name != "measure":
+            continue
+        for qargs, properties in (target[name] or {}).items():
+            if qargs is None or properties is None or not properties.duration:
+                continue
+            bucket = measure if name == "measure" else one if len(qargs) == 1 else two if len(qargs) == 2 else None
+            if bucket is not None:
+                bucket.append(properties.duration)
+    mean = lambda values: sum(values) / len(values) if values else 0.0  # noqa: E731
+    return mean(one), mean(two), mean(measure)
+
+
+def gate_counts(compiled: QuantumCircuit) -> tuple[int, int]:
+    """(one-qubit, two-qubit) gate counts of a compiled circuit, measurements excluded."""
+    one = two = 0
+    for instruction in compiled.data:
+        if instruction.operation.name in _NOT_GATES:
+            continue
+        arity = len(instruction.qubits)
+        one += arity == 1
+        two += arity == 2
+    return one, two
+
+
+def per_job_success_probability(machine: MachineCharacteristic, jobs: dict[str, JobInfo]) -> dict[str, float]:
+    """Success probability of each job when the jobs are compiled together on the machine.
+
+    The jobs are composed as the engine composes a batch (in dict order). An operation
+    counts against every job owning one of its physical qubits, where a job owns the
+    physical qubits its virtual qubits start and end on (routing SWAPs between two jobs
+    count against both). Returns 1.0 for every job on an uncalibrated machine.
+    """
+    if not is_calibrated(machine):
+        return {name: 1.0 for name in jobs}
+    target = machine.quantum_machine.target
+    compiled = compile_jobs(machine, jobs).transpiled_circuit
+    initial = compiled.layout.initial_index_layout(filter_ancillas=True)
+    final = compiled.layout.final_index_layout(filter_ancillas=True)
+    owner: dict[int, set[str]] = {}
+    offset = 0
+    for name, info in jobs.items():
+        for virtual in range(offset, offset + info.circuit.num_qubits):
+            for physical in (initial[virtual], final[virtual]):
+                owner.setdefault(physical, set()).add(name)
+        offset += info.circuit.num_qubits
+
+    log_success = {name: 0.0 for name in jobs}
+    for instruction in compiled.data:
+        if instruction.operation.name in _NON_OPERATIONS:
+            continue
+        _, error = _calibration(target, instruction, compiled)
+        if error is None:
+            continue
+        qargs = [compiled.find_bit(q).index for q in instruction.qubits]
+        for name in set().union(*(owner.get(q, set()) for q in qargs)):
+            log_success[name] += math.log(max(1.0 - error, 1e-12))
+    return {name: math.exp(value) for name, value in log_success.items()}

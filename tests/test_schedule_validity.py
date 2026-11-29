@@ -1,10 +1,23 @@
-"""Behaviour tests for LPT and QGroup schedules."""
+"""Behaviour tests for LPT and the paper algorithms' schedules."""
 
 import pytest
 from qiskit import QuantumCircuit
 
+from source.algorithm.heuristic.appel import Appel
+from source.algorithm.heuristic.drlq import DRLQ
+from source.algorithm.heuristic.qfor import QFOR
+from source.algorithm.heuristic.scim_milq_rl import SCIM_MILQ_RL
+from source.algorithm.heuristic.fidelity_gnn import FidelityGNN
 from source.algorithm.heuristic.lpt import LPT
+from source.algorithm.heuristic.milq import MILQ
+from source.algorithm.heuristic.qcoem import QCOEM
+from source.algorithm.heuristic.qonductor import Qonductor
+from source.algorithm.heuristic.qos import QOS
+from source.algorithm.heuristic.ravi import Ravi
+from source.algorithm.heuristic.scim_milq_meta import SCIM_MILQ_Meta
+from source.algorithm.heuristic.resource_aware import ResourceAware
 from source.algorithm.heuristic.qgroup import QGroup, qgroup
+from source.algorithm.heuristic.quflex import QuFlex
 from source.flow.runner import run_pipeline
 from source.models.job import JobInfo, SchedulerJobInfo
 from source.models.machine import MachineCharacteristic
@@ -43,12 +56,16 @@ def _machines(*capacities: int) -> dict[str, MachineCharacteristic]:
 WORKLOAD = (("a", 5, 10), ("b", 3, 8), ("c", 2, 5), ("d", 2, 3), ("e", 4, 1))
 
 
-@pytest.mark.parametrize("algorithm", [LPT, QGroup])
+@pytest.mark.parametrize("algorithm", [LPT, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, Qonductor, QOS, Ravi, Appel, DRLQ, QFOR])
 def test_every_job_is_assigned_to_a_machine_it_fits(algorithm):
     machines = _machines(5, 5)
     result = algorithm().execute(_jobs(*WORKLOAD), machines)
 
-    assert set(result) == {spec[0] for spec in WORKLOAD}
+    # Every submitted job runs, whole or (QuFlex) as the subcircuits it was cut into
+    parents = {j.job_information.parent_job.job_name for j in result.values() if j.job_information.parent_job}
+    assert parents.isdisjoint(result)
+    whole = {name for name, j in result.items() if j.job_information.parent_job is None}
+    assert whole | parents == {spec[0] for spec in WORKLOAD}
     for job in result.values():
         assert job.assigned_machine in machines
         assert job.dispatch_order is not None
@@ -116,7 +133,7 @@ def test_qgroup_jobs_only_depend_on_earlier_groups_on_their_machine():
             assert earlier.dispatch_order < job.dispatch_order
 
 
-@pytest.mark.parametrize("algorithm", ["LPT", "QGroup"])
+@pytest.mark.parametrize("algorithm", ["LPT", "QGroup", "QuFlex", "MILQ", "SCIM_MILQ_Meta", "SCIM_MILQ_RL", "QCOEM", "ResourceAware", "FidelityGNN", "Qonductor", "QOS", "Ravi", "Appel", "DRLQ", "QFOR"])
 def test_schedule_runs_end_to_end_with_a_cut_job(algorithm):
     config = SimulationConfig(
         workload=WorkloadConfig(

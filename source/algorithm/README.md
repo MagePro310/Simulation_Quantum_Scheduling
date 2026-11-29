@@ -16,6 +16,21 @@ The [`source/algorithm/`](.) directory hosts scheduling algorithms for the quant
   - [`cut_and_shoot.py`](heuristic/cut_and_shoot.py): Cut&Shoot (cut every circuit, then split each fragment's shots across machines).
   - [`lpt.py`](heuristic/lpt.py): Longest Processing Time first.
   - [`qgroup.py`](heuristic/qgroup.py): QGroup (Clustering + MILP, IEEE QCE 2024).
+  - [`quflex.py`](heuristic/quflex.py): QuFlex (Kulkarni et al., SCI 2025): QGroup grouping with the Eq. 6 capacity cost, plus Algorithm 1's adaptive cutting of a job whose subcircuits fit the idle qubit slots (Eqs. 7-8); subclass of QGroup.
+  - [`milq.py`](heuristic/milq.py): MILQ (time-indexed MILP for makespan, Seitz et al., arXiv:2311.17490).
+  - [`scim_milq_meta.py`](heuristic/scim_milq_meta.py): SCIM_MILQ_Meta, the scatter search of SCIM MILQ (Seitz et al., QCE 2024, arXiv:2404.03512): cut-choice-seeded FFD population, swap/move and worst-to-best-machine moves, elite plus most-diverse selection.
+  - [`resource_aware.py`](heuristic/resource_aware.py): ResourceAware (per-job intact / cut-on-one-QPU / cut-across-QPUs plan choice, Howe et al., arXiv:2610.30482).
+  - [`qonductor.py`](heuristic/qonductor.py): Qonductor quantum scheduler (NSGA-II fidelity vs JCT, pseudo-weight selection, Giortamis et al., SC 2025).
+  - [`qos.py`](heuristic/qos.py): QOS estimator + compatibility multi-programmer + balanced scheduler (Giortamis et al., OSDI 2025), error mitigator left out.
+  - [`ravi.py`](heuristic/ravi.py): Ravi et al., QCE 2021 (utility = fidelity − normalised queue time; Only-Fid / Only-WT baselines as `policy`).
+  - [`appel.py`](heuristic/appel.py): Appel, arXiv:2611.27927 (training-free predicted post-transpilation ESP, tau filter, earliest completion, compile-and-recheck with rollback).
+  - [`fidelity_gnn.py`](heuristic/fidelity_gnn.py): FidelityGNN, Fulginiti et al., arXiv:2609.09980 (GNN-predicted fidelity vs load share, Eq. 3; `predictor="exact"` until a model is trained).
+  - [`scim_milq_rl.py`](heuristic/scim_milq_rl.py): SCIM_MILQ_RL, the PPO agent of SCIM MILQ (Cut/Move/Swap/Terminate on an FFD timeslot schedule). Needs a trained policy.
+  - [`drlq.py`](heuristic/drlq.py): DRLQ, Nguyen et al., IEEE CLOUD 2024 (Rainbow DQN task placement on the QSimPy env). Needs a trained network.
+  - [`qfor.py`](heuristic/qfor.py): QFOR, Nguyen et al., ACM TQC 2026 (PPO, calibrated fidelity vs time reward). Needs a trained policy.
+  - [`learning/`](learning/): models, gym environments and checkpoint loading of the learned algorithms.
+  - [`qcoem.py`](heuristic/qcoem.py): QCOEM (NSGA-II/III over task-to-QPU assignments + AASF selection, Pham et al., arXiv:2607.25358).
+- [`estimators.py`](estimators.py): Calibration-based estimates shared by paper algorithms (compile as the engine does, per-machine processing time).
 
 ---
 

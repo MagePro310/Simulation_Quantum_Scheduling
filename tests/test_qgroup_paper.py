@@ -147,3 +147,20 @@ def test_job_spanning_two_workloads_runs_as_two_shards_and_merges():
     ]
     assert results["long"].status == "SUCCEEDED" and results["long"].completed_shots == 2048
     assert phase.execution_summary.succeeded_jobs == 3
+
+
+def test_heterogeneous_cluster_with_a_job_wider_than_some_machines():
+    """Runtimes are asked for every job on every machine type, even where it can't fit."""
+    from source.simulator import FakeJakartaV2
+
+    machines = {
+        **_belem(),
+        "jakarta": MachineCharacteristic(name="jakarta", quantum_machine=FakeJakartaV2(), capacity=7),
+    }
+    origin = {
+        "wide": _job("wide", "ghz", 7).job_information,
+        "small": _job("small", "ghz", 2).job_information,
+    }
+    scheduled = SchedulePhase(algorithm=QGroup()).execute(origin, machines, ResultOfSchedule())
+    assert scheduled["wide"].assigned_machine == "jakarta"
+    assert set(scheduled) == {"wide", "small"}

@@ -46,6 +46,17 @@ pip install -e .
   # Refuses rows from different setups unless you pass --allow-incompatible
   ```
 
+### 3. Paper Experiments
+
+The full experiment matrix (scenarios S1-S4, circuit families, seeds, factor sweeps) lives
+in [`experiments/`](experiments/README.md): a `smoke` and a `local` suite for a laptop, and
+a `full` suite of about 22040 runs for a compute server.
+
+```bash
+python experiments/run_experiments.py --suite smoke --workers 4
+python experiments/summarize.py experiments/results/smoke/runs.csv
+```
+
 ---
 
 ## Project Structure

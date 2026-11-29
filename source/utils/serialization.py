@@ -18,6 +18,7 @@ def serialize_result(capture_result_schedule: ResultOfSchedule) -> dict[str, Any
         "name_schedule": capture_result_schedule.name_schedule,
         "schedule_latency": capture_result_schedule.schedule_latency,
         "cutting_time": capture_result_schedule.cutting_time,
+        "setup_time": capture_result_schedule.setup_time,
         "exceed_cutting_policy": capture_result_schedule.exceed_cutting_policy,
         "optional_cutting": capture_result_schedule.optional_cutting,
         "optional_cutting_policy": capture_result_schedule.optional_cutting_policy,
@@ -117,6 +118,8 @@ def print_schedule_result(
     print(f"  • Queue / Backfill Policy : {queue_policy}")
     print(f"  • Schedule Latency        : {latency:.6f} s (decision only)")
     print(f"  • Cutting Time            : {capture_result_schedule.cutting_time:.6f} s (subexperiment generation)")
+    if capture_result_schedule.setup_time:
+        print(f"  • Setup Time              : {capture_result_schedule.setup_time:.6f} s (model loading, before latency)")
     print(f"  • Target Workload         : {num_circuits} circuits ({circ_type}), avg {avg_qubits:.1f} qubits")
     print(f"  • Target Machines         : {machines_str}")
 

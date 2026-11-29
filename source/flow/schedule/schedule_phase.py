@@ -68,6 +68,13 @@ class SchedulePhase:
         # back until timing ends, so printing doesn't count towards the latency.
         algo_name = getattr(self.algorithm, "__class__", type("Default", (), {})).__name__
         print(f"Executing scheduling algorithm: {algo_name}")
+        # An algorithm may load what it needs before the clock starts (prepare(machines)):
+        # trained models and their libraries, a one-off cost reported as setup_time
+        prepare = getattr(self.algorithm, "prepare", None)
+        setup_started = time.perf_counter()
+        if callable(prepare):
+            prepare(machines)
+        capture_result_schedule.setup_time = time.perf_counter() - setup_started if callable(prepare) else 0.0
         SchedulingCutterHelper.reset_generation_time()
         held_output = io.StringIO()
         with contextlib.redirect_stdout(held_output):

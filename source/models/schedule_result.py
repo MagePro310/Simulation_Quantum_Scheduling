@@ -56,6 +56,7 @@ class ResultOfSchedule:
     name_schedule: str = ""
     schedule_latency: float = 0.0  # Algorithm decision time, without subexperiment generation
     cutting_time: float = 0.0  # Subexperiment generation time, PreSchedule and algorithm
+    setup_time: float = 0.0  # Algorithm's prepare() before timing: loading trained models, not in latency
     exceed_cutting_policy: str = "greedy"
     optional_cutting: bool = False
     optional_cutting_policy: str | None = None

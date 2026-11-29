@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Aggregate a runs.csv from run_experiments.py into the paper's tables.
+
+Writes next to the CSV:
+- summary.csv: per experiment x scenario x benchmark x factors x algorithm, the number
+  of seeds and mean, standard deviation and 95% confidence half-width of each metric,
+  plus the success rate (succeeded jobs / submitted jobs).
+- ranks.csv: per block (experiment x scenario x benchmark x factors) and metric, the
+  Friedman test across algorithms over the seeds every algorithm completed, and each
+  algorithm's average rank (1 = best), as used for critical-difference diagrams.
+
+Time and fidelity averages only cover succeeded jobs (see the paper's metric
+definitions), so read them together with success_rate.
+
+    python experiments/summarize.py experiments/results/local/runs.csv
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+from collections import defaultdict
+import json
+import math
+from pathlib import Path
+import sys
+
+import numpy as np
+from scipy import stats
+
+# metric -> True if lower is better
+METRICS = {
+    "makespan": True,
+    "average_turnaround_time": True,
+    "average_waiting_time": True,
+    "average_fidelity": False,
+    "cluster_qubit_utilization": False,
+    "total_cutting_overhead": True,
+    "crosstalk_exposure": True,
+    "schedule_latency": True,
+    "cutting_time": True,
+    "setup_time": True,
+    "success_rate": False,
+}
+BLOCK = ("experiment", "scenario", "benchmark", "factors")
+
+
+def _float(value: str) -> float | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def load(csv_path: Path) -> list[dict]:
+    """Rows of successful runs, the last attempt of each run_id."""
+    latest: dict[str, dict] = {}
+    with open(csv_path, newline="", encoding="utf-8") as f:
+        for row in csv.DictReader(f):
+            latest[row["run_id"]] = row
+    rows = []
+    for row in latest.values():
+        if row["process_status"] != "SUCCESS":
+            continue
+        submitted = sum(int(row[k] or 0) for k in ("succeeded_jobs", "failed_jobs", "blocked_jobs"))
+        row["success_rate"] = str(int(row["succeeded_jobs"] or 0) / submitted) if submitted else ""
+        rows.append(row)
+    return rows
+
+
+def _ci95(values: np.ndarray) -> float:
+    if len(values) < 2:
+        return float("nan")
+    return float(stats.t.ppf(0.975, len(values) - 1) * values.std(ddof=1) / math.sqrt(len(values)))
+
+
+def summarize(rows: list[dict]) -> list[dict]:
+    groups: dict[tuple, list[dict]] = defaultdict(list)
+    for row in rows:
+        groups[tuple(row[k] for k in BLOCK) + (row["algorithm"],)].append(row)
+    out = []
+    for key, members in sorted(groups.items()):
+        record = dict(zip(BLOCK + ("algorithm",), key))
+        record["seeds"] = len(members)
+        for metric in METRICS:
+            values = np.array([v for v in (_float(m[metric]) for m in members) if v is not None])
+            record[f"{metric}_mean"] = float(values.mean()) if len(values) else ""
+            record[f"{metric}_std"] = float(values.std(ddof=1)) if len(values) > 1 else ""
+            record[f"{metric}_ci95"] = _ci95(values) if len(values) > 1 else ""
+        out.append(record)
+    return out
+
+
+def rank(rows: list[dict]) -> list[dict]:
+    blocks: dict[tuple, dict[str, dict[str, dict]]] = defaultdict(lambda: defaultdict(dict))
+    for row in rows:
+        blocks[tuple(row[k] for k in BLOCK)][row["seed"]][row["algorithm"]] = row
+    out = []
+    for block, by_seed in sorted(blocks.items()):
+        algorithms = sorted({a for seed_rows in by_seed.values() for a in seed_rows})
+        complete = [seed_rows for seed_rows in by_seed.values() if set(seed_rows) == set(algorithms)]
+        for metric, lower_is_better in METRICS.items():
+            table = []
+            for seed_rows in complete:
+                values = [_float(seed_rows[a][metric]) for a in algorithms]
+                if all(v is not None for v in values):
+                    table.append(values)
+            record = dict(zip(BLOCK, block))
+            record.update({"metric": metric, "seeds": len(table)})
+            if len(table) >= 2 and len(algorithms) >= 3:
+                data = np.array(table)
+                ranks = stats.rankdata(data if lower_is_better else -data, axis=1)
+                for algorithm, average in zip(algorithms, ranks.mean(axis=0)):
+                    record[f"rank_{algorithm}"] = float(average)
+                if np.ptp(data, axis=1).any():
+                    record["friedman_p"] = float(stats.friedmanchisquare(*data.T).pvalue)
+                else:
+                    record["friedman_p"] = 1.0
+            out.append(record)
+    return out
+
+
+def _write(path: Path, records: list[dict]) -> None:
+    fields: list[str] = []
+    for record in records:
+        fields += [k for k in record if k not in fields]
+    with open(path, "w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(records)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("csv", type=Path)
+    args = parser.parse_args()
+
+    rows = load(args.csv)
+    if not rows:
+        print("No successful runs in", args.csv)
+        return 1
+    summary = summarize(rows)
+    ranks = rank(rows)
+    _write(args.csv.parent / "summary.csv", summary)
+    _write(args.csv.parent / "ranks.csv", ranks)
+
+    print(f"{len(rows)} successful runs -> {args.csv.parent / 'summary.csv'}, {args.csv.parent / 'ranks.csv'}")
+    print(f"\n{'block':70s} {'algorithm':13s} {'seeds':>5s} {'makespan':>16s} {'fidelity':>16s} {'success':>8s}")
+    for r in summary:
+        factors = json.loads(r["factors"] or "{}")
+        block = "/".join(str(r[k]) for k in BLOCK[:3]) + "".join(
+            f" {name.split('.')[-1]}={value}" for name, value in factors.items()
+        )
+        mk = f"{r['makespan_mean']:.3f}±{r['makespan_ci95']:.3f}" if r["makespan_ci95"] != "" else f"{r['makespan_mean']:.3f}"
+        fid = f"{r['average_fidelity_mean']:.4f}±{r['average_fidelity_ci95']:.4f}" if r["average_fidelity_ci95"] != "" else f"{r['average_fidelity_mean']:.4f}"
+        print(f"{block[:70]:70s} {r['algorithm']:13s} {r['seeds']:5d} {mk:>16s} {fid:>16s} {r['success_rate_mean']:8.3f}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

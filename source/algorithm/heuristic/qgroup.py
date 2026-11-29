@@ -17,6 +17,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from scipy.sparse import coo_matrix
 
 from source.algorithm.common import merge_dependencies
+from source.algorithm.estimators import compile_jobs, per_job_success_probability, representative_circuit
 from source.models.job import JobInfo, SchedulerJobInfo
 from source.models.machine import MachineCharacteristic
 from source.algorithm.registry import register_algorithm
@@ -498,9 +499,8 @@ def qgroup(
 # Framework Integration
 # ============================================================================
 
-# Seed for the compilations QGroup runs to estimate runtimes and EPST. They only feed
-# estimates; the execution phase compiles every batch again with the run's own seed.
-_ESTIMATE_SEED = 0
+# Compilations for runtimes and EPST use estimators.ESTIMATE_SEED; the execution phase
+# compiles every batch again with the run's own seed.
 # Per-shot runtime proxy (seconds per layer) for a machine without calibration data
 _UNCALIBRATED_LAYER_TIME = 1e-7
 
@@ -635,16 +635,12 @@ class QGroup:
     @staticmethod
     def _representative_circuit(job_info: JobInfo):
         """The circuit run per shot: a cut subcircuit's first subexperiment, else the job's."""
-        if getattr(job_info, "subexperiments", None):
-            return job_info.subexperiments[0]
-        return job_info.circuit
+        return representative_circuit(job_info)
 
     @staticmethod
     def _compiled(machine: MachineCharacteristic, jobs: dict[str, JobInfo]):
         """Compile jobs together exactly as the execution phase composes a batch."""
-        from source.flow.execution.circuit_composer import CircuitPreparation
-
-        return CircuitPreparation().prepare_batch(machine, jobs, seed=_ESTIMATE_SEED)
+        return compile_jobs(machine, jobs)
 
     def _runtime_callback(self, job: QGroupJob, machine: QGroupMachine) -> float:
         """Per-shot runtime T in seconds: calibrated gate times added up (paper Sec. V-A)."""
@@ -654,7 +650,12 @@ class QGroup:
             framework_machine = self._machines[machine.id]
             backend = framework_machine.quantum_machine
             circuit = self._representative_circuit(info)
-            if backend is None or getattr(backend, "target", None) is None:
+            too_wide = circuit.num_qubits > min(
+                framework_machine.capacity, getattr(backend, "num_qubits", framework_machine.capacity)
+            )
+            if backend is None or getattr(backend, "target", None) is None or too_wide:
+                # Algorithm 4 asks for every job on every machine type; a job wider than
+                # the machine is never eligible there, so a proxy is enough
                 seconds = max(circuit.depth(), 1) * _UNCALIBRATED_LAYER_TIME
             else:
                 compiled = self._compiled(framework_machine, {job.id: info.__class__(
@@ -681,48 +682,12 @@ class QGroup:
         if key in self._epst_cache:
             return self._epst_cache[key]
 
-        framework_machine = self._machines[machine_id]
-        backend = framework_machine.quantum_machine
-        if backend is None or getattr(backend, "target", None) is None:
-            self._epst_cache[key] = {job_id: 1.0 for job_id in job_ids}
-            return self._epst_cache[key]
-
-        ordered = [job_id for job_id in self._jobs if job_id in job_ids]
         jobs = {}
-        for job_id in ordered:
+        for job_id in (job_id for job_id in self._jobs if job_id in job_ids):
             info = self._jobs[job_id].job_information
             circuit = self._representative_circuit(info)
             jobs[job_id] = info.__class__(job_name=job_id, circuit=circuit, num_qubits=circuit.num_qubits)
-        prepared = self._compiled(framework_machine, jobs)
-        compiled = prepared.transpiled_circuit
-
-        # Physical qubits of each job: where its virtual qubits start and end
-        initial = compiled.layout.initial_index_layout(filter_ancillas=True)
-        final = compiled.layout.final_index_layout(filter_ancillas=True)
-        owner: dict[int, set[str]] = {}
-        offset = 0
-        for job_id in ordered:
-            width = jobs[job_id].circuit.num_qubits
-            for virtual in range(offset, offset + width):
-                for physical in (initial[virtual], final[virtual]):
-                    owner.setdefault(physical, set()).add(job_id)
-            offset += width
-
-        log_success = {job_id: 0.0 for job_id in ordered}
-        for instruction in compiled.data:
-            name = instruction.operation.name
-            if name in ("delay", "barrier"):
-                continue
-            qargs = tuple(compiled.find_bit(q).index for q in instruction.qubits)
-            try:
-                error = backend.target[name][qargs].error or 0.0
-            except (KeyError, TypeError):
-                continue
-            touched = set().union(*(owner.get(q, set()) for q in qargs))
-            for job_id in touched:
-                log_success[job_id] += log(max(1.0 - error, 1e-12))
-
-        self._epst_cache[key] = {job_id: exp(value) for job_id, value in log_success.items()}
+        self._epst_cache[key] = per_job_success_probability(self._machines[machine_id], jobs)
         return self._epst_cache[key]
 
     def _fidelity_callback(self, job: QGroupJob, machine: QGroupMachine, schedule: QGroupSchedule) -> float:

@@ -35,47 +35,51 @@ def _worker_task(algo_name: str, config: dict[str, Any]) -> dict[str, Any]:
     return run_pipeline(algorithm=algo_name, config=config)
 
 
+RESULT_HEADERS = [
+    "run_index",
+    "algorithm",
+    "start_timestamp",
+    "end_timestamp",
+    "process_status",
+    "error_message",
+    "num_circuits",
+    "name_circuits",
+    "average_qubits",
+    "name_machines",
+    "name_schedule",
+    "schedule_latency",
+    "cutting_time",
+    "setup_time",
+    "makespan",
+    "average_turnaround_time",
+    "average_waiting_time",
+    "average_fidelity",
+    "cluster_qubit_utilization",
+    "total_cutting_overhead",
+    "crosstalk_exposure",
+    "succeeded_jobs",
+    "failed_jobs",
+    "blocked_jobs",
+    "rejected_jobs",
+    "cutting_policy",
+    "optional_cutting",
+    "optional_cutting_policy",
+    "shot_distribution",
+    "machines_json",
+    "batches_json",
+    "workload_fingerprint",
+    "machine_config",
+    "seed",
+    "queue_policy",
+    "dependency_versions",
+    "git_commit",
+    "config_json",
+]
+
+
 def create_csv_with_header(csv_path: Path) -> None:
     """Create CSV file with header row for batch results."""
-    headers = [
-        "run_index",
-        "algorithm",
-        "start_timestamp",
-        "end_timestamp",
-        "process_status",
-        "error_message",
-        "num_circuits",
-        "name_circuits",
-        "average_qubits",
-        "name_machines",
-        "name_schedule",
-        "schedule_latency",
-        "cutting_time",
-        "makespan",
-        "average_turnaround_time",
-        "average_waiting_time",
-        "average_fidelity",
-        "cluster_qubit_utilization",
-        "total_cutting_overhead",
-        "crosstalk_exposure",
-        "succeeded_jobs",
-        "failed_jobs",
-        "blocked_jobs",
-        "rejected_jobs",
-        "cutting_policy",
-        "optional_cutting",
-        "optional_cutting_policy",
-        "shot_distribution",
-        "machines_json",
-        "batches_json",
-        "workload_fingerprint",
-        "machine_config",
-        "seed",
-        "queue_policy",
-        "dependency_versions",
-        "git_commit",
-        "config_json",
-    ]
+    headers = RESULT_HEADERS
 
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=headers)
@@ -93,6 +97,22 @@ def append_result_row(
     result_data: dict[str, Any] | None,
 ) -> None:
     """Append one result row to the CSV file using direct fallbacks."""
+    row = build_result_row(run_index, algorithm, start_time, end_time, status, error_message, result_data)
+    with open(csv_path, "a", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=row.keys())
+        writer.writerow(row)
+
+
+def build_result_row(
+    run_index: int,
+    algorithm: str,
+    start_time: str,
+    end_time: str,
+    status: str,
+    error_message: str | None,
+    result_data: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """One CSV row (keys in RESULT_HEADERS order) from a serialized pipeline result."""
     data = result_data or {}
     exec_summary = data.get("execution_summary") or {}
 
@@ -110,6 +130,7 @@ def append_result_row(
         "name_schedule": data.get("name_schedule", ""),
         "schedule_latency": data.get("schedule_latency", ""),
         "cutting_time": data.get("cutting_time", ""),
+        "setup_time": data.get("setup_time", ""),
         "makespan": exec_summary.get("makespan", ""),
         "average_turnaround_time": exec_summary.get("average_turnaround_time", ""),
         "average_waiting_time": exec_summary.get("average_waiting_time", ""),
@@ -137,10 +158,7 @@ def append_result_row(
         "git_commit": data.get("git_commit", ""),
         "config_json": json.dumps(data["config"]) if "config" in data else "",
     }
-
-    with open(csv_path, "a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=row.keys())
-        writer.writerow(row)
+    return row
 
 
 def main() -> int:

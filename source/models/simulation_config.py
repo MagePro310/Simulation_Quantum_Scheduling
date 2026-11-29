@@ -71,6 +71,9 @@ class SchedulingConfig:
     # Cut budget: most subexperiments per subcircuit a cut may need (6 per cut CNOT).
     # Optional cuts over budget are skipped; oversized jobs over budget are rejected.
     max_subexperiments: int = 216
+    # Constructor arguments per algorithm name, e.g. {"MILQ": {"time_limit": 300}}.
+    # run_pipeline passes them when the algorithm is given by name.
+    algorithm_params: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.cutting_policy = self.cutting_policy.lower()
@@ -89,6 +92,10 @@ class SchedulingConfig:
         return cls(
             cutting_policy=data.get("cutting_policy", "greedy"),
             max_subexperiments=int(data.get("max_subexperiments", 216)),
+            algorithm_params={
+                str(name): dict(params or {})
+                for name, params in (data.get("algorithm_params") or {}).items()
+            },
         )
 
 
@@ -140,7 +147,7 @@ class BatchConfig:
     """Configuration for batch simulation runner and automated reporting."""
 
     algorithms: list[str] = field(
-        default_factory=lambda: ["FFD", "FFD_v2", "Adaptive_FFD", "LPT", "QGroup"]
+        default_factory=lambda: ["FFD", "FFD_v2", "Adaptive_FFD", "LPT", "QGroup", "QuFlex", "MILQ", "SCIM_MILQ_Meta", "SCIM_MILQ_RL", "QCOEM", "ResourceAware", "FidelityGNN", "Qonductor", "QOS", "Ravi", "Appel", "DRLQ", "QFOR"]
     )
     auto_compare: bool = True
     output_dir: str = "results"
@@ -154,7 +161,7 @@ class BatchConfig:
         if not data:
             return cls()
         return cls(
-            algorithms=list(data.get("algorithms", ["FFD", "FFD_v2", "Adaptive_FFD", "LPT", "QGroup"])),
+            algorithms=list(data.get("algorithms", ["FFD", "FFD_v2", "Adaptive_FFD", "LPT", "QGroup", "QuFlex", "MILQ", "SCIM_MILQ_Meta", "SCIM_MILQ_RL", "QCOEM", "ResourceAware", "FidelityGNN", "Qonductor", "QOS", "Ravi", "Appel", "DRLQ", "QFOR"])),
             auto_compare=bool(data.get("auto_compare", True)),
             output_dir=str(data.get("output_dir", "results")),
         )

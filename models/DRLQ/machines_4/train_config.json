@@ -1,0 +1,2745 @@
+{
+  "algorithm": "DRLQ",
+  "num_machines": 4,
+  "args": {
+    "out": "/home/trieu/D/Quantum_Repo/Simulation_Quantum_Scheduling/models/DRLQ",
+    "machines": null,
+    "timesteps": 100000,
+    "train_workloads": 400,
+    "val_workloads": 40,
+    "eval_every": 5000,
+    "workers": 4,
+    "max_jobs": null,
+    "n_step": 3,
+    "batch_size": 180,
+    "train_freq": 4,
+    "lr": 0.001,
+    "gamma": 0.99,
+    "seed": 0,
+    "device": "cpu",
+    "smoke": false
+  },
+  "rainbow": {
+    "lr": 0.001,
+    "gamma": 0.99,
+    "n_step": 3,
+    "batch_size": 180,
+    "buffer_size": 60000,
+    "alpha": 0.5,
+    "beta": 0.5,
+    "priority_eps": 3e-06,
+    "target_update": 500,
+    "learning_starts": 1000,
+    "train_freq": 4,
+    "grad_clip": 40.0,
+    "adam_eps": 1e-08,
+    "epsilon_start": 1.0,
+    "epsilon_final": 0.02,
+    "epsilon_steps": 10000
+  },
+  "network": {
+    "atoms": 10,
+    "v_min": -10.0,
+    "v_max": 10.0,
+    "hiddens": [
+      256,
+      256
+    ],
+    "head": 256,
+    "sigma0": 0.5
+  },
+  "train_seeds": [
+    10000,
+    10399
+  ],
+  "validation_seeds": [
+    20000,
+    20039
+  ],
+  "workloads": {
+    "train": [
+      {
+        "seed": 10000,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10001,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10002,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10003,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10004,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10005,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10006,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10007,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10008,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10009,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10010,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10011,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10012,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10013,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10014,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10015,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10016,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10017,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10018,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10019,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10020,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10021,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10022,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10023,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10024,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10025,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10026,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10027,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10028,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10029,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10030,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10031,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10032,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10033,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10034,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10035,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10036,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10037,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10038,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10039,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10040,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10041,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10042,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10043,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10044,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10045,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10046,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10047,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10048,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10049,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10050,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10051,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10052,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10053,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10054,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10055,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10056,
+        "benchmark": "dj",
+        "jobs": 19,
+        "machines": 4
+      },
+      {
+        "seed": 10057,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10058,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10059,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10060,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10061,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10062,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10063,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10064,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10065,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10066,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10067,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10068,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10069,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10070,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10071,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10072,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10073,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10074,
+        "benchmark": "dj",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10075,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10076,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10077,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10078,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10079,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10080,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10081,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10082,
+        "benchmark": "ghz",
+        "jobs": 13,
+        "machines": 4
+      },
+      {
+        "seed": 10083,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10084,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10085,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10086,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10087,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10088,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10089,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10090,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10091,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10092,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10093,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10094,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10095,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10096,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10097,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10098,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10099,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10100,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10101,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10102,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10103,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10104,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10105,
+        "benchmark": "ghz",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10106,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10107,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10108,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10109,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10110,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10111,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10112,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10113,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10114,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10115,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10116,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10117,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10118,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10119,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10120,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10121,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10122,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10123,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10124,
+        "benchmark": "ghz",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10125,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10126,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10127,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10128,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10129,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10130,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10131,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10132,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10133,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10134,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10135,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10136,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10137,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10138,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10139,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10140,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10141,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10142,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10143,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10144,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10145,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10146,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10147,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10148,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10149,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10150,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10151,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10152,
+        "benchmark": "ghz",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10153,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10154,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10155,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10156,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10157,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10158,
+        "benchmark": "ghz",
+        "jobs": 20,
+        "machines": 4
+      },
+      {
+        "seed": 10159,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10160,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10161,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10162,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10163,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10164,
+        "benchmark": "ghz",
+        "jobs": 18,
+        "machines": 4
+      },
+      {
+        "seed": 10165,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10166,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10167,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10168,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10169,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10170,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10171,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10172,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10173,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10174,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10175,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10176,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10177,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10178,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10179,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10180,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10181,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10182,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10183,
+        "benchmark": "dj",
+        "jobs": 14,
+        "machines": 4
+      },
+      {
+        "seed": 10184,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10185,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10186,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10187,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10188,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10189,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10190,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10191,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10192,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10193,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10194,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10195,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10196,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10197,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10198,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10199,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10200,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10201,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10202,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10203,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10204,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10205,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10206,
+        "benchmark": "dj",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10207,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10208,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10209,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10210,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10211,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10212,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10213,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10214,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10215,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10216,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10217,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10218,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10219,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10220,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10221,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10222,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10223,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10224,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10225,
+        "benchmark": "dj",
+        "jobs": 19,
+        "machines": 4
+      },
+      {
+        "seed": 10226,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10227,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10228,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10229,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10230,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10231,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10232,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10233,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10234,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10235,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10236,
+        "benchmark": "dj",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10237,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10238,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10239,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10240,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10241,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10242,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10243,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10244,
+        "benchmark": "ghz",
+        "jobs": 18,
+        "machines": 4
+      },
+      {
+        "seed": 10245,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10246,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10247,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10248,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10249,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10250,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10251,
+        "benchmark": "dj",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10252,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10253,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10254,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10255,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10256,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10257,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10258,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10259,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10260,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10261,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10262,
+        "benchmark": "dj",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10263,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10264,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10265,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10266,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10267,
+        "benchmark": "ghz",
+        "jobs": 18,
+        "machines": 4
+      },
+      {
+        "seed": 10268,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10269,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10270,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10271,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10272,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10273,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10274,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10275,
+        "benchmark": "ghz",
+        "jobs": 15,
+        "machines": 4
+      },
+      {
+        "seed": 10276,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10277,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10278,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10279,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10280,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10281,
+        "benchmark": "dj",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10282,
+        "benchmark": "dj",
+        "jobs": 15,
+        "machines": 4
+      },
+      {
+        "seed": 10283,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10284,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10285,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10286,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10287,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10288,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10289,
+        "benchmark": "ghz",
+        "jobs": 13,
+        "machines": 4
+      },
+      {
+        "seed": 10290,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10291,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10292,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10293,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10294,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10295,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10296,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10297,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10298,
+        "benchmark": "ghz",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10299,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10300,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10301,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10302,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10303,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10304,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10305,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10306,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10307,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10308,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10309,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10310,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10311,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10312,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10313,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10314,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10315,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10316,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10317,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10318,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10319,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10320,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10321,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10322,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10323,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10324,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10325,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10326,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10327,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10328,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10329,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10330,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10331,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10332,
+        "benchmark": "dj",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10333,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10334,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10335,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10336,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10337,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10338,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10339,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10340,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10341,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10342,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10343,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10344,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10345,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10346,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10347,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10348,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10349,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10350,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10351,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10352,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10353,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10354,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10355,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10356,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10357,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10358,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10359,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10360,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10361,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10362,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10363,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10364,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10365,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10366,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10367,
+        "benchmark": "qft",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10368,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10369,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10370,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10371,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10372,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10373,
+        "benchmark": "ghz",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 10374,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10375,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10376,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10377,
+        "benchmark": "ghz",
+        "jobs": 14,
+        "machines": 4
+      },
+      {
+        "seed": 10378,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10379,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10380,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10381,
+        "benchmark": "ghz",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10382,
+        "benchmark": "ghz",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10383,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10384,
+        "benchmark": "qft",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10385,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10386,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10387,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10388,
+        "benchmark": "ghz",
+        "jobs": 18,
+        "machines": 4
+      },
+      {
+        "seed": 10389,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 10390,
+        "benchmark": "dj",
+        "jobs": 15,
+        "machines": 4
+      },
+      {
+        "seed": 10391,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10392,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10393,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 10394,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10395,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 10396,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 10397,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 10398,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 10399,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      }
+    ],
+    "validation": [
+      {
+        "seed": 20000,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 20001,
+        "benchmark": "grover",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 20002,
+        "benchmark": "qft",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 20003,
+        "benchmark": "dj",
+        "jobs": 14,
+        "machines": 4
+      },
+      {
+        "seed": 20004,
+        "benchmark": "dj",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 20005,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 20006,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 20007,
+        "benchmark": "dj",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 20008,
+        "benchmark": "grover",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 20009,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 20010,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 20011,
+        "benchmark": "dj",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 20012,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 20013,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 20014,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 20015,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 20016,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 20017,
+        "benchmark": "grover",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 20018,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 20019,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 20020,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 20021,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 20022,
+        "benchmark": "qft",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 20023,
+        "benchmark": "grover",
+        "jobs": 12,
+        "machines": 4
+      },
+      {
+        "seed": 20024,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 20025,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 20026,
+        "benchmark": "dj",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 20027,
+        "benchmark": "ghz",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 20028,
+        "benchmark": "grover",
+        "jobs": 4,
+        "machines": 4
+      },
+      {
+        "seed": 20029,
+        "benchmark": "ghz",
+        "jobs": 17,
+        "machines": 4
+      },
+      {
+        "seed": 20030,
+        "benchmark": "grover",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 20031,
+        "benchmark": "dj",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 20032,
+        "benchmark": "ghz",
+        "jobs": 32,
+        "machines": 4
+      },
+      {
+        "seed": 20033,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 20034,
+        "benchmark": "dj",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 20035,
+        "benchmark": "qft",
+        "jobs": 64,
+        "machines": 4
+      },
+      {
+        "seed": 20036,
+        "benchmark": "dj",
+        "jobs": 16,
+        "machines": 4
+      },
+      {
+        "seed": 20037,
+        "benchmark": "dj",
+        "jobs": 19,
+        "machines": 4
+      },
+      {
+        "seed": 20038,
+        "benchmark": "ghz",
+        "jobs": 8,
+        "machines": 4
+      },
+      {
+        "seed": 20039,
+        "benchmark": "qft",
+        "jobs": 16,
+        "machines": 4
+      }
+    ]
+  },
+  "build_seconds": 75.8,
+  "best_validation": {
+    "return": 0.781579,
+    "makespan": 798.128832,
+    "completion": 13125.494129,
+    "failures": 0.0,
+    "forced": 0.0,
+    "fidelity": NaN,
+    "steps": 5000
+  },
+  "greedy_validation": {
+    "return": 2.166145,
+    "makespan": 468.70925,
+    "completion": 4106.614979,
+    "failures": 0.0,
+    "forced": 0.0,
+    "fidelity": NaN
+  },
+  "episodes": 4449,
+  "updates": 24751,
+  "train_seconds": 266.8,
+  "dependency_versions": {
+    "matplotlib": "3.10.8",
+    "mqt.bench": "2.1.0",
+    "numpy": "2.5.4",
+    "qiskit": "2.3.1",
+    "qiskit-addon-cutting": "0.10.0",
+    "qiskit-aer": "0.17.2",
+    "qiskit-ibm-runtime": "0.45.0",
+    "scipy": "1.17.0",
+    "torch": "2.12.1+cu130",
+    "stable-baselines3": "2.9.0"
+  },
+  "git_commit": "80438dd1c96e54ad16f83398ac3f574c4cbf5010-dirty",
+  "host": {
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+    "processor": "x86_64",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU"
+  },
+  "written_at": "2026-11-29T22:57:10"
+}

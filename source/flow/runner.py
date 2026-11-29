@@ -40,15 +40,16 @@ def run_pipeline(
     Returns:
         Dictionary containing serialized scheduling and execution results.
     """
+    # 1. Resolve configuration (Single Source of Truth)
+    resolved_config = SimulationConfig.resolve(config)
+
     if isinstance(algorithm, str):
-        algo_instance = get_algorithm(algorithm)
+        params = resolved_config.scheduling.algorithm_params.get(algorithm, {})
+        algo_instance = get_algorithm(algorithm, **params)
     elif isinstance(algorithm, type):
         algo_instance = algorithm()
     else:
         algo_instance = algorithm
-
-    # 1. Resolve configuration (Single Source of Truth)
-    resolved_config = SimulationConfig.resolve(config)
 
     cutting_policy = resolved_config.scheduling.cutting_policy
     queue_policy = resolved_config.execution.queue_policy

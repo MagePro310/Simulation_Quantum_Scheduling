@@ -1,0 +1,184 @@
+{
+  "algorithm": "SCIM_MILQ_RL",
+  "args": {
+    "out": "/home/trieu/D/Quantum_Repo/Simulation_Quantum_Scheduling/models/SCIM_MILQ_RL",
+    "timesteps": 1000000,
+    "train_workloads": 200,
+    "val_workloads": 20,
+    "eval_every": 50000,
+    "workers": 4,
+    "max_jobs": 128,
+    "max_slots": 1024,
+    "max_steps": 1000,
+    "max_workload_jobs": null,
+    "n_steps": 2048,
+    "seed": 0,
+    "device": "cpu",
+    "smoke": false
+  },
+  "ppo": "stable-baselines3 defaults, MlpPolicy",
+  "train_seeds": [
+    10000,
+    10199
+  ],
+  "validation_seeds": [
+    20000,
+    20019
+  ],
+  "validation_workloads": [
+    {
+      "seed": 20000,
+      "benchmark": "grover",
+      "jobs": 16,
+      "machines": 3
+    },
+    {
+      "seed": 20001,
+      "benchmark": "grover",
+      "jobs": 8,
+      "machines": 4
+    },
+    {
+      "seed": 20002,
+      "benchmark": "qft",
+      "jobs": 8,
+      "machines": 3
+    },
+    {
+      "seed": 20003,
+      "benchmark": "dj",
+      "jobs": 4,
+      "machines": 2
+    },
+    {
+      "seed": 20004,
+      "benchmark": "dj",
+      "jobs": 17,
+      "machines": 4
+    },
+    {
+      "seed": 20005,
+      "benchmark": "dj",
+      "jobs": 64,
+      "machines": 6
+    },
+    {
+      "seed": 20006,
+      "benchmark": "dj",
+      "jobs": 11,
+      "machines": 3
+    },
+    {
+      "seed": 20007,
+      "benchmark": "dj",
+      "jobs": 5,
+      "machines": 2
+    },
+    {
+      "seed": 20008,
+      "benchmark": "grover",
+      "jobs": 16,
+      "machines": 6
+    },
+    {
+      "seed": 20009,
+      "benchmark": "ghz",
+      "jobs": 10,
+      "machines": 2
+    },
+    {
+      "seed": 20010,
+      "benchmark": "grover",
+      "jobs": 64,
+      "machines": 3
+    },
+    {
+      "seed": 20011,
+      "benchmark": "dj",
+      "jobs": 11,
+      "machines": 3
+    },
+    {
+      "seed": 20012,
+      "benchmark": "grover",
+      "jobs": 4,
+      "machines": 4
+    },
+    {
+      "seed": 20013,
+      "benchmark": "ghz",
+      "jobs": 75,
+      "machines": 3
+    },
+    {
+      "seed": 20014,
+      "benchmark": "dj",
+      "jobs": 64,
+      "machines": 6
+    },
+    {
+      "seed": 20015,
+      "benchmark": "dj",
+      "jobs": 8,
+      "machines": 4
+    },
+    {
+      "seed": 20016,
+      "benchmark": "dj",
+      "jobs": 32,
+      "machines": 4
+    },
+    {
+      "seed": 20017,
+      "benchmark": "grover",
+      "jobs": 32,
+      "machines": 2
+    },
+    {
+      "seed": 20018,
+      "benchmark": "ghz",
+      "jobs": 32,
+      "machines": 6
+    },
+    {
+      "seed": 20019,
+      "benchmark": "dj",
+      "jobs": 12,
+      "machines": 2
+    }
+  ],
+  "build_seconds": 77.2,
+  "best_validation": {
+    "return": -46.083656,
+    "steps": 4,
+    "valid_actions": 1.0,
+    "cost_ratio": 1.0,
+    "noise_ratio": 1.0,
+    "fell_back": 0.0,
+    "cuts": 0.0
+  },
+  "train_seconds": 1013.3,
+  "dependency_versions": {
+    "matplotlib": "3.10.8",
+    "mqt.bench": "2.1.0",
+    "numpy": "2.5.4",
+    "qiskit": "2.3.1",
+    "qiskit-addon-cutting": "0.10.0",
+    "qiskit-aer": "0.17.2",
+    "qiskit-ibm-runtime": "0.45.0",
+    "scipy": "1.17.0",
+    "torch": "2.12.1+cu130",
+    "stable-baselines3": "2.9.0"
+  },
+  "git_commit": "80438dd1c96e54ad16f83398ac3f574c4cbf5010-dirty",
+  "host": {
+    "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
+    "processor": "x86_64",
+    "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU"
+  },
+  "written_at": "2026-11-30T00:45:42",
+  "selected_checkpoint": {
+    "model.zip": "copy of last.zip, the policy after 1,007,616 steps (chosen by hand)",
+    "best_val_step4.zip": "the best-validation checkpoint, saved at step 4: no later policy beat the start (all terminate at once, i.e. the FFD schedule)"
+  }
+}
