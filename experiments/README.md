@@ -6,12 +6,31 @@ summarizer for the result tables, and a description of the dataset.
 
 | File | Purpose |
 |---|---|
-| `matrix.yaml` | Scenarios, machine clusters, circuit families and suites (`smoke`, `local`, `full`) |
+| `matrix.yaml` | Algorithms and their groups, scenarios, machine clusters, circuit families and suites (`smoke`, `local`, `full`) |
 | `run_experiments.py` | Expands a suite into runs and executes them in parallel, one process per run |
 | `run_one.py` | Runs one algorithm on one config (started by `run_experiments.py`) |
-| `summarize.py` | Means, 95% confidence intervals, Friedman tests and average ranks |
+| `summarize.py` | Means, 95% confidence intervals, Friedman tests and average ranks, overall and per algorithm group |
+| `train/` | Training scripts for the four learned algorithms (see `train/README.md`) |
 | `describe_dataset.py` | Regenerates `DATASET.md`: machines, circuit families, scenarios |
 | `DATASET.md` | Generated description of the dataset (do not edit by hand) |
+
+## The algorithms
+
+`defaults.algorithms` lists 19 algorithms. `algorithm_groups` splits them for the analysis:
+
+| Group | Algorithms | Why grouped |
+|---|---|---|
+| `baseline` | FFD, FFD_v2, Adaptive_FFD, LPT | This repository's own heuristics |
+| `tier1` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot | Papers that schedule an offline batch on a heterogeneous cluster of independent QPUs |
+| `tier2` | Qonductor, QOS, Ravi, Appel, DRLQ, QFOR | Online schedulers of the same cluster model, given the whole batch at t = 0 |
+
+`run_experiments.py` refuses a matrix whose groups don't partition `defaults.algorithms`.
+
+The four learned algorithms need their trained models in `models/`:
+- FidelityGNN runs with `algorithm_params.FidelityGNN.predictor: gnn`, set in `defaults.scheduling`;
+- SCIM_MILQ_RL, DRLQ and QFOR always need a model.
+
+The models are committed with the code. To retrain them, see `train/README.md`. Training uses workload seeds 10000 and up, never an evaluation seed. Each run reports model loading as `setup_time`, kept out of `schedule_latency`.
 
 ## The dataset
 
@@ -42,18 +61,20 @@ CX counts and cut costs, and per-backend calibration figures.
 
 | Suite | Experiments | Runs | Where |
 |---|---|---|---|
-| `smoke` | S1, GHZ, 2 seeds | 12 | Laptop, under a minute with 4 workers |
-| `local` | S1-S2 x GHZ, DJ x 5 seeds; kappa and policy samples on S1 | 192 | Laptop: about 70 core-minutes, 9 minutes with 8 workers |
-| `full` | `rq1_rq2_rq4`, `rq2_crosstalk`, `rq3_scaling`, `rq5_policies` | 6960 | Compute server |
+| `smoke` | S1, GHZ, 2 seeds | 38 | Laptop, about 3 minutes with 4 workers |
+| `local` | S1-S2 x GHZ, DJ x 5 seeds; kappa and policy samples on S1 | 608 | Laptop |
+| `full` | `rq1_rq2_rq4`, `rq2_crosstalk`, `rq3_scaling`, `rq5_policies` | 22040 | Compute server |
 
 `full` in detail:
 
 | Experiment | Paper | Design | Runs |
 |---|---|---|---|
-| `rq1_rq2_rq4` | RQ1, RQ2, RQ4 | S1-S4 x {ghz, dj, qft, grover} x 30 seeds x 6 algorithms | 2880 |
-| `rq2_crosstalk` | RQ2 | S2 x {ghz, dj} x kappa {1, 2, 3, 5} x 30 seeds | 1440 |
-| `rq3_scaling` | RQ3 | n {4, 8, 16, 32, 64} x clusters {m2, m3, m4, m6} x GHZ x 10 seeds | 1200 |
-| `rq5_policies` | RQ5 | S2 x {ghz, dj} x {strict, backfill} x {greedy, half} x 30 seeds | 1440 |
+| `rq1_rq2_rq4` | RQ1, RQ2, RQ4 | S1-S4 x {ghz, dj, qft, grover} x 30 seeds | 9120 |
+| `rq2_crosstalk` | RQ2 | S2 x {ghz, dj} x kappa {1, 2, 3, 5} x 30 seeds | 4560 |
+| `rq3_scaling` | RQ3 | n {4, 8, 16, 32, 64} x clusters {m2, m3, m4, m6} x GHZ x 10 seeds | 3800 |
+| `rq5_policies` | RQ5 | S2 x {ghz, dj} x {strict, backfill} x {greedy, half} x 30 seeds | 4560 |
+
+Each design is run for all 19 algorithms.
 
 ## Running on a laptop
 
@@ -98,19 +119,27 @@ Sizing:
 - **Memory.** Most runs need under 1 GB. The heaviest are S4 (cut parents up to 10 qubits:
   reconstruction is O(4^n)) and `rq3_scaling` with 64 jobs (QGroup's MILP). Budget 2-3 GB
   per worker.
-- **Time.** Measured on a laptop core (seed 1), the heaviest algorithms per experiment:
+- **Time.** Wall time per run, measured on the development laptop (Ryzen 5 5600H, 4
+  runs in parallel, seed 1) for all 19 algorithms:
 
-  | Run | Wall time |
-  |---|---|
-  | S1 GHZ, any algorithm | 3-12 s |
-  | S3 Grover, QGroup / CutAndShoot | 31 s / 79 s |
-  | S4 GHZ, FFD_v2 / CutAndShoot | 47 s / 91 s |
-  | S4 DJ, QGroup | 185 s |
-  | 64 jobs, FFD (m4) / QGroup (m6) / CutAndShoot (m6) | 27 s / 28 s / 337 s |
+  | Case | Typical run | Slowest runs |
+  |---|---|---|
+  | S1 GHZ | 5-12 s | CutAndShoot 12 s, FidelityGNN 11 s |
+  | S3 Grover | 20-45 s | CutAndShoot 76 s |
+  | S4 GHZ | 23-38 s | CutAndShoot 113 s |
+  | S4 DJ | 290-335 s | CutAndShoot 576 s, FFD_v2 470 s, ResourceAware 450 s |
+  | 64 jobs, m6, GHZ | 22-35 s | CutAndShoot 323 s, MILQ 198 s, FFD_v2 97 s, ResourceAware 74 s |
 
-  The whole `full` suite is roughly 70 core-hours: about 3-4 hours on 24-32 workers.
-  QGroup and CutAndShoot dominate (QGroup compiles circuits to estimate runtimes and
-  EPST; CutAndShoot runs every fragment's shards on every machine).
+  - S4 DJ is slow for every algorithm, so the cost lies in execution, not in the
+    scheduling decision. Its cut parents reach 10 qubits; the likely causes are their
+    reconstruction (O(4^n)) and the joint execution of the subexperiments (not profiled).
+  - Algorithms that cut more often (CutAndShoot, FFD_v2, ResourceAware, Adaptive_FFD)
+    add to that.
+  - The learned algorithms cost 1.5-4.6 s of model loading per run (`setup_time`).
+  - MILQ uses most of its MILP time limit at 64 jobs (180 s of latency).
+
+  Extrapolated from these runs, the whole `full` suite takes roughly 175 core-hours,
+  about 6-7 hours on 30 workers. About a third of that is `rq1_rq2_rq4`'s S4 DJ block.
 - **Timeout.** 1800 s per run (`--timeout` overrides). A run that times out is recorded
   as FAILED with reason `timeout` and is retried on the next invocation.
 
@@ -174,9 +203,14 @@ writes next to `runs.csv`:
 - `summary.csv`: per experiment x scenario x benchmark x factors x algorithm, the number of
   seeds and the mean, standard deviation and 95% confidence half-width of makespan,
   turnaround, waiting time, fidelity, utilization, cutting overhead, crosstalk exposure,
-  scheduling latency, cutting time and success rate;
-- `ranks.csv`: per block and metric, the Friedman p-value across algorithms and each
-  algorithm's average rank (1 = best), the inputs to the critical-difference diagrams.
+  scheduling latency, cutting time, setup time and success rate;
+- `ranks.csv`: per group (`all`, `baseline`, `tier1`, `tier2`), block and metric, the
+  Friedman p-value across the group's algorithms and each algorithm's average rank
+  (1 = best), the inputs to the critical-difference diagrams;
+- `group_ranks.csv`: per group and metric, each algorithm's rank averaged over all blocks.
+
+The groups come from the copy of `matrix.yaml` saved next to `runs.csv`, or from
+`experiments/matrix.yaml` if that copy has none. `--matrix` overrides both.
 
 Averages of time and fidelity only cover succeeded jobs, so read them with `success_rate`.
 
@@ -184,7 +218,8 @@ Averages of time and fidelity only cover succeeded jobs, so read them with `succ
 
 Edit `matrix.yaml`; every key maps onto `SimulationConfig` (see `configs/default_batch.yaml`):
 
-- `defaults`: algorithms, shots, scheduling and execution settings, timeout;
+- `algorithm_groups`: the analysis groups; they must partition `defaults.algorithms`;
+- `defaults`: algorithms, shots, scheduling (including `algorithm_params`) and execution settings, timeout;
 - `machine_sets`, `scenarios`, `benchmarks` (`max_qubits: fit` caps jobs at the largest
   machine of the cluster);
 - `suites`: lists of experiments with `scenarios` (or a `grid` of `num_jobs` x `machines`),

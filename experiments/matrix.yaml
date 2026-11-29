@@ -12,6 +12,16 @@
 # (static batch scheduling) with the same shot count.
 # ====================================================================
 
+# Algorithm groups for the analysis (summarize.py ranks each group and all together).
+# baseline: this repository's own heuristics. tier1: papers that schedule an offline
+# batch on a heterogeneous cluster of independent QPUs (D1 = T, D2 = C in tab:lit).
+# tier2: online schedulers of the same cluster model, given the whole batch at t = 0.
+# Their union must equal defaults.algorithms (run_experiments.py checks it).
+algorithm_groups:
+  baseline: [FFD, FFD_v2, Adaptive_FFD, LPT]
+  tier1: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot]
+  tier2: [Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
+
 # Settings shared by every run unless an experiment overrides them
 defaults:
   algorithms: [FFD, FFD_v2, Adaptive_FFD, LPT, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, Qonductor, QOS, Ravi, Appel, DRLQ, QFOR, CutAndShoot]

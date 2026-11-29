@@ -101,6 +101,22 @@ def _scenarios(experiment: dict, matrix: dict) -> list[tuple[str, dict]]:
     return [(name, matrix["scenarios"][name]) for name in experiment["scenarios"]]
 
 
+def check_groups(matrix: dict) -> None:
+    """algorithm_groups must partition defaults.algorithms (summarize.py ranks by group)."""
+    groups = matrix.get("algorithm_groups") or {}
+    if not groups:
+        return
+    listed = [a for members in groups.values() for a in members]
+    duplicates = sorted({a for a in listed if listed.count(a) > 1})
+    missing = sorted(set(matrix["defaults"]["algorithms"]) - set(listed))
+    extra = sorted(set(listed) - set(matrix["defaults"]["algorithms"]))
+    if duplicates or missing or extra:
+        raise ValueError(
+            f"algorithm_groups must partition defaults.algorithms: in several groups {duplicates}, "
+            f"in no group {missing}, not in defaults {extra}"
+        )
+
+
 def expand(matrix: dict, suite: str, only: set[str] | None = None) -> list[dict]:
     """Every run of a suite, as {run_id, config, algorithm, coordinates}."""
     defaults = matrix["defaults"]
@@ -243,6 +259,10 @@ def main() -> int:
     args = parser.parse_args()
 
     matrix = yaml.safe_load(args.matrix.read_text(encoding="utf-8"))
+    try:
+        check_groups(matrix)
+    except ValueError as error:
+        parser.error(str(error))
     if args.suite not in matrix["suites"]:
         parser.error(f"unknown suite {args.suite!r}; choose from {sorted(matrix['suites'])}")
     runs = expand(matrix, args.suite, set(args.experiment) if args.experiment else None)

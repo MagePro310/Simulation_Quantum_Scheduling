@@ -5,9 +5,15 @@ Writes next to the CSV:
 - summary.csv: per experiment x scenario x benchmark x factors x algorithm, the number
   of seeds and mean, standard deviation and 95% confidence half-width of each metric,
   plus the success rate (succeeded jobs / submitted jobs).
-- ranks.csv: per block (experiment x scenario x benchmark x factors) and metric, the
-  Friedman test across algorithms over the seeds every algorithm completed, and each
-  algorithm's average rank (1 = best), as used for critical-difference diagrams.
+- ranks.csv: per algorithm group (matrix.yaml's algorithm_groups, plus "all"), block
+  (experiment x scenario x benchmark x factors) and metric, the Friedman test across the
+  group's algorithms over the seeds every one of them completed, and each algorithm's
+  average rank (1 = best), as used for critical-difference diagrams.
+- group_ranks.csv: per group and metric, each algorithm's rank averaged over the blocks
+  (the combined table), with the number of blocks.
+
+Groups come from the matrix.yaml run_experiments.py copied next to the CSV, or from
+experiments/matrix.yaml if that copy has none (--matrix overrides both).
 
 Time and fidelity averages only cover succeeded jobs (see the paper's metric
 definitions), so read them together with success_rate.
@@ -26,7 +32,10 @@ from pathlib import Path
 import sys
 
 import numpy as np
+import yaml
 from scipy import stats
+
+MATRIX = Path(__file__).resolve().parent / "matrix.yaml"
 
 # metric -> True if lower is better
 METRICS = {
@@ -92,32 +101,68 @@ def summarize(rows: list[dict]) -> list[dict]:
     return out
 
 
-def rank(rows: list[dict]) -> list[dict]:
+def load_groups(path: Path | None) -> dict[str, list[str]]:
+    if path is None or not path.is_file():
+        return {}
+    return dict(yaml.safe_load(path.read_text(encoding="utf-8")).get("algorithm_groups") or {})
+
+
+def rank(rows: list[dict], groups: dict[str, list[str]] | None = None) -> list[dict]:
+    """Friedman tests and average ranks per block, for all algorithms and per group."""
     blocks: dict[tuple, dict[str, dict[str, dict]]] = defaultdict(lambda: defaultdict(dict))
     for row in rows:
         blocks[tuple(row[k] for k in BLOCK)][row["seed"]][row["algorithm"]] = row
+    selections = {"all": None, **(groups or {})}
     out = []
-    for block, by_seed in sorted(blocks.items()):
-        algorithms = sorted({a for seed_rows in by_seed.values() for a in seed_rows})
-        complete = [seed_rows for seed_rows in by_seed.values() if set(seed_rows) == set(algorithms)]
-        for metric, lower_is_better in METRICS.items():
-            table = []
-            for seed_rows in complete:
-                values = [_float(seed_rows[a][metric]) for a in algorithms]
-                if all(v is not None for v in values):
-                    table.append(values)
-            record = dict(zip(BLOCK, block))
-            record.update({"metric": metric, "seeds": len(table)})
-            if len(table) >= 2 and len(algorithms) >= 3:
-                data = np.array(table)
-                ranks = stats.rankdata(data if lower_is_better else -data, axis=1)
-                for algorithm, average in zip(algorithms, ranks.mean(axis=0)):
-                    record[f"rank_{algorithm}"] = float(average)
-                if np.ptp(data, axis=1).any():
-                    record["friedman_p"] = float(stats.friedmanchisquare(*data.T).pvalue)
-                else:
-                    record["friedman_p"] = 1.0
-            out.append(record)
+    for group, members in selections.items():
+        for block, by_seed in sorted(blocks.items()):
+            present = sorted({a for seed_rows in by_seed.values() for a in seed_rows})
+            algorithms = [a for a in present if members is None or a in members]
+            if not algorithms:
+                continue
+            complete = [s for s in by_seed.values() if set(algorithms) <= set(s)]
+            for metric, lower_is_better in METRICS.items():
+                out.append(_rank_block(group, block, metric, lower_is_better, algorithms, complete))
+    return out
+
+
+def _rank_block(group, block, metric, lower_is_better, algorithms, complete) -> dict:
+    table = []
+    for seed_rows in complete:
+        values = [_float(seed_rows[a][metric]) for a in algorithms]
+        if all(v is not None for v in values):
+            table.append(values)
+    record = {"group": group, **dict(zip(BLOCK, block))}
+    record.update({"metric": metric, "seeds": len(table)})
+    if len(table) >= 2 and len(algorithms) >= 3:
+        data = np.array(table)
+        ranks = stats.rankdata(data if lower_is_better else -data, axis=1)
+        for algorithm, average in zip(algorithms, ranks.mean(axis=0)):
+            record[f"rank_{algorithm}"] = float(average)
+        if np.ptp(data, axis=1).any():
+            record["friedman_p"] = float(stats.friedmanchisquare(*data.T).pvalue)
+        else:
+            record["friedman_p"] = 1.0
+    return record
+
+
+def group_ranks(ranks: list[dict]) -> list[dict]:
+    """Per group and metric: each algorithm's average rank over the blocks that ranked it."""
+    pooled: dict[tuple, dict[str, list[float]]] = defaultdict(lambda: defaultdict(list))
+    blocks: dict[tuple, int] = defaultdict(int)
+    for record in ranks:
+        key = (record["group"], record["metric"])
+        ranked = {k[len("rank_"):]: v for k, v in record.items() if k.startswith("rank_")}
+        if ranked:
+            blocks[key] += 1
+        for algorithm, value in ranked.items():
+            pooled[key][algorithm].append(value)
+    out = []
+    for (group, metric), by_algorithm in sorted(pooled.items()):
+        record = {"group": group, "metric": metric, "blocks": blocks[(group, metric)]}
+        for algorithm, values in sorted(by_algorithm.items()):
+            record[f"rank_{algorithm}"] = float(np.mean(values))
+        out.append(record)
     return out
 
 
@@ -134,18 +179,25 @@ def _write(path: Path, records: list[dict]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("csv", type=Path)
+    parser.add_argument("--matrix", type=Path, default=None,
+                        help="matrix.yaml with algorithm_groups (default: the copy next to the CSV, else experiments/)")
     args = parser.parse_args()
 
     rows = load(args.csv)
     if not rows:
         print("No successful runs in", args.csv)
         return 1
+    # the matrix the runs used (run_experiments.py copies it), else the current one
+    groups = load_groups(args.matrix) if args.matrix else (load_groups(args.csv.parent / "matrix.yaml") or load_groups(MATRIX))
     summary = summarize(rows)
-    ranks = rank(rows)
+    ranks = rank(rows, groups)
+    combined = group_ranks(ranks)
     _write(args.csv.parent / "summary.csv", summary)
     _write(args.csv.parent / "ranks.csv", ranks)
+    _write(args.csv.parent / "group_ranks.csv", combined)
 
-    print(f"{len(rows)} successful runs -> {args.csv.parent / 'summary.csv'}, {args.csv.parent / 'ranks.csv'}")
+    print(f"{len(rows)} successful runs -> summary.csv, ranks.csv, group_ranks.csv in {args.csv.parent}")
+    print(f"groups: {', '.join(['all', *groups])}")
     print(f"\n{'block':70s} {'algorithm':13s} {'seeds':>5s} {'makespan':>16s} {'fidelity':>16s} {'success':>8s}")
     for r in summary:
         factors = json.loads(r["factors"] or "{}")

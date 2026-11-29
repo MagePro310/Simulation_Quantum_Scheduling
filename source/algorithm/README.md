@@ -59,6 +59,12 @@ class MyAlgo:
         return scheduler_job
 ```
 
+An algorithm that loads something heavy and job-independent (a trained model, its
+library) can do it in an optional `prepare(self, machines)`. The schedule phase calls it
+before timing `execute` and reports its time as `setup_time`, not `schedule_latency`.
+`execute` should still work without it, so call `self.prepare(machines)` there if it has not
+run yet (see `heuristic/qfor.py`).
+
 ### Step 2: Export in `source/algorithm/heuristic/__init__.py`
 
 ```python

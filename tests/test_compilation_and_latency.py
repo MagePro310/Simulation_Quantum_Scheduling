@@ -96,3 +96,29 @@ def test_latency_excludes_subexperiment_generation(monkeypatch, capsys):
     assert capture.cutting_time >= 0.3
     assert capture.schedule_latency < 0.3
     assert "noisy algorithm output" in capsys.readouterr().out  # held back, then printed
+
+
+class SlowLoadingAlgorithm:
+    """Loads a 'model' in prepare(), as the learned algorithms do."""
+
+    def __init__(self):
+        self.prepared_with = None
+
+    def prepare(self, machines):
+        time.sleep(0.3)
+        self.prepared_with = list(machines)
+
+    def execute(self, scheduler_job, machines):
+        for order, job in enumerate(scheduler_job.values()):
+            job.assigned_machine, job.dispatch_order = "belem", order
+        return scheduler_job
+
+
+def test_prepare_runs_before_the_clock_and_counts_as_setup_time():
+    algorithm = SlowLoadingAlgorithm()
+    capture = ResultOfSchedule()
+    SchedulePhase(algorithm=algorithm).execute({"small": _ghz("small", 2)}, {"belem": _belem()}, capture)
+
+    assert algorithm.prepared_with == ["belem"]
+    assert capture.setup_time >= 0.3
+    assert capture.schedule_latency < 0.3
