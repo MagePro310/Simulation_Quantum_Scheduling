@@ -345,12 +345,21 @@ def _solve(jobs, times, p, delta, bins, capacity, B):
 
     if fit.status == 2:
         return None
-    if fit.status != 0 or fit.x is None:
-        raise RuntimeError(f"MILP did not prove optimality: {fit.message}")
+    if fit.x is None:
+        # Time limit before any feasible point: the caller falls back to FastSchedule
+        raise _NoSolutionInTime(fit.message)
+    if fit.status not in (0, 1):
+        raise RuntimeError(f"MILP failed: {fit.message}")
 
     X = np.rint(fit.x[x0:a0]).astype(np.int8).reshape(n, B)
+    if fit.status == 1:   # time limit: best schedule found, not proven optimal
+        return _result(jobs, delta, bins, X, times, p, False, "time limit")
     return _result(jobs, delta, bins, X, times, p, True,
                    "optimal" if p.horizon == "safe" else "optimal within heuristic horizon")
+
+
+class _NoSolutionInTime(RuntimeError):
+    """The MILP hit its time limit before finding any feasible schedule."""
 
 
 def schedule(
@@ -368,7 +377,12 @@ def schedule(
     B = sum(bins) if p.horizon == "safe" else min(estimate, greedy.X.shape[1])
 
     while True:
-        result = _solve(jobs, runtimes, p, delta, bins, capacity, B)
+        try:
+            result = _solve(jobs, runtimes, p, delta, bins, capacity, B)
+        except _NoSolutionInTime:
+            # The paper bounds the BINLP with FastSchedule; when the solver finds nothing
+            # within time_limit, that greedy schedule is used
+            return greedy
         if result is not None:
             return result
         if B >= sum(bins):
@@ -552,6 +566,10 @@ class QGroup:
       per-shot runtime is r times that of one subexperiment circuit.
     - The workload-change overhead d is part of QGroup's own objective only; the
       execution phase charges no such overhead to any algorithm.
+    - Each BINLP has a time limit (`time_limit`, 30 s; the paper states none). On
+      reaching it the best schedule found is used, or FastSchedule (Alg. 2) if none.
+    - The paper's simulation gives every scheduler a window of 50 queued jobs to keep
+      scheduling fast; here QGroup sees the whole batch (at most 64 jobs).
     """
 
     def __init__(

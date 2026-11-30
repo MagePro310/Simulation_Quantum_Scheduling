@@ -13,28 +13,59 @@
 # ====================================================================
 
 # Algorithm groups for the analysis (summarize.py ranks each group and all together).
-# baseline: this repository's own heuristics and the Greedy / Random reference points. tier1: papers that schedule an offline
+# baseline: this repository's own heuristics. reference: the simple policies the papers compare
+# against (heuristic/baselines.py). tier1: papers that schedule an offline
 # batch on a heterogeneous cluster of independent QPUs (D1 = T, D2 = C in tab:lit).
 # tier2: online schedulers of the same cluster model, given the whole batch at t = 0.
 # Their union must equal defaults.algorithms (run_experiments.py checks it).
 algorithm_groups:
-  baseline: [FFD, FFD_v2, Adaptive_FFD, LPT, Greedy, Random]
+  baseline: [FFD, FFD_v2, Adaptive_FFD, LPT]
+  reference: [Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly]
   tier1: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut]
   tier2: [Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
 
 # Settings for analyze.py (statistical tests and figures; no effect on the runs)
 analysis:
-  planned_pairs:            # Wilcoxon signed-rank + Holm: each variant against what it extends
-    - [Adaptive_FFD, FFD]   # cutting to fill a bin's slack
-    - [FFD_v2, FFD]         # cutting every eligible circuit up front
-    - [LPT, FFD]            # load balancing without multi-programming
-    - [QuFlex, QGroup]      # QGroup plus adaptive cutting
-    - [SCIM_MILQ_RL, SCIM_MILQ_Meta]  # PPO agent against the scatter search
-    - [QFOR, DRLQ]          # same authors' placement loop, fidelity-aware reward
-    - [DRLQ, Greedy]        # the papers' own baseline (earliest-free QNode)
+  planned_pairs:            # Wilcoxon signed-rank + Holm: each method against what it extends and
+                            # against the baselines its own paper compares with
+    - [Adaptive_FFD, FFD]   # ours: cutting to fill a bin's slack
+    - [FFD_v2, FFD]         # ours: cutting every eligible circuit up front
+    - [LPT, FFD]            # ours: load balancing without multi-programming
+    - [MILQ, FFD]           # MILQ's baseline: first-fit decreasing bin packing
+    - [SCIM_MILQ_Meta, FFD] # SCIM MILQ's baseline: MILQ's bin packing
+    - [SCIM_MILQ_RL, SCIM_MILQ_Meta]
+    - [QGroup, Greedy]      # QGroup's baselines: Serial RR, Parallel RR, QuCloud+ (adapted)
+    - [QGroup, ParallelRoundRobin]
+    - [QGroup, QuCloudPlus]
+    - [QuFlex, QGroup]      # QuFlex's baselines: QGroup, QuCloud+, Parallel / Sequential RR
+    - [QuFlex, QuCloudPlus]
+    - [QuFlex, ParallelRoundRobin]
+    - [QuFlex, Greedy]
+    - [QCOEM, Greedy]       # QCOEM's baselines: Greedy, Round-Robin, Random
+    - [QCOEM, RoundRobin]
+    - [QCOEM, Random]
+    - [FidelityGNN, RoundRobin]    # FidelityGNN's baselines: Round-Robin, Oracle
+    - [FidelityGNN, BestFidelity]
+    - [NoTaDS, BestFidelity]       # NoTaDS's baseline: the uncut circuit on the best device
+    - [NoTaDS, CutAndShoot]
+    - [FitCut, CutAndShoot]
+    - [CutAndShoot, Vanilla]       # Cut&Shoot's baselines (TQE 2026): its own ablations
+    - [CutAndShoot, CutOnly]
+    - [CutAndShoot, ShotwiseOnly]
+    - [Qonductor, Greedy]   # Qonductor's baseline: FCFS
+    - [Ravi, BestFidelity]  # Ravi's baselines: Only-Fid, Only-WT
+    - [Ravi, Greedy]
+    - [Appel, SEF]          # Appel's baselines: highest raw fidelity, shortest queue, random
+    - [Appel, Greedy]
+    - [Appel, Random]
+    - [DRLQ, Greedy]        # DRLQ's baselines: Greedy, Round Robin, Random
+    - [DRLQ, RoundRobin]
+    - [DRLQ, Random]
+    - [QFOR, RoundRobin]    # QFOR's baselines: RR, SEF, FDF, First Available Node
+    - [QFOR, SEF]
+    - [QFOR, FDF]
     - [QFOR, Greedy]
-    - [NoTaDS, CutAndShoot] # both cut every circuit: ILP placement vs fair shot split
-    - [FitCut, CutAndShoot] # QCE 2024 cut-and-distribute: wire-cut communities vs gate cuts + shot split
+    - [QFOR, DRLQ]          # same authors' placement loop, fidelity-aware reward
   gantt:                    # the workload drawn in the RQ1 Gantt figure
     scenario: S2
     benchmark: ghz
@@ -43,7 +74,7 @@ analysis:
 
 # Settings shared by every run unless an experiment overrides them
 defaults:
-  algorithms: [FFD, FFD_v2, Adaptive_FFD, LPT, Greedy, Random, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
+  algorithms: [FFD, FFD_v2, Adaptive_FFD, LPT, Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
   shots: 1024
   scheduling:
     cutting_policy: greedy        # mandatory cut sizing: greedy | half
@@ -92,13 +123,13 @@ benchmarks:
 # --------------------------------------------------------------------
 suites:
 
-  smoke:   # pipeline check: 46 runs, about 2-3 minutes on one core
+  smoke:   # pipeline check: 64 runs, about 2-3 minutes on one core
     - name: smoke
       scenarios: [S1]
       benchmarks: [ghz]
       seeds: "1-2"
 
-  local:   # small-scale results on a laptop: 874 runs
+  local:   # small-scale results on a laptop: 1216 runs
     - name: main_small            # RQ1, RQ2, RQ4 on the small scenarios
       scenarios: [S1, S2]
       benchmarks: [ghz, dj]
@@ -118,25 +149,25 @@ suites:
         scheduling.cutting_policy: [greedy, half]
         scheduling.cut_type: [gate, wire]
 
-  full:    # paper results on a compute server: 32200 runs
-    - name: rq1_rq2_rq4           # every scenario x every family: 11040 runs
+  full:    # paper results on a compute server: 44800 runs
+    - name: rq1_rq2_rq4           # every scenario x every family: 15360 runs
       scenarios: [S1, S2, S3, S4]
       benchmarks: [ghz, dj, qftentangled, grover]
       seeds: "1-30"
-    - name: rq2_crosstalk         # kappa sweep: 5520 runs
+    - name: rq2_crosstalk         # kappa sweep: 7680 runs
       scenarios: [S2]
       benchmarks: [ghz, dj]
       seeds: "1-30"
       vary:
         execution.crosstalk_factor: [1.0, 2.0, 3.0, 5.0]
-    - name: rq3_scaling           # n x m grid: 4600 runs
+    - name: rq3_scaling           # n x m grid: 6400 runs
       grid:
         num_jobs: [4, 8, 16, 32, 64]
         machines: [m2, m3, m4, m6]
         qubits: [2, 6]
       benchmarks: [ghz]
       seeds: "1-10"
-    - name: rq5_policies          # strict/backfill x greedy/half x gate/wire cuts: 11040 runs
+    - name: rq5_policies          # strict/backfill x greedy/half x gate/wire cuts: 15360 runs
       scenarios: [S2]
       benchmarks: [ghz, dj]
       seeds: "1-30"

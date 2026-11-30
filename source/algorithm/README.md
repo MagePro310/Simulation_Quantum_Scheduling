@@ -29,7 +29,7 @@ The [`source/algorithm/`](.) directory hosts scheduling algorithms for the quant
   - [`drlq.py`](heuristic/drlq.py): DRLQ, Nguyen et al., IEEE CLOUD 2024 (Rainbow DQN task placement on the QSimPy env). Needs a trained network.
   - [`notads.py`](heuristic/notads.py): NoTaDS, Bhoumik et al., arXiv:2309.06005 (cut every circuit, ILP placement on noise score under a per-device time bound).
   - [`fitcut.py`](heuristic/fitcut.py): FitCut, Kan et al., QCE 2024 (community-based wire cutting of oversized circuits, Weighted Closest-First scheduling).
-  - [`baselines.py`](heuristic/baselines.py): Greedy (earliest-free fitting machine) and Random reference baselines.
+  - [`baselines.py`](heuristic/baselines.py): the reference policies the papers compare against: Greedy, Random, RoundRobin, ParallelRoundRobin (QuFlex), BestFidelity (Only-Fid / Oracle), SEF and FDF (QFOR), QuCloudPlus (QuCloud+'s scheduler as QGroup/QuFlex adapt it). Cut&Shoot's own baselines Vanilla, CutOnly and ShotwiseOnly live in `cut_and_shoot.py`.
   - [`qfor.py`](heuristic/qfor.py): QFOR, Nguyen et al., ACM TQC 2026 (PPO, calibrated fidelity vs time reward). Needs a trained policy.
   - [`learning/`](learning/): models, gym environments and checkpoint loading of the learned algorithms.
   - [`qcoem.py`](heuristic/qcoem.py): QCOEM (NSGA-II/III over task-to-QPU assignments + AASF selection, Pham et al., arXiv:2607.25358).

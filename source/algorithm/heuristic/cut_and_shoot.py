@@ -1,30 +1,46 @@
 """Cut&Shoot: circuit cutting combined with shot-wise distribution across QPUs.
 
-Adapted from Bisicchia et al., "Cut&Shoot: Cutting & Distributing Quantum Circuits
-Across Multiple NISQ Computers" (IEEE QCE 2024), following the policies of the
-reference implementation (github.com/di-unipi-socc/Cut-and-Shoot):
+After Bisicchia, Bocci, Garcia-Alonso, Murillo & Brogi, "Cut&Shoot: Distributed Execution
+of Quantum Circuit Fragments" (IEEE TQE 2026, doi 10.1109/TQE.2026.3675340; extended
+version of the IEEE QCE 2024 paper), and its reference implementation
+(github.com/di-unipi-socc/Cut-and-Shoot). The pipeline (Sec. III):
 
-1. Cut:   every eligible root circuit is cut, so each fragment is smaller and
-          accumulates less noise (the paper's motivation for cutting).
-2. Allocate: a fragment shot policy sets how many shots each fragment gets.
-3. Split: each fragment's shots are spread over every machine that can hold it,
-          using the fair policy (equal share per machine).
-4. Merge and sew: done by the execution engine. Shards' counts and QPD results
-          are concatenated, which equals the fair merge policy when shares are
-          equal, then the cut parent is reconstructed.
+1. Cut:   every circuit is cut into fragments; a shot allocation policy (Sec. III-B)
+          sets each fragment's shots from the circuit's S.
+2. Split: each fragment's shots are spread over the target QPUs. The paper's experiments
+          use the uniform policy (equal shares), as here (`fair`).
+3. Merge and sew: done by the execution engine. Shards' counts and QPD results are
+          concatenated, which is the uniform merge when shares are equal, then the cut
+          parent is reconstructed.
 
-Differences from the reference tool, since this framework schedules many jobs:
-- Cutting uses SchedulingCutterHelper (equal-sized pieces up to the largest
-  machine) instead of PennyLane's automatic cut finder.
-- Cut&Shoot has no queue ordering of its own. Shards go to each machine's queue
-  in job order (arrival time, then input order), with a job's fragments kept
-  together; the engine packs them into batches as capacity allows.
-- Only the fair split policy is implemented. The Hellinger and MISE policies of
-  the shot-wise paper need calibration runs, which this static setting lacks.
+Shot allocation policies (Sec. III-B, S shots, F fragments, q_i qubits and g_i two-qubit
+gates of fragment i, alpha = 0.8 as in the paper's experiments): multiplier (S each, the
+default: every fragment samples as much as the other algorithms' jobs), divider (S/F),
+qubit-driven proportional (q_i / sum q * S) and exponential (e^q_i / sum e^q * S), and
+2q-gate-driven proportional (alpha g_i / sum g * S + (1 - alpha) S/F) and exponential
+(alpha e^g_i / sum e^g * S + (1 - alpha) S/F).
+
+The paper compares against three ablations of the pipeline (Sec. IV), registered here as
+reference policies: Vanilla (no cut, no shot split), CutOnly (cut, all fragments of a
+circuit on one QPU) and ShotwiseOnly (no cut, shots split across QPUs).
+
+Adaptations, since this framework schedules a batch of jobs on small QPUs:
+- Cut type: the paper cuts with PennyLane's automatic wire-cut finder (Lowe et al.),
+  fragments of 2..q-1 qubits, 2..q/2+1 fragments. Here SchedulingCutterHelper cuts every
+  eligible root circuit into equal pieces up to the largest machine, with the benchmark's
+  cut type (gate cuts; LO wire cuts when scheduling.cut_type is wire or auto).
+- Placement: the paper runs one circuit on a chosen set of QPUs. Here every fragment's
+  shots go to every machine that fits it; jobs queue on each machine in arrival order,
+  with a job's fragments kept together, and the engine packs them as capacity allows.
+  Without shot splitting a job (or all fragments of a cut job) goes to the least-loaded
+  machine that fits it.
+- Only the uniform split is implemented; the Hellinger and MISE policies of the
+  shot-wise tool need calibration runs, which this static setting lacks.
 """
 
 from __future__ import annotations
 
+import math
 from typing import Callable
 
 from source.algorithm.registry import register_algorithm
@@ -46,23 +62,43 @@ def _num_2q_gates(info: JobInfo) -> int:
     )
 
 
+# alpha of the 2q-gate-driven policies ("We used alpha = 80% in our experiments")
+TWO_QUBIT_ALPHA = 0.8
+
+
 def _proportional(weights: list[float], total: int) -> list[int]:
-    """Shares proportional to weights, as the reference policies do (truncated to int)."""
+    """Shares proportional to weights (truncated to int)."""
     weight_sum = sum(weights)
     if weight_sum <= 0:
         return [total // len(weights)] * len(weights)
     return [int(w / weight_sum * total) for w in weights]
 
 
-# Fragment shot policies of the reference implementation (src/policies/*.py).
-# Each maps (fragments, parent_shots) to one shot count per fragment.
+def _exponential(values: list[float], total: int) -> list[int]:
+    """Shares proportional to e^value (softmax), shifted for numerical stability."""
+    top = max(values)
+    return _proportional([math.exp(v - top) for v in values], total)
+
+
+def _two_qubit_mix(shares: list[int], total: int) -> list[int]:
+    """alpha x the 2q-gate share + (1 - alpha) x S / F, so gate-free fragments still run."""
+    even = total / len(shares)
+    return [int(TWO_QUBIT_ALPHA * share + (1 - TWO_QUBIT_ALPHA) * even) for share in shares]
+
+
+# Fragment shot allocation policies of Sec. III-B. Each maps (fragments, S) to one shot
+# count per fragment.
 FRAGMENT_SHOT_POLICIES: dict[str, Callable[[list[JobInfo], int], list[int]]] = {
     # Every fragment gets all of the parent's shots (what every other algorithm does)
     "multiplier": lambda frags, total: [total] * len(frags),
     # The parent's shots are divided equally among fragments
     "divider": lambda frags, total: [total // len(frags)] * len(frags),
     "qubit_proportional": lambda frags, total: _proportional([_num_qubits(f) for f in frags], total),
-    "2qgates_proportional": lambda frags, total: _proportional([_num_2q_gates(f) for f in frags], total),
+    "qubit_exponential": lambda frags, total: _exponential([_num_qubits(f) for f in frags], total),
+    "2qgates_proportional": lambda frags, total: _two_qubit_mix(
+        _proportional([_num_2q_gates(f) for f in frags], total), total),
+    "2qgates_exponential": lambda frags, total: _two_qubit_mix(
+        _exponential([_num_2q_gates(f) for f in frags], total), total),
 }
 
 SPLIT_POLICIES = {"fair"}
@@ -162,6 +198,7 @@ class CutAndShoot:
     ) -> dict[str, SchedulerJobInfo]:
         next_order = {name: 0 for name in machines}
         load = {name: 0.0 for name in machines}  # assigned qubit-shots x circuit runs, for the non-shot-wise mode
+        parent_machine: dict[int, str] = {}
         scheduled: dict[str, SchedulerJobInfo] = {}
 
         for job_name in self._job_order(jobs):
@@ -178,7 +215,15 @@ class CutAndShoot:
                 pieces = ShotDistributionHelper.split_shots(s_job, shards_count)
                 placements = zip(pieces.items(), eligible)
             else:
-                target = min(eligible, key=lambda name: load[name])
+                # No shot split: the job, or every fragment of its cut parent (the paper's
+                # cut-only runs all fragments on one QPU), on the least-loaded machine
+                parent = id(info.parent_job) if info.parent_job is not None else None
+                if parent is not None and parent in parent_machine and parent_machine[parent] in eligible:
+                    target = parent_machine[parent]
+                else:
+                    target = min(eligible, key=lambda name: load[name])
+                if parent is not None:
+                    parent_machine.setdefault(parent, target)
                 placements = [((job_name, s_job), target)]
 
             for (name, piece), machine_name in placements:
@@ -205,3 +250,31 @@ class CutAndShoot:
             return (root.arrival_time or 0, first, position[name])
 
         return sorted(jobs, key=root_key)
+
+
+# ----------------------------------------------------------------------------------
+# The paper's baselines (Sec. IV): ablations of the pipeline
+# ----------------------------------------------------------------------------------
+
+@register_algorithm("Vanilla")
+class Vanilla(CutAndShoot):
+    """Cut&Shoot's vanilla baseline: each circuit whole on one QPU (no cut, no shot split)."""
+
+    def __init__(self, **kwargs):
+        super().__init__(cut_all=False, shot_wise=False, **kwargs)
+
+
+@register_algorithm("CutOnly")
+class CutOnly(CutAndShoot):
+    """Cut&Shoot's cut-only baseline: cut, then all fragments of a circuit on one QPU."""
+
+    def __init__(self, **kwargs):
+        super().__init__(cut_all=True, shot_wise=False, **kwargs)
+
+
+@register_algorithm("ShotwiseOnly")
+class ShotwiseOnly(CutAndShoot):
+    """Cut&Shoot's shotwise-only baseline: no cut, each circuit's shots split across QPUs."""
+
+    def __init__(self, **kwargs):
+        super().__init__(cut_all=False, shot_wise=True, **kwargs)

@@ -128,3 +128,82 @@ def test_invalid_parameters_are_rejected():
         NoTaDS(tau_slack=-0.1)
     with pytest.raises(ValueError):
         NoTaDS(t2=0)
+
+
+# ---------------------------------------------------------------- the papers' baselines
+
+from source.algorithm.heuristic.baselines import (  # noqa: E402
+    FDF,
+    SEF,
+    BestFidelity,
+    ParallelRoundRobin,
+    RoundRobin,
+    device_gate_mean,
+)
+
+
+def test_round_robin_cycles_and_skips_machines_a_job_does_not_fit():
+    result = RoundRobin().execute(_jobs(4), _twins())
+    assert [result[f"j{i}"].assigned_machine for i in range(4)] == ["belem", "bogota", "belem", "bogota"]
+    jobs = {"a": _job("a", 3), "wide": _job("wide", 6), "c": _job("c", 3)}
+    result = RoundRobin().execute(jobs, _cluster())
+    assert [result[n].assigned_machine for n in ("a", "wide", "c")] == ["belem", "jakarta", "belem"]
+    _assert_one_at_a_time(result)
+
+
+def test_device_rankings_send_every_job_to_the_best_device():
+    for algorithm, field in ((SEF(), "error"), (FDF(), "duration")):
+        machines = _twins()
+        best = min(machines, key=lambda m: device_gate_mean(machines[m], field))
+        result = algorithm.execute(_jobs(3), machines)
+        assert {j.assigned_machine for j in result.values()} == {best}
+        _assert_one_at_a_time(result)
+
+
+def test_best_fidelity_ignores_load():
+    algorithm = BestFidelity()
+    result = algorithm.execute(_jobs(4), _twins())
+    for name, decision in algorithm.decisions.items():
+        assert decision["machine"] == max(decision["fidelity"], key=decision["fidelity"].get)
+    assert len({j.assigned_machine for j in result.values()}) == 1      # same circuits, same best QPU
+
+
+def test_parallel_round_robin_batches_within_the_utilization_limit():
+    jobs = {"a": _job("a", 2), "b": _job("b", 2), "c": _job("c", 3), "big": _job("big", 5), "d": _job("d", 1)}
+    algorithm = ParallelRoundRobin()
+    result = algorithm.execute(jobs, _twins())
+    for machine, batch in algorithm.batches:
+        widths = [jobs[n].job_information.num_qubits for n in batch]
+        assert sum(widths) <= 3 or widths == [5]          # floor(0.75 * 5) = 3; a wider job runs alone
+    assert sorted(n for _, batch in algorithm.batches for n in batch) == sorted(jobs)
+    for machine, batch in algorithm.batches:              # a batch's jobs don't wait for each other
+        infos = {id(result[n].job_information) for n in batch}
+        assert not any(id(d) in infos for n in batch for d in result[n].depends_on)
+
+
+from source.algorithm.heuristic.baselines import QuCloudPlus  # noqa: E402
+
+
+def test_qucloud_plus_co_locates_only_within_the_epsilon_and_qubit_bounds():
+    jobs = {f"j{i}": _job(f"j{i}", 1) for i in range(4)}
+    strict = QuCloudPlus(epsilon=0.0)                    # no EPST loss allowed
+    strict.execute(dict(jobs), _twins())
+    loose = QuCloudPlus(epsilon=1.0)                     # any loss allowed: fill to 75% (3 qubits)
+    loose.execute({f"j{i}": _job(f"j{i}", 1) for i in range(4)}, _twins())
+    assert max(len(b) for _, b in loose.batches) == 3
+    assert max(len(b) for _, b in strict.batches) <= max(len(b) for _, b in loose.batches)
+    for _, batch in loose.batches:
+        assert sum(jobs[n].job_information.num_qubits for n in batch) <= 3
+
+
+def test_qgroup_falls_back_to_fast_schedule_when_the_milp_times_out(monkeypatch):
+    import source.algorithm.heuristic.qgroup as qgroup
+    from source.algorithm.heuristic.qgroup import QGroupJob, QGroupParameters, schedule
+
+    def no_solution(*args, **kwargs):
+        raise qgroup._NoSolutionInTime("time limit")
+
+    monkeypatch.setattr(qgroup, "_solve", no_solution)
+    jobs = [QGroupJob(id="a", qubits=2, shots=1000), QGroupJob(id="b", qubits=2, shots=500)]
+    result = schedule(5, jobs, [1e-3, 1e-3], QGroupParameters(eta=1.0, time_limit=1.0))
+    assert result.status == "greedy"

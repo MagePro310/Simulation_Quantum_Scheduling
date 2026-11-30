@@ -94,10 +94,11 @@ R.~L. Graham, Bounds on multiprocessing timing anomalies, SIAM Journal on
 \newblock \href {https://doi.org/10.1137/0117039} {\path{doi:10.1137/0117039}}.
 
 \bibitem{orenstein2024qgroup}
-K.~Orenstein, V.~Chaudhary, {QGroup}: Parallel quantum job scheduling using
+A.~Orenstein, V.~Chaudhary, {QGroup}: Parallel quantum job scheduling using
   dynamic programming, in: Proceedings of the IEEE International Conference on
-  Quantum Computing and Engineering (QCE), 2024, pp. 990--999, \todo{bổ sung
-  DOI}.
+  Quantum Computing and Engineering (QCE), 2024, pp. 990--999.
+\newblock \href {https://doi.org/10.1109/QCE60285.2024.00118}
+  {\path{doi:10.1109/QCE60285.2024.00118}}.
 
 \bibitem{nielsen2010quantum}
 M.~A. Nielsen, I.~L. Chuang, Quantum Computation and Quantum Information: 10th
@@ -290,8 +291,8 @@ P.~Seitz, M.~Geiger, C.~Ufrecht, A.~Plinge, C.~Mutschler, D.~D. Scherer, C.~B.
   {\path{doi:10.1109/QCE60285.2024.10294}}.
 
 \bibitem{bhoumik2023notads}
-D.~Bhoumik, R.~Majumdar, A.~Saha, S.~Sur-Kolay, Distributed scheduling of
-  quantum circuits with noise and time optimization (2023).
+D.~Bhoumik, R.~Majumdar, A.~Saha, S.~Sur-Kolay, {NoTaDS}: Distributed
+  scheduling of quantum circuits with noise and time optimization (2023).
 \newblock \href {http://arxiv.org/abs/2309.06005} {\path{arXiv:2309.06005}}.
 
 \bibitem{kan2024fitcut}
@@ -307,11 +308,12 @@ Z.~Du, W.~Zhang, W.~Wei, J.~Chen, T.~Han, Z.~Liang, Y.~Mao, Efficient circuit
 \newblock \href {http://arxiv.org/abs/2412.18709} {\path{arXiv:2412.18709}}.
 
 \bibitem{bisicchia2024cutshoot}
-G.~Bisicchia, G.~Clemente, J.~Garcia-Alonso, J.~M. Murillo, M.~D'Elia,
-  A.~Brogi, {Cut\&Shoot}: Cutting \& distributing quantum circuits across
-  multiple {NISQ} computers, in: Proceedings of the IEEE International
-  Conference on Quantum Computing and Engineering (QCE), Vol.~2, 2024, pp.
-  187--192.
+G.~Bisicchia, A.~Bocci, J.~Garc{\'i}a-Alonso, J.~M. Murillo, A.~Brogi,
+  {Cut\&Shoot}: Cutting \& distributing quantum circuits across multiple {NISQ}
+  computers, in: Proceedings of the IEEE International Conference on Quantum
+  Computing and Engineering (QCE), Vol.~2, 2024, pp. 187--192.
+\newblock \href {https://doi.org/10.1109/QCE60285.2024.10276}
+  {\path{doi:10.1109/QCE60285.2024.10276}}.
 
 \bibitem{ferrari2024execution}
 D.~Ferrari, M.~Bandini, M.~Amoretti, Execution management of distributed
@@ -399,6 +401,13 @@ I.~Fulginiti, A.~Tudisco, S.~Zammuto, P.~Hopf, D.~Volpe, H.~Seidl, G.~Turvani,
   circuits on multi-{QPU} systems, accepted at SFWM, co-located with SC26
   (2026).
 \newblock \href {http://arxiv.org/abs/2609.09980} {\path{arXiv:2609.09980}}.
+
+\bibitem{bisicchia2026cutshoot}
+G.~Bisicchia, A.~Bocci, J.~Garcia-Alonso, J.~M. Murillo, A.~Brogi,
+  {Cut\&Shoot}: Distributed execution of quantum circuit fragments, IEEE
+  Transactions on Quantum Engineering 7 (2026) 3102214.
+\newblock \href {https://doi.org/10.1109/TQE.2026.3675340}
+  {\path{doi:10.1109/TQE.2026.3675340}}.
 
 \bibitem{brenner2023optimal}
 L.~Brenner, C.~Piveteau, D.~Sutter, Optimal wire cutting with classical

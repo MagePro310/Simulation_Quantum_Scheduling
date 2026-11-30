@@ -2,8 +2,17 @@
 
 from source.algorithm.heuristic.adaptive_ffd import Adaptive_FFD
 from source.algorithm.heuristic.appel import Appel
-from source.algorithm.heuristic.baselines import Greedy, Random
-from source.algorithm.heuristic.cut_and_shoot import CutAndShoot
+from source.algorithm.heuristic.baselines import (
+    FDF,
+    SEF,
+    BestFidelity,
+    Greedy,
+    ParallelRoundRobin,
+    QuCloudPlus,
+    Random,
+    RoundRobin,
+)
+from source.algorithm.heuristic.cut_and_shoot import CutAndShoot, CutOnly, ShotwiseOnly, Vanilla
 from source.algorithm.heuristic.drlq import DRLQ
 from source.algorithm.heuristic.ffd import FFD, FFDBin
 from source.algorithm.heuristic.ffd_v2 import FFD_v2
@@ -49,4 +58,13 @@ __all__ = [
     "FitCut",
     "Greedy",
     "Random",
+    "RoundRobin",
+    "ParallelRoundRobin",
+    "BestFidelity",
+    "SEF",
+    "FDF",
+    "Vanilla",
+    "CutOnly",
+    "ShotwiseOnly",
+    "QuCloudPlus",
 ]

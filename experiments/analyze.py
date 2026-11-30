@@ -95,7 +95,9 @@ LABELS = {
 # Reference palette of the dataviz method: three categorical slots (the most a scatter
 # may use), a one-hue sequential ramp, text and grid inks.
 TEXT, TEXT_2, GRID, SURFACE = "#191919", "#666666", "#e5e5e5", "#ffffff"
-GROUP_STYLE = {"baseline": ("#257de0", "o"), "tier1": ("#f47230", "s"), "tier2": ("#00b894", "^")}
+GROUP_STYLE = {"baseline": ("#257de0", "o"), "tier1": ("#f47230", "s"), "tier2": ("#00b894", "^"),
+               # reference policies: neutral grey, not a fourth hue (a scatter carries three)
+               "reference": ("#8c8c8c", "D")}
 OTHER_STYLE = ("#666666", "D")
 SEQUENTIAL = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 WHOLE_JOB, CUT_JOB = "#257de0", "#f47230"

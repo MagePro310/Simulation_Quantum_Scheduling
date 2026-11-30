@@ -132,3 +132,46 @@ def test_end_to_end_reconstructs_every_job_reproducibly():
     assert {b["machine_name"] for b in summary["batches"]} == {"fake_belem", "fake_bogota"}
     assert 0.0 < summary["average_fidelity"] <= 1.0
     assert summary["average_fidelity"] == second["execution_summary"]["average_fidelity"]
+
+
+# ------------------------------------------------- TQE 2026: allocation policies, ablations
+
+from source.algorithm.heuristic.cut_and_shoot import (  # noqa: E402
+    FRAGMENT_SHOT_POLICIES,
+    TWO_QUBIT_ALPHA,
+    CutOnly,
+    ShotwiseOnly,
+    Vanilla,
+)
+
+
+def _fragment(qubits, two_qubit_gates):
+    circuit = get_benchmark("ghz", level=BenchmarkLevel.INDEP, circuit_size=max(qubits, 2))
+    info = JobInfo(job_name=f"f{qubits}_{two_qubit_gates}", circuit=circuit, num_qubits=qubits, shots=1000)
+    info._two_qubit = two_qubit_gates
+    return info
+
+
+def test_two_qubit_policies_mix_in_an_even_share_so_gate_free_fragments_still_run(monkeypatch):
+    import source.algorithm.heuristic.cut_and_shoot as module
+    monkeypatch.setattr(module, "_num_2q_gates", lambda info: info._two_qubit)
+    frags = [_fragment(3, 0), _fragment(3, 4)]
+    shares = FRAGMENT_SHOT_POLICIES["2qgates_proportional"](frags, 1000)
+    even = (1 - TWO_QUBIT_ALPHA) * 1000 / 2
+    assert shares == [int(even), int(TWO_QUBIT_ALPHA * 1000 + even)]     # alpha g_i/sum g S + (1-alpha) S/F
+    exp_shares = FRAGMENT_SHOT_POLICIES["2qgates_exponential"](frags, 1000)
+    assert exp_shares[0] >= int(even) and exp_shares[1] > exp_shares[0]
+    q_shares = FRAGMENT_SHOT_POLICIES["qubit_exponential"]([_fragment(2, 1), _fragment(4, 1)], 1000)
+    assert q_shares[1] > q_shares[0] and sum(q_shares) <= 1000
+
+
+def test_ablations_switch_off_cutting_and_shot_splitting():
+    machines = _two_machines()
+    vanilla = _schedule(Vanilla(), {"j": _ghz("j", 4)}, machines)[0]
+    assert list(vanilla) == ["j"]                                   # whole, one machine
+    shotwise = _schedule(ShotwiseOnly(), {"j": _ghz("j", 4)}, machines)[0]
+    assert all(j.job_information.parent_job is None for j in shotwise.values())
+    assert {j.assigned_machine for j in shotwise.values()} == set(machines)   # shots split
+    cut_only = _schedule(CutOnly(), {"j": _ghz("j", 4)}, machines)[0]
+    assert all(j.job_information.parent_job is not None for j in cut_only.values())
+    assert len({j.assigned_machine for j in cut_only.values()}) == 1          # fragments together

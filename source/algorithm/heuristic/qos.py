@@ -25,9 +25,11 @@ Scheduler (Sec. 8, the code's _balanced_policy): units (bundles or single jobs) 
 order; each walks its matching list and moves from candidate j to j + 1 while
     score = c (f_{j+1} / f_j - 1) - (1 - c) (t_{j+1} / t_j - 1) + b (u_{j+1} / u_j - 1) > 0
 f is the estimated fidelity, t the QPU's queue wait plus 1 ns (the code's guard against
-division by zero), u the unit's width over the QPU's qubits. c = 0.7 and b = 0 are the
-code's DEFAULT_FID_WEIGHT and DEFAULT_UTIL_WEIGHT; c = 0.7 is also the setting the paper
-reports (Fig. 12a; its text gives c = b = 0.5).
+division by zero), u the unit's width over the QPU's qubits. c = b = 0.5, the
+paper's default ("By default, c = beta = 0.5, which aims for balanced fidelity, waiting
+times, and utilization", Sec. 8). The code's defaults differ (DEFAULT_FID_WEIGHT 0.7,
+DEFAULT_UTIL_WEIGHT 0), and c = 0.7 is the setting the paper's Fig. 12a evaluates; set
+fid_weight / util_weight to use those.
 
 Choices where paper and code leave a value open, or where this environment differs:
 - u_eff is in percent in the paper and the code, but is combined with ER and PA in
@@ -106,8 +108,8 @@ class QOS:
         gamma: float = 0.5,
         threshold: float = 0.75,
         buffer_qubits: int = 1,
-        fid_weight: float = 0.7,
-        util_weight: float = 0.0,
+        fid_weight: float = 0.5,
+        util_weight: float = 0.5,
         multiprogramming: bool = True,
     ):
         if abs(alpha + beta + gamma - 1.0) > 1e-9:

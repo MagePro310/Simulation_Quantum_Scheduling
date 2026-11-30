@@ -1,4 +1,4 @@
-This is LuaHBTeX, Version 1.17.0 (TeX Live 2023/Debian)  (format=lualatex 2026.4.30)  1 DEC 2026 02:41
+This is LuaHBTeX, Version 1.17.0 (TeX Live 2023/Debian)  (format=lualatex 2026.4.30)  1 DEC 2026 03:57
  restricted system commands enabled.
 **main.tex
 (./main.tex
@@ -1494,36 +1494,51 @@ Underfull \hbox (badness 6125) in paragraph at lines 224--225
  []
 
 [4] [5] [6] [7]
-Underfull \hbox (badness 1331) in paragraph at lines 451--452
-[]\TU/TeXGyreTermes(0)/m/n/10 Chúng tôi đánh giá 23 giải thuật, chia th
-ành ba nhóm
+LaTeX Font Info:    Font shape `TU/lmss/m/it' in size <10> not available
+(Font)              Font shape `TU/lmss/m/sl' tried instead on input line 502.
+ [8] [9]
+Underfull \hbox (badness 10000) in paragraph at lines 564--565
+[]\TU/lmss/m/n/10 Vanilla\TU/TeXGyreTermes(0)/m/n/10 , \TU/lmss/m/n/10 CutOnly\
+TU/TeXGyreTermes(0)/m/n/10 , \TU/lmss/m/n/10 ShotwiseOnly\TU/TeXGyreTermes(0)/m
+/n/10 : ba baseline của
  []
 
-LaTeX Font Info:    Font shape `TU/lmss/m/it' in size <10> not available
-(Font)              Font shape `TU/lmss/m/sl' tried instead on input line 492.
-[8] [9] [10] [11] [12] [13] [14]
-Underfull \hbox (badness 6204) in paragraph at lines 794--795
+
+Underfull \hbox (badness 2351) in paragraph at lines 564--565
+\TU/TeXGyreTermes(0)/m/n/10 Cut&Shoot, là \TU/lmss/m/n/10 CutAndShoot \TU/TeXG
+yreTermes(0)/m/n/10 khi tắt lần lượt cả cắt
+ []
+
+
+Underfull \hbox (badness 1590) in paragraph at lines 566--567
+\TU/TeXGyreTermes(0)/m/n/10 Trừ \TU/lmss/m/n/10 ParallelRoundRobin\TU/TeXGyre
+Termes(0)/m/n/10 , \TU/lmss/m/n/10 QuCloudPlus \TU/TeXGyreTermes(0)/m/n/10 và 
+ba baseline của
+ []
+
+[10] [11] [12] [13] [14] [15]
+Underfull \hbox (badness 6204) in paragraph at lines 817--818
 []\TU/TeXGyreTermes(0)/b/n/10 RQ5\TU/TeXGyreTermes(0)/m/n/10 : thiết kế giai
  thừa đầy đủ $\OMS/txsy/m/n/10 f[]\OML/txmi/m/it/10 ; []\OMS/txsy/m/n/1
 0 g 
  []
 
-[15] [16]
-Underfull \hbox (badness 2762) in paragraph at lines 974--974
+[16]
+Underfull \hbox (badness 2762) in paragraph at lines 997--997
 []|\TU/TeXGyreTermes(0)/m/n/9 Ưu tiên makespan, độ sâu mạch
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 975--976
+Underfull \hbox (badness 10000) in paragraph at lines 998--999
 []|[]\TU/TeXGyreTermes(0)/m/n/9 [TODO: FFD /
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 977--978
+Underfull \hbox (badness 10000) in paragraph at lines 1000--1001
 []|[]\TU/TeXGyreTermes(0)/m/n/9 [TODO: heuristic
  []
 
-[17] (./main.bbl [18]
+[17] [18] (./main.bbl
 Underfull \hbox (badness 1895) in paragraph at lines 23--28
 \TU/TeXGyreTermes(0)/m/n/8 International Symposium on Microarchitecture (MICRO),
  2019, pp.
@@ -1535,227 +1550,242 @@ Underfull \hbox (badness 2126) in paragraph at lines 44--50
 ted equal: A
  []
 
-
+[19] [20]
 Underfull \hbox (badness 1275) in paragraph at lines 86--90
 \TU/TeXGyreTermes(0)/m/n/8 Worst-case performance bounds for simple one-dimensio
 nal packing
  []
 
 
-Underfull \hbox (badness 1270) in paragraph at lines 103--107
+Underfull \hbox (badness 1270) in paragraph at lines 104--108
 []\TU/TeXGyreTermes(0)/m/n/8 M. A. Nielsen, I. L. Chuang, Quantum Computation an
 d Quantum
  []
 
 
-Underfull \hbox (badness 1418) in paragraph at lines 103--107
+Underfull \hbox (badness 1418) in paragraph at lines 104--108
 \TU/TeXGyreTermes(0)/m/n/8 Information: 10th Anniversary Edition, Cambridge Univ
 ersity Press,
  []
 
 
-Underfull \hbox (badness 1231) in paragraph at lines 109--116
+Underfull \hbox (badness 1231) in paragraph at lines 110--117
 \TU/TeXGyreTermes(0)/m/n/8 computers, in: Proceedings of the 24th International Conference on
  []
 
 
-Underfull \hbox (badness 5592) in paragraph at lines 109--116
+Underfull \hbox (badness 5592) in paragraph at lines 110--117
 \TU/TeXGyreTermes(0)/m/n/8 Architectural Support for Programming Languages and 
 Operating
  []
 
 
-Underfull \hbox (badness 8132) in paragraph at lines 124--129
+Underfull \hbox (badness 8132) in paragraph at lines 125--130
 \TU/TeXGyreTermes(0)/m/n/8 Optimization and approximation in deterministic seque
 ncing and
  []
 
 
-Underfull \hbox (badness 2980) in paragraph at lines 147--152
+Underfull \hbox (badness 2980) in paragraph at lines 148--153
 []\TU/TeXGyreTermes(0)/m/n/8 K. Deb, A. Pratap, S. Agarwal, T. Meyarivan, A fast
  and elitist
  []
 
 
-Underfull \hbox (badness 5022) in paragraph at lines 147--152
+Underfull \hbox (badness 5022) in paragraph at lines 148--153
 \TU/TeXGyreTermes(0)/m/n/8 multiobjective genetic algorithm: NSGA-II, IEEE Trans
 actions on
  []
 
 
-Underfull \hbox (badness 7064) in paragraph at lines 161--166
+Underfull \hbox (badness 7064) in paragraph at lines 162--167
 \TU/TeXGyreTermes(0)/m/n/8 J. M. Arrazola, N. Killoran, Fast quantum circuit cut
 ting with
  []
 
 
-Underfull \hbox (badness 4492) in paragraph at lines 168--171
+Underfull \hbox (badness 4492) in paragraph at lines 169--172
 [][]$\TU/lmtt/m/n/8 https://github.com/Qiskit/qiskit-[]addon-[]cutting$[][]\TU/
 TeXGyreTermes(0)/m/n/8 , truy cập
  []
 
 
-Underfull \hbox (badness 1803) in paragraph at lines 173--177
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+
+Underfull \hbox (badness 1803) in paragraph at lines 174--178
 \TU/TeXGyreTermes(0)/m/n/8 Johnson, J. M. Gambetta, Quantum computing with Qiski
 t (2024).
  []
 
 
-Underfull \hbox (badness 3884) in paragraph at lines 184--187
+Underfull \hbox (badness 3884) in paragraph at lines 185--188
 \TU/TeXGyreTermes(0)/m/n/8 Quantum cloud computing: A review, open problems, and
  future
  []
 
 
-Underfull \hbox (badness 4168) in paragraph at lines 194--197
+Underfull \hbox (badness 4168) in paragraph at lines 195--198
 \TU/TeXGyreTermes(0)/m/n/8 Cacciapuoti, Distributed quantum computing: A survey,
  Computer
  []
 
 
-Underfull \hbox (badness 3302) in paragraph at lines 203--206
+Underfull \hbox (badness 3302) in paragraph at lines 204--207
 []\TU/TeXGyreTermes(0)/m/n/8 B. Kitchenham, S. Charters, Guidelines for performi
 ng systematic
  []
 
 
-Underfull \hbox (badness 1052) in paragraph at lines 208--214
+Underfull \hbox (badness 1052) in paragraph at lines 209--215
 \TU/TeXGyreTermes(0)/m/n/8 International Conference on Evaluation and Assessment
  in Software
  []
 
 
-Underfull \hbox (badness 2096) in paragraph at lines 216--220
+Underfull \hbox (badness 2096) in paragraph at lines 217--221
 []\TU/TeXGyreTermes(0)/m/n/8 L. Liu, X. Dou, QuCloud+: A holistic qubit mapping scheme for
  []
 
 
-Underfull \hbox (badness 1062) in paragraph at lines 227--230
+Underfull \hbox (badness 1062) in paragraph at lines 228--231
 \TU/TeXGyreTermes(0)/m/n/8 of the IEEE/IFIP Network Operations and Management Sy
 mposium
  []
 
 
-Underfull \hbox (badness 1097) in paragraph at lines 242--245
+Underfull \hbox (badness 1097) in paragraph at lines 243--246
 \TU/TeXGyreTermes(0)/m/n/8 operating system, in: Proceedings of the 19th USENIX Symposium
  []
 
 
-Underfull \vbox (badness 10000) has occurred while \output is active []
-
- [19]
-Underfull \hbox (badness 2922) in paragraph at lines 253--256
+Underfull \hbox (badness 2922) in paragraph at lines 254--257
 \TU/TeXGyreTermes(0)/m/n/8 orchestration with evolutionary multi-objective optim
 ization (2026).
  []
 
 
-Underfull \hbox (badness 5908) in paragraph at lines 258--261
+Underfull \hbox (badness 5908) in paragraph at lines 259--262
 \TU/TeXGyreTermes(0)/m/n/8 learning-based task placement for quantum cloud compu
 ting, in:
  []
 
 
-Underfull \hbox (badness 3189) in paragraph at lines 258--261
+Underfull \hbox (badness 3189) in paragraph at lines 259--262
 \TU/TeXGyreTermes(0)/m/n/8 Proceedings of the IEEE 17th International Conference
  on Cloud
  []
 
 
-Underfull \hbox (badness 2653) in paragraph at lines 268--273
+Underfull \hbox (badness 2653) in paragraph at lines 269--274
 []\TU/TeXGyreTermes(0)/m/n/8 W. Luo, J. Zhao, T. Zhan, Q. Guan, Adaptive job sch
 eduling in
  []
 
 
-Underfull \hbox (badness 5637) in paragraph at lines 275--278
+Underfull \hbox (badness 5637) in paragraph at lines 276--279
 []\TU/TeXGyreTermes(0)/m/n/8 T. Li, Z. Zhao, Moirai: Optimizing quantum serverle
 ss function
  []
 
 
-Underfull \hbox (badness 1789) in paragraph at lines 285--291
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [21]
+Underfull \hbox (badness 1789) in paragraph at lines 286--292
 \TU/TeXGyreTermes(0)/m/n/8 of the IEEE International Conference on Quantum Compu
 ting and
  []
 
 
-Underfull \hbox (badness 5231) in paragraph at lines 317--320
+Underfull \hbox (badness 1205) in paragraph at lines 311--317
+[]\TU/TeXGyreTermes(0)/m/n/8 G. Bisicchia, A. Bocci, J. García-Alonso, J. M. Mu
+rillo, A. Brogi,
+ []
+
+
+Underfull \hbox (badness 5231) in paragraph at lines 319--322
 []\TU/TeXGyreTermes(0)/m/n/8 D. Ferrari, M. Bandini, M. Amoretti, Execution mana
 gement of
  []
 
 
-Underfull \hbox (badness 2903) in paragraph at lines 317--320
+Underfull \hbox (badness 2903) in paragraph at lines 319--322
 \TU/TeXGyreTermes(0)/m/n/8 distributed quantum computing jobs, in: Proceedings 
 of the IEEE
  []
 
 
-Underfull \hbox (badness 3396) in paragraph at lines 317--320
+Underfull \hbox (badness 3396) in paragraph at lines 319--322
 \TU/TeXGyreTermes(0)/m/n/8 International Conference on Quantum Computing and Eng
 ineering
  []
 
 
-Underfull \hbox (badness 1478) in paragraph at lines 344--347
+Underfull \hbox (badness 1478) in paragraph at lines 346--349
 []\TU/TeXGyreTermes(0)/m/n/8 C. Howe, R. Mundada, J. O’Shaughnessy, I. Abdulla
 hi, A. Anwar,
  []
 
 
-Underfull \hbox (badness 2126) in paragraph at lines 354--357
+Underfull \hbox (badness 2126) in paragraph at lines 356--359
 []\TU/TeXGyreTermes(0)/m/n/8 H. T. Nguyen, M. Usman, R. Buyya, QSimPy: A learnin
 g-centric
  []
 
 
-Underfull \hbox (badness 1810) in paragraph at lines 354--357
+Underfull \hbox (badness 1810) in paragraph at lines 356--359
 \TU/TeXGyreTermes(0)/m/n/8 simulation framework for quantum cloud resource manag
 ement, in:
+ []
+
+
+Underfull \hbox (badness 10000) in paragraph at lines 378--382
+\TU/TeXGyreTermes(0)/m/n/8 model for aerbackend), [][]$\TU/lmtt/m/n/8 https://do
+cs.quantinuum.com/tket/
+ []
+
+
+Underfull \hbox (badness 4582) in paragraph at lines 389--392
+[]\TU/TeXGyreTermes(0)/m/n/8 P. Seitz, M. Geiger, C. B. Mendl, Multithreaded par
+allelism for
  []
 
 
 Underfull \vbox (badness 10000) has occurred while \output is active []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 376--380
-\TU/TeXGyreTermes(0)/m/n/8 model for aerbackend), [][]$\TU/lmtt/m/n/8 https://do
-cs.quantinuum.com/tket/
- []
-
-
-Underfull \hbox (badness 4582) in paragraph at lines 387--390
-[]\TU/TeXGyreTermes(0)/m/n/8 P. Seitz, M. Geiger, C. B. Mendl, Multithreaded par
-allelism for
- []
-
-
-Underfull \hbox (badness 1067) in paragraph at lines 397--402
+Underfull \hbox (badness 1067) in paragraph at lines 399--404
 []\TU/TeXGyreTermes(0)/m/n/8 I. Fulginiti, A. Tudisco, S. Zammuto, P. Hopf, D. 
 Volpe, H. Seidl,
  []
 
-) [20] (./main.aux)
+
+Underfull \hbox (badness 1205) in paragraph at lines 406--411
+[]\TU/TeXGyreTermes(0)/m/n/8 G. Bisicchia, A. Bocci, J. Garcia-Alonso, J. M. Mur
+illo, A. Brogi,
+ []
+
+) [22] (./main.aux)
  ***********
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-22>
  ***********
 Package rerunfilecheck Info: File `main.out' has not changed.
-(rerunfilecheck)             Checksum: 7B9CD1093BE89142D3B5E41A7CFB80C9;12532.
+(rerunfilecheck)             Checksum: E9FB6B2749D61BA6DE7BEF8886B89C1C;12817.
 )
 
 Here is how much of LuaTeX's memory you used:
- 35169 strings out of 476553
- 195332,1977958 words of node,token memory allocated
+ 35188 strings out of 476553
+ 195329,1977958 words of node,token memory allocated
  1049 words of node memory still in use:
    7 hlist, 2 vlist, 2 rule, 5 glue, 4 kern, 1 glyph, 102 attribute, 82 glue_spe
 c, 53 attribute_list, 2 write, 16 pdf_action nodes
-   avail lists: 1:1,2:4280,3:1125,4:655,5:1190,6:240,7:18456,8:62,9:2093,10:25,1
-1:62
- 56038 multiletter control sequences out of 65536+600000
- 184 fonts using 15236503 bytes
- 84i,18n,85p,2907b,1114s stack positions out of 10000i,1000n,20000p,200000b,200000s
+   avail lists: 1:1,2:4631,3:1145,4:567,5:1221,6:304,7:19334,8:62,9:2576,10:25,1
+1:60
+ 56051 multiletter control sequences out of 65536+600000
+ 185 fonts using 15362591 bytes
+ 84i,18n,85p,2956b,1136s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/share/texmf/fonts/opentype/public/lm/lmsans9-regular.otf></usr/share/texmf
 /fonts/opentype/public/lm/lmmono9-regular.otf></usr/share/texmf/fonts/opentype/p
 ublic/tex-gyre/texgyretermes-bolditalic.otf></usr/share/texmf/fonts/opentype/pub
@@ -1776,10 +1806,10 @@ st/fonts/type1/public/txfonts/rtxr.pfb></usr/share/texlive/texmf-dist/fonts/type
 nts/txsy.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/txfonts/txsyc.pfb
 ></usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></usr/share/tex
 live/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
-Output written on main.pdf (21 pages, 314408 bytes).
+Output written on main.pdf (23 pages, 335628 bytes).
 
-PDF statistics: 974 PDF objects out of 1000 (max. 8388607)
- 897 compressed objects within 9 object streams
- 273 named destinations out of 1000 (max. 131072)
- 480 words of extra memory for PDF output out of 10000 (max. 100000000)
+PDF statistics: 1028 PDF objects out of 1200 (max. 8388607)
+ 947 compressed objects within 10 object streams
+ 279 named destinations out of 1000 (max. 131072)
+ 488 words of extra memory for PDF output out of 10000 (max. 100000000)
 
