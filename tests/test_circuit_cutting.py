@@ -5,16 +5,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
 
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.models.schedule_result import ResultOfSchedule
-from source.simulator import FakeBelemV2, FakeBogotaV2
-from source.flow.schedule.cutting import CircuitCutter, SchedulingCutterHelper
-from source.flow.schedule.pre_schedule import PreSchedulePhase
-from source.flow.schedule.schedule_phase import SchedulePhase
-from source.algorithm.heuristic.ffd import FFD
-from source.algorithm.heuristic.ffd_v2 import FFD_v2
-from source.algorithm.heuristic.adaptive_ffd import Adaptive_FFD
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.schedule_result import ResultOfSchedule
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
+from qsched.pipeline.schedule.cutting import CircuitCutter, SchedulingCutterHelper
+from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
+from qsched.pipeline.schedule.schedule_phase import SchedulePhase
+from qsched.algorithms.ffd import FFD
+from qsched.algorithms.ffd_v2 import FFD_v2
+from qsched.algorithms.adaptive_ffd import Adaptive_FFD
 
 
 def test_circuit_cutter_decomposition():
@@ -173,7 +173,7 @@ def test_ffd_v2_cutting_and_reordering():
 
 def test_ffd_v2_end_to_end_flow():
     """Test full pipeline with PreSchedule, FFD_v2, and ExecutionPhase."""
-    from source.flow.execution.orchestrator import ExecutionPhase
+    from qsched.pipeline.execution.orchestrator import ExecutionPhase
 
     qc2 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=2)
     qc7 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7)
@@ -213,9 +213,9 @@ def test_ffd_v2_end_to_end_flow():
 
 
 def test_cutting_overhead_aggregation():
-    from source.models.schedule_result import ExecutionSummary
-    from source.flow.execution.metrics_calculator import MetricsCalculator
-    from source.models.job import ExecutionResult
+    from qsched.core.schedule_result import ExecutionSummary
+    from qsched.pipeline.execution.metrics_calculator import MetricsCalculator
+    from qsched.core.job import ExecutionResult
 
     summary = ExecutionSummary()
     # Simulate two cut jobs: one with overhead 81, another with overhead 30, and one uncut job (overhead 0)
@@ -257,9 +257,9 @@ def test_cutter_pipeline_helpers():
 
 
 def test_pre_schedule_phase_decomposed_helpers():
-    from source.models.job import JobInfo
-    from source.models.machine import MachineCharacteristic
-    from source.simulator import FakeBelemV2
+    from qsched.core.job import JobInfo
+    from qsched.core.machine import MachineCharacteristic
+    from qiskit_ibm_runtime.fake_provider import FakeBelemV2
 
     machines = {"belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5)}
     assert SchedulingCutterHelper.get_max_capacity(machines) == 5
@@ -455,7 +455,7 @@ def test_concrete_schedule_phase_auto_detects_optional_cutting():
 
 def test_ffd_v2_end_to_end_simulation_and_reconstruction():
     """Full end-to-end integration test: PreSchedule -> FFD_v2 -> Execution -> Reconstruct."""
-    from source.flow.execution.orchestrator import ExecutionPhase
+    from qsched.pipeline.execution.orchestrator import ExecutionPhase
 
     qc7 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7)
     qc3 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=3)
@@ -574,7 +574,7 @@ def test_adaptive_ffd_no_unnecessary_cuts():
 def test_joint_batch_runs_uncut_circuit_once():
     """Joint circuit i runs subexperiment variant i; an uncut job sharing the batch must
     appear only in the first one, or its time is charged once per variant."""
-    from source.flow.execution.circuit_composer import CircuitPreparation
+    from qsched.pipeline.execution.circuit_composer import CircuitPreparation
 
     big = JobInfo(job_name="big", circuit=get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7), num_qubits=7, shots=1024)
     sub_b = SchedulingCutterHelper.cut_job(big, cluster_sizes=[5, 2])["big_sub_B"].job_information
@@ -590,8 +590,8 @@ def test_joint_batch_runs_uncut_circuit_once():
 
 
 def test_uncut_job_in_joint_batch_keeps_all_its_shots():
-    from source.flow.execution import SilentTimelineReporter
-    from source.flow.execution.orchestrator import ExecutionPhase
+    from qsched.pipeline.execution import SilentTimelineReporter
+    from qsched.pipeline.execution.orchestrator import ExecutionPhase
 
     big = JobInfo(job_name="big", circuit=get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7), num_qubits=7, shots=512)
     subs = SchedulingCutterHelper.cut_job(big, cluster_sizes=[5, 2])

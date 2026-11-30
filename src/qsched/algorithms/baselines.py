@@ -1,0 +1,377 @@
+"""Reference baselines: the simple policies the reimplemented papers compare against.
+
+None is a contribution of its own. They are here so the benchmark can check each paper's
+claim against its own baseline on the same workloads (matrix.yaml analysis.planned_pairs):
+
+- Greedy: the fitting machine that frees up first. DRLQ's "Greedy" (shortest waiting
+  time), QFOR's First Available Node, Ravi's Only-WT (least queuing time), QuFlex's
+  Sequential Round Robin ("next job to the next available computer"), Qonductor's FCFS
+  and Appel's shortest-queue balancer are all this rule (training.py::greedy_act too).
+- Random: a fitting machine drawn uniformly (QCOEM, DRLQ, Appel; seeded by `seed`).
+- RoundRobin: machines in cyclic order, skipping one the job doesn't fit (QCOEM, DRLQ,
+  QFOR; FidelityGNN's w = 0).
+- ParallelRoundRobin (QuFlex): the next idle machine gets as many queued jobs as fit
+  within 75% of its qubits, run together as one batch.
+- BestFidelity: the machine with the highest estimated success probability of the job,
+  ignoring load: Ravi's Only-Fid, FidelityGNN's Oracle, NoTaDS's and Cut&Shoot's "whole
+  circuit on the best device".
+- SEF (QFOR's Smallest Error First, Appel's highest raw device fidelity): the machine
+  with the lowest average gate error, whatever the job.
+- FDF (QFOR's Fastest Duration First): the machine with the shortest average gate time.
+
+All take jobs in arrival, then input, order and consider only machines a job fits. All
+but ParallelRoundRobin run each machine's queue one job at a time (FIFO, no
+multi-programming). Run times are the engine's (`estimators.processing_time`); ties go to
+the machine listed first. The papers define most of these in one sentence; where they
+leave something open, the choices are noted at each class.
+"""
+
+from __future__ import annotations
+
+import math
+import random
+
+from qsched.algorithms.common import merge_dependencies, queue_one_at_a_time
+from qsched.algorithms.estimators import (
+    compile_alone,
+    fits,
+    is_calibrated,
+    per_job_success_probability,
+    processing_time,
+    representative_circuit,
+    success_probability,
+)
+from qsched.algorithms.registry import register_algorithm
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+
+
+def arrival_order(scheduler_job: dict[str, SchedulerJobInfo]) -> list[str]:
+    """Job names by arrival time, then input order."""
+    position = {name: i for i, name in enumerate(scheduler_job)}
+    return sorted(
+        scheduler_job,
+        key=lambda n: (scheduler_job[n].job_information.arrival_time or 0.0, position[n]),
+    )
+
+
+def fitting_machines(name: str, job: SchedulerJobInfo, machines: dict[str, MachineCharacteristic],
+                     algorithm: str) -> list[str]:
+    candidates = [m for m, machine in machines.items() if fits(job.job_information, machine)]
+    if not candidates:
+        raise ValueError(f"{algorithm}: job '{name}' fits no machine.")
+    return candidates
+
+
+@register_algorithm("Greedy")
+class Greedy:
+    """Earliest-free fitting machine, FIFO, one job at a time per machine."""
+
+    def __init__(self):
+        self.decisions: dict[str, dict] = {}
+
+    def execute(
+        self,
+        scheduler_job: dict[str, SchedulerJobInfo],
+        machines: dict[str, MachineCharacteristic],
+    ) -> dict[str, SchedulerJobInfo]:
+        if not scheduler_job:
+            return scheduler_job
+        free_at = {m: 0.0 for m in machines}
+        position = {m: i for i, m in enumerate(machines)}
+        assignment: dict[str, str] = {}
+        self.decisions = {}
+        for name in arrival_order(scheduler_job):
+            job = scheduler_job[name]
+            candidates = fitting_machines(name, job, machines, "Greedy")
+            chosen = min(candidates, key=lambda m: (free_at[m], position[m]))
+            self.decisions[name] = {"machine": chosen, "free_at": dict(free_at)}
+            free_at[chosen] += processing_time(job.job_information, machines[chosen])
+            assignment[name] = chosen
+        queue_one_at_a_time(scheduler_job, assignment)
+        return scheduler_job
+
+
+@register_algorithm("Random")
+class Random:
+    """Uniformly random fitting machine, FIFO, one job at a time per machine."""
+
+    def __init__(self, seed: int = 0):
+        self.seed = int(seed)
+
+    def execute(
+        self,
+        scheduler_job: dict[str, SchedulerJobInfo],
+        machines: dict[str, MachineCharacteristic],
+    ) -> dict[str, SchedulerJobInfo]:
+        if not scheduler_job:
+            return scheduler_job
+        generator = random.Random(self.seed)
+        assignment = {
+            name: generator.choice(fitting_machines(name, scheduler_job[name], machines, "Random"))
+            for name in arrival_order(scheduler_job)
+        }
+        queue_one_at_a_time(scheduler_job, assignment)
+        return scheduler_job
+
+
+@register_algorithm("RoundRobin")
+class RoundRobin:
+    """Machines in cyclic order; a job skips machines it doesn't fit (FidelityGNN's w = 0 rule)."""
+
+    def execute(self, scheduler_job, machines):
+        if not scheduler_job:
+            return scheduler_job
+        order = list(machines)
+        pointer = 0
+        assignment = {}
+        for name in arrival_order(scheduler_job):
+            fitting = set(fitting_machines(name, scheduler_job[name], machines, "RoundRobin"))
+            for step in range(len(order)):
+                candidate = order[(pointer + step) % len(order)]
+                if candidate in fitting:
+                    assignment[name] = candidate
+                    pointer = (pointer + step + 1) % len(order)
+                    break
+        queue_one_at_a_time(scheduler_job, assignment)
+        return scheduler_job
+
+
+class _DeviceRanking:
+    """Every job to the fitting machine with the best device-level score, one at a time."""
+
+    name = ""
+
+    def score(self, machine: MachineCharacteristic) -> float:   # lower is better
+        raise NotImplementedError
+
+    def execute(self, scheduler_job, machines):
+        if not scheduler_job:
+            return scheduler_job
+        position = {m: i for i, m in enumerate(machines)}
+        scores = {m: self.score(machine) for m, machine in machines.items()}
+        assignment = {
+            name: min(fitting_machines(name, scheduler_job[name], machines, self.name),
+                      key=lambda m: (scores[m], position[m]))
+            for name in arrival_order(scheduler_job)
+        }
+        queue_one_at_a_time(scheduler_job, assignment)
+        return scheduler_job
+
+
+_NOT_GATES = {"barrier", "delay", "measure", "reset"}
+
+
+def device_gate_mean(machine: MachineCharacteristic, field: str) -> float:
+    """Mean `error` or `duration` over every calibrated gate instance (measurement excluded)."""
+    if not is_calibrated(machine):
+        return 0.0
+    target = machine.quantum_machine.target
+    values = [
+        getattr(properties, field)
+        for name in target.operation_names if name not in _NOT_GATES
+        for qargs, properties in (target[name] or {}).items()
+        if qargs is not None and properties is not None and getattr(properties, field)
+    ]
+    return sum(values) / len(values) if values else 0.0
+
+
+@register_algorithm("SEF")
+class SEF(_DeviceRanking):
+    """QFOR's Smallest Error First: "the smallest average error rates of all gate operations"."""
+
+    name = "SEF"
+
+    def score(self, machine):
+        return device_gate_mean(machine, "error")
+
+
+@register_algorithm("FDF")
+class FDF(_DeviceRanking):
+    """QFOR's Fastest Duration First: "the fastest average gate duration times"."""
+
+    name = "FDF"
+
+    def score(self, machine):
+        return device_gate_mean(machine, "duration")
+
+
+@register_algorithm("BestFidelity")
+class BestFidelity:
+    """Each job to the machine where its compiled circuit has the highest success
+    probability (product of 1 - calibrated error, readout included), ignoring load."""
+
+    def __init__(self):
+        self.decisions: dict[str, dict] = {}
+
+    def execute(self, scheduler_job, machines):
+        if not scheduler_job:
+            return scheduler_job
+        position = {m: i for i, m in enumerate(machines)}
+        assignment = {}
+        self.decisions = {}
+        for name in arrival_order(scheduler_job):
+            info = scheduler_job[name].job_information
+            fidelity = {
+                m: success_probability(compile_alone(info, machines[m]), machines[m].quantum_machine.target)
+                if is_calibrated(machines[m]) else 1.0
+                for m in fitting_machines(name, scheduler_job[name], machines, "BestFidelity")
+            }
+            assignment[name] = max(fidelity, key=lambda m: (fidelity[m], -position[m]))
+            self.decisions[name] = {"machine": assignment[name], "fidelity": fidelity}
+        queue_one_at_a_time(scheduler_job, assignment)
+        return scheduler_job
+
+
+@register_algorithm("ParallelRoundRobin")
+class ParallelRoundRobin:
+    """QuFlex's Parallel Round Robin: "Fills an idle computer with as many jobs as possible,
+    respecting a 75% qubit utilization limit."
+
+    Choices: the batch is simulated on the engine's run times; the idle computer is the
+    one that frees up first (ties in cyclic order after the last one filled); "as many jobs
+    as possible" scans the queue in order and takes every job that still fits the limit
+    (floor of 75% of the machine's qubits); a job wider than the limit but fitting the
+    machine runs alone when it heads a batch, otherwise it could never run. A batch lasts
+    as long as its longest job, and each batch waits for the previous one on its machine.
+    """
+
+    def __init__(self, utilization_limit: float = 0.75):
+        if not 0 < utilization_limit <= 1:
+            raise ValueError(f"utilization_limit must be in (0, 1], got {utilization_limit}.")
+        self.utilization_limit = float(utilization_limit)
+        self.batches: list[tuple[str, list[str]]] = []
+
+    def execute(self, scheduler_job, machines):
+        if not scheduler_job:
+            return scheduler_job
+        order = list(machines)
+        queue = arrival_order(scheduler_job)
+        for name in queue:
+            fitting_machines(name, scheduler_job[name], machines, "ParallelRoundRobin")
+        free_at = {m: 0.0 for m in order}
+        last = -1
+        self.batches = []
+        while queue:
+            usable = [m for m in order if any(fits(scheduler_job[n].job_information, machines[m]) for n in queue)]
+            machine = min(usable, key=lambda m: (free_at[m], (order.index(m) - last - 1) % len(order)))
+            limit = max(1, math.floor(self.utilization_limit * machines[machine].capacity))
+            batch = self._batch(queue, machine, scheduler_job, machines, limit)
+            for name in batch:
+                queue.remove(name)
+            free_at[machine] += max(processing_time(scheduler_job[n].job_information, machines[machine]) for n in batch)
+            last = order.index(machine)
+            self.batches.append((machine, batch))
+
+        self._apply(scheduler_job, order)
+        return scheduler_job
+
+    def _batch(self, queue, machine, scheduler_job, machines, limit) -> list[str]:
+        """Every queued job (in order) that still fits within `limit` qubits; a job wider
+        than the limit runs alone when it heads the batch."""
+        batch, used = [], 0
+        for name in queue:
+            info = scheduler_job[name].job_information
+            if not fits(info, machines[machine]):
+                continue
+            width = info.num_qubits
+            if not batch and width > limit:
+                return [name]
+            if used + width <= limit:
+                batch.append(name)
+                used += width
+        return batch
+
+    def _apply(self, scheduler_job, order) -> None:
+        """Each batch waits for the previous batch on its machine; its jobs run together."""
+        previous: dict[str, list] = {m: [] for m in order}
+        dispatch = {m: 0 for m in order}
+        for machine, batch in self.batches:
+            for name in batch:
+                job = scheduler_job[name]
+                job.assigned_machine = machine
+                job.dispatch_order = dispatch[machine]
+                job.depends_on = merge_dependencies(job.depends_on or [], previous[machine])
+                dispatch[machine] += 1
+            previous[machine] = [scheduler_job[n].job_information for n in batch]
+
+
+@register_algorithm("QuCloudPlus")
+class QuCloudPlus(ParallelRoundRobin):
+    """The QuCloud+ scheduler (Liu & Dou, ACM TACO 2024, arXiv:2207.14483, Alg. 6) as QGroup
+    and QuFlex use it as a baseline: "modified ... to use the qubit bound from Parallel RR
+    instead of the job count bound", assigning workloads to computers in turn.
+
+    Alg. 6 on the next idle machine: the first queued job P0 that fits it, then candidates
+    among the next `window` jobs that can join it, sorted by fitness with P0 (Eq. 4)
+        fitness = 1 / (P.n_qubits x S(|P.depth - P0.depth|)),  S = logistic sigmoid,
+    each added if every job of the workload keeps its EPST violation
+        1 - co-located EPST / separate EPST  <=  epsilon.
+    EPST is the product of (1 - calibrated error) over the job compiled for the machine,
+    alone (separate) or with the workload (co-located); epsilon = 0.15, the value with
+    the paper's best throughput. The job-count bound M is replaced by the qubit bound
+    (75% of the machine, QGroup's modification). QuCloud+'s own qubit partitioning and
+    X-SWAP mapping are not reproduced: every algorithm here compiles with the same
+    transpiler and layout strategy. Depth is the circuit's before compilation; `window`
+    50 is the queue window QGroup's simulation gives every scheduler.
+    """
+
+    def __init__(self, epsilon: float = 0.15, utilization_limit: float = 0.75, window: int = 50):
+        super().__init__(utilization_limit=utilization_limit)
+        if not 0 <= epsilon <= 1:
+            raise ValueError(f"epsilon must be in [0, 1], got {epsilon}.")
+        if window < 1:
+            raise ValueError(f"window must be >= 1, got {window}.")
+        self.epsilon = float(epsilon)
+        self.window = int(window)
+        self._separate: dict[tuple[str, str], float] = {}
+
+    def execute(self, scheduler_job, machines):
+        self._separate = {}
+        return super().execute(scheduler_job, machines)
+
+    def _batch(self, queue, machine, scheduler_job, machines, limit) -> list[str]:
+        fitting = [n for n in queue if fits(scheduler_job[n].job_information, machines[machine])]
+        if not fitting:
+            return []
+        first = fitting[0]
+        width = {n: scheduler_job[n].job_information.num_qubits for n in fitting}
+        if width[first] > limit:
+            return [first]
+        depth = {n: representative_circuit(scheduler_job[n].job_information).depth() for n in fitting}
+
+        def fitness(name):
+            return 1.0 / (width[name] * (1.0 / (1.0 + math.exp(-abs(depth[name] - depth[first])))))
+
+        candidates = [n for n in fitting[1:1 + self.window] if width[first] + width[n] <= limit]
+        candidates.sort(key=fitness, reverse=True)      # stable: ties keep queue order
+        workload, used = [first], width[first]
+        for candidate in candidates:
+            if used + width[candidate] > limit:
+                continue
+            trial = workload + [candidate]
+            if self._within_epsilon(trial, machine, scheduler_job, machines):
+                workload, used = trial, used + width[candidate]
+        return workload
+
+    def _within_epsilon(self, names, machine, scheduler_job, machines) -> bool:
+        target = machines[machine]
+        if not is_calibrated(target):
+            return True
+        infos = {n: scheduler_job[n].job_information for n in names}
+        # cut subcircuits are compiled as their first subexperiment, like QGroup's EPST
+        runnable = {
+            n: JobInfo(job_name=n, circuit=representative_circuit(info),
+                       num_qubits=representative_circuit(info).num_qubits)
+            for n, info in infos.items()
+        }
+        co_located = per_job_success_probability(target, runnable)
+        for name in names:
+            key = (name, machine)
+            if key not in self._separate:
+                self._separate[key] = success_probability(
+                    compile_alone(infos[name], target), target.quantum_machine.target)
+            separate = self._separate[key]
+            if separate > 0 and 1 - co_located[name] / separate > self.epsilon:
+                return False
+        return True

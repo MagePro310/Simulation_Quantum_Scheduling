@@ -5,18 +5,18 @@ import pytest
 import torch
 from qiskit import QuantumCircuit
 
-from source.algorithm.heuristic.fidelity_gnn import FidelityGNN
-from source.algorithm.learning.fidelity_gnn import (
+from qsched.algorithms.fidelity_gnn import FidelityGNN
+from qsched.algorithms.learning.fidelity_gnn import (
     NUM_FEATURES,
     FidelityGNNModel,
     FidelityPredictor,
     circuit_graph,
     save_checkpoint,
 )
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.simulator import FakeBelemV2, FakeJakartaV2
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 
 def _jobs(n, qubits=2):

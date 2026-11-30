@@ -38,12 +38,12 @@ dependencies = [
 dev = ["pytest>=8.4.2"]
 
 [tool.setuptools.packages.find]
-where = ["."]
-include = ["source*"]
+where = ["src"]
+include = ["qsched*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = ["src"]
 filterwarnings = [
     "ignore::DeprecationWarning:qiskit.*",
     "ignore::DeprecationWarning:qiskit_aer.*",

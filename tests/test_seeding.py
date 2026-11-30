@@ -2,7 +2,7 @@
 
 import pytest
 
-from source.utils.seeding import derive_seed
+from qsched.utils.seeding import derive_seed
 
 
 def test_same_inputs_give_same_seed():

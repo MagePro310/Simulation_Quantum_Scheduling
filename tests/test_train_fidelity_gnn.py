@@ -10,10 +10,10 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from source.algorithm.heuristic.fidelity_gnn import FidelityGNN
-from source.algorithm.learning.fidelity_dataset import device_names, label, matrix_devices, stratified_split
-from source.algorithm.learning.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
+from qsched.algorithms.fidelity_gnn import FidelityGNN
+from qsched.algorithms.learning.fidelity_dataset import device_names, label, matrix_devices, stratified_split
+from qsched.algorithms.learning.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
 ROOT = Path(__file__).resolve().parents[1]
 

@@ -119,10 +119,10 @@ if [[ -n "$(git status --porcelain -- source experiments/*.py experiments/matrix
     [[ "${ALLOW_DIRTY:-0}" == "1" ]] || die "uncommitted changes in code, matrix or models: commit them (or ALLOW_DIRTY=1)"
     echo "WARNING: running with uncommitted changes (ALLOW_DIRTY=1)"
 fi
-for model in models/FidelityGNN/model.pt models/SCIM_MILQ_RL/model.zip models/QFOR/model.zip; do
+for model in checkpoints/FidelityGNN/model.pt checkpoints/SCIM_MILQ_RL/model.zip checkpoints/QFOR/model.zip; do
     [[ -f "$model" ]] || die "missing trained model $model (see experiments/train/README.md)"
 done
-ls -d models/DRLQ/machines_*/ >/dev/null 2>&1 || die "missing DRLQ models in models/DRLQ/machines_<N>/"
+ls -d checkpoints/DRLQ/machines_*/ >/dev/null 2>&1 || die "missing DRLQ models in checkpoints/DRLQ/machines_<N>/"
 
 # The hardware the paper's Section 6 must report
 {

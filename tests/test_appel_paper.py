@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 from qiskit import QuantumCircuit
 
-from source.algorithm.estimators import compile_alone
-from source.algorithm.heuristic.appel import (
+from qsched.algorithms.estimators import compile_alone
+from qsched.algorithms.appel import (
     Appel,
     circuit_stats,
     compiled_esp,
@@ -15,10 +15,10 @@ from source.algorithm.heuristic.appel import (
     estimate_esp,
     placement,
 )
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.simulator import FakeBelemV2, FakeJakartaV2
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 
 def _job(name, qubits, benchmark="ghz"):
@@ -82,7 +82,7 @@ def test_job_no_device_passes_goes_to_its_best_estimate_and_is_reported():
 
 
 def test_failed_recheck_rolls_back_to_the_next_device(monkeypatch):
-    import source.algorithm.heuristic.appel as appel
+    import qsched.algorithms.appel as appel
 
     monkeypatch.setattr(appel, "estimate_esp", lambda circuit, device, alpha, k_swap=3.0: 0.9)
     checked = []

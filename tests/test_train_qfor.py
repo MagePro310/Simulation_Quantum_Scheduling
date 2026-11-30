@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from source.algorithm.heuristic.qfor import QFOR
-from source.algorithm.learning.workloads import (
+from qsched.algorithms.qfor import QFOR
+from qsched.algorithms.learning.workloads import (
     TRAIN_SEEDS,
     VALIDATION_SEEDS,
     build_workload,

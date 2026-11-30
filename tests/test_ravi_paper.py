@@ -3,11 +3,11 @@ fidelity and queue time (Sec. V-C), with the Only-Fid and Only-WT baselines."""
 
 import pytest
 
-from source.algorithm.heuristic.ravi import Ravi
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.simulator import FakeBelemV2, FakeJakartaV2
+from qsched.algorithms.ravi import Ravi
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 
 def _job(name, qubits, benchmark="ghz"):

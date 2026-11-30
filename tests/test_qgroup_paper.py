@@ -6,16 +6,16 @@ from math import prod
 import numpy as np
 import pytest
 
-from source.algorithm.heuristic.qgroup import QGroup, QGroupJob, QGroupMachine, QGroupSchedule, _workload_segments
-from source.flow.execution import SilentTimelineReporter
-from source.flow.execution.orchestrator import ExecutionPhase
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.flow.schedule.cutting import SchedulingCutterHelper
-from source.flow.schedule.schedule_phase import SchedulePhase
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.models.schedule_result import ResultOfSchedule
-from source.simulator import FakeBelemV2
+from qsched.algorithms.qgroup import QGroup, QGroupJob, QGroupMachine, QGroupSchedule, _workload_segments
+from qsched.pipeline.execution import SilentTimelineReporter
+from qsched.pipeline.execution.orchestrator import ExecutionPhase
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
+from qsched.pipeline.schedule.schedule_phase import SchedulePhase
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.schedule_result import ResultOfSchedule
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2
 
 
 def _job(name: str, benchmark: str, qubits: int, shots: int = 1024) -> SchedulerJobInfo:
@@ -120,7 +120,7 @@ def test_execution_follows_the_workloads_of_x():
 
 def test_job_spanning_two_workloads_runs_as_two_shards_and_merges():
     """X: 'long' runs in bins 0-1, 's1' joins it in bin 0, 's2' in bin 1."""
-    from source.algorithm.heuristic.qgroup import QGroupAssignment, QGroupPlan
+    from qsched.algorithms.qgroup import QGroupAssignment, QGroupPlan
 
     jobs = {
         "long": _job("long", "ghz", 3, shots=2048),
@@ -151,7 +151,7 @@ def test_job_spanning_two_workloads_runs_as_two_shards_and_merges():
 
 def test_heterogeneous_cluster_with_a_job_wider_than_some_machines():
     """Runtimes are asked for every job on every machine type, even where it can't fit."""
-    from source.simulator import FakeJakartaV2
+    from qiskit_ibm_runtime.fake_provider import FakeJakartaV2
 
     machines = {
         **_belem(),

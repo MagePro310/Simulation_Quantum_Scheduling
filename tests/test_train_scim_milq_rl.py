@@ -6,9 +6,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from source.algorithm.heuristic.scim_milq_rl import SCIM_MILQ_RL
-from source.algorithm.learning.scim_env import TERMINATE, rollout, workload_env
-from source.algorithm.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, build_workload, load_matrix, sample_config
+from qsched.algorithms.scim_milq_rl import SCIM_MILQ_RL
+from qsched.algorithms.learning.scim_env import TERMINATE, rollout, workload_env
+from qsched.algorithms.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, build_workload, load_matrix, sample_config
 
 ROOT = Path(__file__).resolve().parents[1]
 

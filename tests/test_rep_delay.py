@@ -2,13 +2,13 @@
 
 import pytest
 
-from source.flow.runner import run_pipeline
-from source.models.machine import MachineCharacteristic
-from source.models.simulation_config import ExecutionConfig, SimulationConfig, WorkloadConfig
-from source.simulator import FakeBelemV2
-from source.simulator.backends import default_rep_delay
-from source.utils.provenance import workload_fingerprint
-from source.utils.timing import shots_duration
+from qsched.pipeline.runner import run_pipeline
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.simulation_config import ExecutionConfig, SimulationConfig, WorkloadConfig
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2
+from qsched.backends import default_rep_delay
+from qsched.utils.provenance import workload_fingerprint
+from qsched.utils.timing import shots_duration
 
 BELEM_REP_DELAY = 250e-6  # default_rep_delay of the IBM fake backends, in seconds
 

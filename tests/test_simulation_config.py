@@ -4,17 +4,17 @@ from pathlib import Path
 import tempfile
 import pytest
 
-from source.algorithm.heuristic.ffd import FFD
-from source.models.schedule_result import ResultOfSchedule
-from source.models.simulation_config import (
+from qsched.algorithms.ffd import FFD
+from qsched.core.schedule_result import ResultOfSchedule
+from qsched.core.simulation_config import (
     SimulationConfig,
     WorkloadConfig,
     SchedulingConfig,
     ExecutionConfig,
     BatchConfig,
 )
-from source.flow.input.input_phase import InputPhase
-from source.flow.runner import run_pipeline
+from qsched.pipeline.input.input_phase import InputPhase
+from qsched.pipeline.runner import run_pipeline
 
 
 def test_simulation_config_defaults():

@@ -3,9 +3,9 @@
 import pytest
 from qiskit import QuantumCircuit
 
-from source.algorithm.heuristic.scim_milq_meta import SCIM_MILQ_Meta
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
+from qsched.algorithms.scim_milq_meta import SCIM_MILQ_Meta
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
 
 
 def _job(name: str, circuit: QuantumCircuit, priority: int | None = None) -> SchedulerJobInfo:

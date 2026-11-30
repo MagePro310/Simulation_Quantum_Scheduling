@@ -20,13 +20,13 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from source.flow.input.benchmark_circuits import load_benchmark_circuit  # noqa: E402
-from source.flow.schedule.cutting import plan_cut  # noqa: E402
-from source.flow.schedule.cutting.schedule_cutter_helper import (  # noqa: E402
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit  # noqa: E402
+from qsched.pipeline.schedule.cutting import plan_cut  # noqa: E402
+from qsched.pipeline.schedule.cutting.schedule_cutter_helper import (  # noqa: E402
     DEFAULT_MAX_SUBEXPERIMENTS,
     SchedulingCutterHelper,
 )
-from source.simulator.backends import default_rep_delay, get_fake_backend  # noqa: E402
+from qsched.backends import default_rep_delay, get_fake_backend  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 

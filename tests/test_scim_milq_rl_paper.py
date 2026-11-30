@@ -5,10 +5,10 @@ import numpy as np
 import pytest
 from qiskit import QuantumCircuit
 
-from source.algorithm.heuristic.scim_milq_rl import SCIM_MILQ_RL
-from source.algorithm.learning.scim_env import CUT, INFEASIBLE_TERMINATION, MOVE, SWAP, TERMINATE
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
+from qsched.algorithms.scim_milq_rl import SCIM_MILQ_RL
+from qsched.algorithms.learning.scim_env import CUT, INFEASIBLE_TERMINATION, MOVE, SWAP, TERMINATE
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
 
 
 def _jobs():

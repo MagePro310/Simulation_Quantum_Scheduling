@@ -3,12 +3,12 @@
 import pytest
 from qiskit import QuantumCircuit
 
-from source.algorithm.heuristic.baselines import Greedy, Random
-from source.algorithm.heuristic.notads import NoTaDS, area, level_time
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.simulator import FakeBelemV2, FakeBogotaV2, FakeJakartaV2
+from qsched.algorithms.baselines import Greedy, Random
+from qsched.algorithms.notads import NoTaDS, area, level_time
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2, FakeJakartaV2
 
 
 def _job(name, qubits, benchmark="ghz"):
@@ -132,7 +132,7 @@ def test_invalid_parameters_are_rejected():
 
 # ---------------------------------------------------------------- the papers' baselines
 
-from source.algorithm.heuristic.baselines import (  # noqa: E402
+from qsched.algorithms.baselines import (  # noqa: E402
     FDF,
     SEF,
     BestFidelity,
@@ -181,7 +181,7 @@ def test_parallel_round_robin_batches_within_the_utilization_limit():
         assert not any(id(d) in infos for n in batch for d in result[n].depends_on)
 
 
-from source.algorithm.heuristic.baselines import QuCloudPlus  # noqa: E402
+from qsched.algorithms.baselines import QuCloudPlus  # noqa: E402
 
 
 def test_qucloud_plus_co_locates_only_within_the_epsilon_and_qubit_bounds():
@@ -197,8 +197,8 @@ def test_qucloud_plus_co_locates_only_within_the_epsilon_and_qubit_bounds():
 
 
 def test_qgroup_falls_back_to_fast_schedule_when_the_milp_times_out(monkeypatch):
-    import source.algorithm.heuristic.qgroup as qgroup
-    from source.algorithm.heuristic.qgroup import QGroupJob, QGroupParameters, schedule
+    import qsched.algorithms.qgroup as qgroup
+    from qsched.algorithms.qgroup import QGroupJob, QGroupParameters, schedule
 
     def no_solution(*args, **kwargs):
         raise qgroup._NoSolutionInTime("time limit")

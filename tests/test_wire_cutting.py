@@ -8,13 +8,13 @@ noise: the reconstruction from ideal subexperiment samples must match the exact 
 import pytest
 from qiskit_aer.primitives import SamplerV2
 
-from source.flow.execution.circuit_reconstructor import CircuitReconstructor
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.flow.schedule.cutting import SchedulingCutterHelper
-from source.flow.schedule.cutting.cut_placement import CutBudgetExceeded
-from source.flow.schedule.pre_schedule import PreSchedulePhase
-from source.models.job import JobInfo
-from source.models.simulation_config import SchedulingConfig
+from qsched.pipeline.execution.circuit_reconstructor import CircuitReconstructor
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
+from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded
+from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
+from qsched.core.job import JobInfo
+from qsched.core.simulation_config import SchedulingConfig
 
 
 @pytest.fixture

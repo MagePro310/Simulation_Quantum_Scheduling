@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import pytest
 
-from source.algorithm.registry import (
+from qsched.algorithms.registry import (
     get_algorithm,
     list_algorithms,
     register_algorithm,
 )
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
 
 
 def test_registry_lists_all_built_in_algorithms():

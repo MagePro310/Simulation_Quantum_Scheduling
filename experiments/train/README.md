@@ -1,6 +1,6 @@
 # Training the learned algorithms
 
-Four algorithms need trained weights before they run. Each has a script here that writes a model directory, `models/<Name>/` by default:
+Four algorithms need trained weights before they run. Each has a script here that writes a model directory, `checkpoints/<Name>/` by default:
 
 | Algorithm | Script | Learner | Status |
 | --- | --- | --- | --- |
@@ -11,7 +11,7 @@ Four algorithms need trained weights before they run. Each has a script here tha
 
 ```bash
 python experiments/train/<script>.py --smoke --out /tmp/x   # pipeline check, 10-20 s
-python experiments/train/<script>.py                        # full run into models/<Name>/
+python experiments/train/<script>.py                        # full run into checkpoints/<Name>/
 python experiments/train/<script>.py --help                 # every option, and the settings' sources
 ```
 
@@ -19,7 +19,7 @@ FidelityGNN differs from the others: it learns from labelled circuits, not episo
 
 ## Workloads and seeds
 
-Training episodes use workloads drawn the way `experiments/matrix.yaml` draws its own (`source/algorithm/learning/workloads.py`):
+Training episodes use workloads drawn the way `experiments/matrix.yaml` draws its own (`src/qsched/algorithms/learning/workloads.py`):
 
 - Each seed picks a scenario (S1-S4 or a cell of the rq3 grid) and a circuit family uniformly.
 - It then generates the jobs with the matrix's bounds, shots and cut budget, and applies the mandatory cut, as the pipeline does.

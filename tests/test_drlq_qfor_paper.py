@@ -6,13 +6,13 @@ import pytest
 import torch
 from qiskit import QuantumCircuit
 
-from source.algorithm.heuristic.drlq import DRLQ, d1cps
-from source.algorithm.heuristic.qfor import QFOR
-from source.algorithm.learning.drlq import RainbowNetwork, save_checkpoint
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.simulator import FakeBelemV2, FakeJakartaV2
+from qsched.algorithms.drlq import DRLQ, d1cps
+from qsched.algorithms.qfor import QFOR
+from qsched.algorithms.learning.drlq import RainbowNetwork, save_checkpoint
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 
 def _job(name, qubits):
@@ -84,7 +84,7 @@ def test_drlq_runs_a_checkpoint_and_falls_back_after_max_attempts(tmp_path, monk
     assert all(capacity[j.assigned_machine] >= j.job_information.num_qubits for j in result.values())
     assert all(a <= 2 for a in algorithm.attempts.values())
     # A policy that always picks the padding QNode: every task is forced after 2 attempts
-    import source.algorithm.learning.drlq as drlq_module
+    import qsched.algorithms.learning.drlq as drlq_module
     monkeypatch.setattr(drlq_module, "load_policy", lambda p: (lambda obs: 2, 3))
     algorithm = DRLQ(max_attempts=2)
     algorithm.execute(_jobs(), _cluster())

@@ -64,7 +64,7 @@ python experiments/summarize.py experiments/results/smoke/runs.csv
 ```text
 .
 ├── configs/                 # YAML configuration (workload, cluster, batch parameters)
-├── source/
+├── src/qsched/
 │   ├── models/              # Dataclasses (JobInfo, MachineCharacteristic, SimulationConfig)
 │   ├── flow/                # 3-phase simulation pipeline
 │   │   ├── input/           # Phase 1: Workload & cluster loader
@@ -84,12 +84,12 @@ python experiments/summarize.py experiments/results/smoke/runs.csv
 
 ## Adding a Custom Algorithm
 
-Define your algorithm in `source/algorithm/heuristic/` with `@register_algorithm`:
+Define your algorithm in `src/qsched/algorithms/` with `@register_algorithm`:
 
 ```python
-from source.algorithm.registry import register_algorithm
-from source.models.job import SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
+from qsched.algorithms.registry import register_algorithm
+from qsched.core.job import SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
 
 @register_algorithm("MyAlgorithm")
 class MyAlgorithm:
@@ -106,7 +106,7 @@ class MyAlgorithm:
         return scheduler_job
 ```
 
-Export your class in `source/algorithm/heuristic/__init__.py`, then run:
+Export your class in `src/qsched/algorithms/__init__.py`, then run:
 ```bash
 python run_simulation.py -a MyAlgorithm
 ```

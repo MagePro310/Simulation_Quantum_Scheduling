@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Train QFOR's PPO policy (Nguyen, Usman & Buyya, ACM TQC 2026) and save it for the QFOR algorithm.
 
-    python experiments/train/qfor.py                  # full run into models/QFOR/
+    python experiments/train/qfor.py                  # full run into checkpoints/QFOR/
     python experiments/train/qfor.py --smoke --out /tmp/qfor   # under a minute, a pipeline check
 
-Episodes are QFOR's placement environment (`source/algorithm/learning/qfor.py`) on
+Episodes are QFOR's placement environment (`src/qsched/algorithms/learning/qfor.py`) on
 workloads drawn like the experiment matrix's (`learning/workloads.py`): training seeds
 10000+, validation seeds 20000+, never an evaluation seed. Every `--eval-every` steps the
 deterministic policy is rolled out on the validation workloads; the checkpoint with the
@@ -52,7 +52,7 @@ NET_ARCH = {"pi": [256, 256], "vf": [256, 256]}
 
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="model directory (default models/QFOR)")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="model directory (default checkpoints/QFOR)")
     parser.add_argument("--timesteps", type=int, default=500_000)
     parser.add_argument("--train-workloads", type=int, default=400)
     parser.add_argument("--val-workloads", type=int, default=40)
@@ -85,9 +85,9 @@ def main(argv=None) -> int:
     warnings.filterwarnings("ignore", message="You have specified a mini-batch size")
     from stable_baselines3.common.callbacks import BaseCallback
 
-    from source.algorithm.learning.qfor import workload_env
-    from source.algorithm.learning.training import CsvLog, EnvPool, build_envs, evaluate, greedy_act, write_metadata
-    from source.algorithm.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
+    from qsched.algorithms.learning.qfor import workload_env
+    from qsched.algorithms.learning.training import CsvLog, EnvPool, build_envs, evaluate, greedy_act, write_metadata
+    from qsched.algorithms.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
 
     train_seeds = list(TRAIN_SEEDS[: args.train_workloads])
     val_seeds = list(VALIDATION_SEEDS[: args.val_workloads])

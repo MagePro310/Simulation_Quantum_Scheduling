@@ -7,21 +7,21 @@ from qiskit_addon_cutting import cut_wires as library_cut_wires
 from qiskit_addon_cutting.instructions import CutWire
 from qiskit_aer.primitives import SamplerV2
 
-from source.algorithm.heuristic.fitcut import (
+from qsched.algorithms.fitcut import (
     FitCut,
     constrained_communities,
     gate_graph,
     segments,
     weighted_closest_first,
 )
-from source.flow.execution.circuit_reconstructor import CircuitReconstructor
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.flow.schedule.cutting import SchedulingCutterHelper
-from source.flow.schedule.cutting.cutter_pipeline import cut_wires
-from source.flow.schedule.pre_schedule import PreSchedulePhase
-from source.models.job import JobInfo
-from source.models.machine import MachineCharacteristic
-from source.simulator import FakeBelemV2, FakeBogotaV2
+from qsched.pipeline.execution.circuit_reconstructor import CircuitReconstructor
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
+from qsched.pipeline.schedule.cutting.cutter_pipeline import cut_wires
+from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
+from qsched.core.job import JobInfo
+from qsched.core.machine import MachineCharacteristic
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
 
 def _job(benchmark, qubits, name):

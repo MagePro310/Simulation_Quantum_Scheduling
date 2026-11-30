@@ -2,7 +2,7 @@
 
 import pytest
 
-from source.flow.execution import orchestrator
+from qsched.pipeline.execution import orchestrator
 
 
 @pytest.fixture(autouse=True)

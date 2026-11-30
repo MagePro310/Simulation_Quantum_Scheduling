@@ -10,9 +10,9 @@ import numpy as np
 import pytest
 import torch
 
-from source.algorithm.heuristic.drlq import DRLQ
-from source.algorithm.learning.rainbow import NStepBuffer, PrioritizedReplay, RainbowConfig, RainbowLearner
-from source.algorithm.learning.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
+from qsched.algorithms.drlq import DRLQ
+from qsched.algorithms.learning.rainbow import NStepBuffer, PrioritizedReplay, RainbowConfig, RainbowLearner
+from qsched.algorithms.learning.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -69,8 +69,8 @@ def test_learner_moves_q_values_towards_a_constant_reward():
 
 
 def test_one_network_per_cluster_size_of_the_matrix(tmp_path):
-    from source.algorithm.heuristic.drlq import checkpoint_for
-    from source.algorithm.learning.drlq import cluster_sizes
+    from qsched.algorithms.drlq import checkpoint_for
+    from qsched.algorithms.learning.drlq import cluster_sizes
 
     assert cluster_sizes() == [2, 3, 4, 6]
     assert checkpoint_for(tmp_path, 3) == tmp_path / "machines_3" / "model.pt"

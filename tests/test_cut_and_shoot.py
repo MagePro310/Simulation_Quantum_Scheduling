@@ -5,15 +5,15 @@ from collections import defaultdict
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
 
-from source.algorithm.heuristic.cut_and_shoot import CutAndShoot
-from source.algorithm.registry import get_algorithm, list_algorithms
-from source.flow.runner import run_pipeline
-from source.flow.schedule.schedule_phase import SchedulePhase
-from source.models.job import JobInfo
-from source.models.machine import MachineCharacteristic
-from source.models.schedule_result import ResultOfSchedule
-from source.models.simulation_config import ExecutionConfig, SimulationConfig, WorkloadConfig
-from source.simulator import FakeBelemV2, FakeBogotaV2, FakeJakartaV2
+from qsched.algorithms.cut_and_shoot import CutAndShoot
+from qsched.algorithms.registry import get_algorithm, list_algorithms
+from qsched.pipeline.runner import run_pipeline
+from qsched.pipeline.schedule.schedule_phase import SchedulePhase
+from qsched.core.job import JobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.schedule_result import ResultOfSchedule
+from qsched.core.simulation_config import ExecutionConfig, SimulationConfig, WorkloadConfig
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2, FakeJakartaV2
 
 
 def _ghz(name: str, qubits: int, shots: int = 1024) -> JobInfo:
@@ -136,7 +136,7 @@ def test_end_to_end_reconstructs_every_job_reproducibly():
 
 # ------------------------------------------------- TQE 2026: allocation policies, ablations
 
-from source.algorithm.heuristic.cut_and_shoot import (  # noqa: E402
+from qsched.algorithms.cut_and_shoot import (  # noqa: E402
     FRAGMENT_SHOT_POLICIES,
     TWO_QUBIT_ALPHA,
     CutOnly,
@@ -153,7 +153,7 @@ def _fragment(qubits, two_qubit_gates):
 
 
 def test_two_qubit_policies_mix_in_an_even_share_so_gate_free_fragments_still_run(monkeypatch):
-    import source.algorithm.heuristic.cut_and_shoot as module
+    import qsched.algorithms.cut_and_shoot as module
     monkeypatch.setattr(module, "_num_2q_gates", lambda info: info._two_qubit)
     frags = [_fragment(3, 0), _fragment(3, 4)]
     shares = FRAGMENT_SHOT_POLICIES["2qgates_proportional"](frags, 1000)

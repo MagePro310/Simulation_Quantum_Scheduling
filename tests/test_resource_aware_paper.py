@@ -3,12 +3,12 @@ C (cut, several QPUs via Alg. 1) scored by Eq. (2); the lowest score wins."""
 
 import pytest
 
-from source.algorithm.heuristic.resource_aware import ResourceAware, _Timeline
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.flow.schedule.cutting import SchedulingCutterHelper
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.simulator import FakeBelemV2, FakeJakartaV2
+from qsched.algorithms.resource_aware import ResourceAware, _Timeline
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 
 def _job(name, qubits, benchmark="ghz"):

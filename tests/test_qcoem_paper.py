@@ -5,12 +5,12 @@ import numpy as np
 import pytest
 from qiskit import QuantumCircuit
 
-from source.algorithm.estimators import compile_alone, critical_path_gate_time, success_probability
-from source.algorithm.heuristic.qcoem import QCOEM, WEIGHT_PRESETS, _AssignmentProblem, aasf
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.simulator import FakeBelemV2, FakeJakartaV2
+from qsched.algorithms.estimators import compile_alone, critical_path_gate_time, success_probability
+from qsched.algorithms.qcoem import QCOEM, WEIGHT_PRESETS, _AssignmentProblem, aasf
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 
 def _job(name, qubits, benchmark="ghz"):

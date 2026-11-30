@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import pytest
 from qiskit import QuantumCircuit
 
-from source.algorithm.heuristic.qgroup import QGroupAssignment, QGroupJob, QGroupMachine, QGroupPlan
-from source.algorithm.heuristic.quflex import QuFlex, eq6_partition
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
+from qsched.algorithms.qgroup import QGroupAssignment, QGroupJob, QGroupMachine, QGroupPlan
+from qsched.algorithms.quflex import QuFlex, eq6_partition
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
 
 
 def _job(name: str, circuit: QuantumCircuit) -> SchedulerJobInfo:
@@ -119,7 +119,7 @@ def test_engine_makespan_sums_each_workload_s_longest_member_per_machine():
     algorithm = QuFlex()
     algorithm.execute(jobs, machines)
 
-    from source.algorithm.estimators import processing_time
+    from qsched.algorithms.estimators import processing_time
     times = {n: processing_time(j.job_information, machines["m0"]) for n, j in jobs.items()}
     segments = [s for rows in algorithm.plan.assignments.values() for a in rows for s in a.schedule.jobs]
     assert len(segments) == 2

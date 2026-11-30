@@ -64,7 +64,7 @@ _CAPACITY_CACHE: dict[str, int] = {}
 
 def _capacity(backend_name: str) -> int:
     if backend_name not in _CAPACITY_CACHE:
-        from source.simulator.backends import get_fake_backend
+        from qsched.backends import get_fake_backend
 
         _CAPACITY_CACHE[backend_name] = get_fake_backend(backend_name).num_qubits
     return _CAPACITY_CACHE[backend_name]

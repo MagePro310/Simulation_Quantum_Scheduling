@@ -8,15 +8,15 @@ import pytest
 from qiskit import QuantumCircuit
 from qiskit.quantum_info import hellinger_fidelity
 
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.models.schedule_result import ResultOfSchedule
-from source.simulator import FakeBelemV2
-from source.utils.fidelity import (
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.schedule_result import ResultOfSchedule
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2
+from qsched.utils.fidelity import (
     compute_hellinger_fidelity,
     compute_total_variation_distance,
 )
-from source.flow.execution.orchestrator import ExecutionPhase
+from qsched.pipeline.execution.orchestrator import ExecutionPhase
 
 
 def test_hellinger_fidelity_reference_example():

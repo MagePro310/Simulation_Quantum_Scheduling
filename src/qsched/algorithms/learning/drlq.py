@@ -1,0 +1,171 @@
+"""DRLQ's environment and Rainbow network (Nguyen, Usman & Buyya, IEEE CLOUD 2024).
+
+Environment (QSimPy's gym env, github.com/Cloudslab/qsimpy, gymenv_qsimpy.py; GPL-3,
+reimplemented, not copied):
+    observation  [arrival time, qubits, circuit layers, rescheduling count]
+                 + per QNode [qubits, D1CPS, next available time]           (Eqs. 7-9)
+                 rescaled linearly from [0, bound] to [-1, 1] (QSimPy's rescale_-1_1)
+    action       QNode index                                                (Eqs. 10-11)
+    t_exec       layers x shots / D1CPS                                     (Eq. 2)
+    reward       (1 / t) (1 - alpha kappa) when placed, t = wait + exec,
+                 Delta (1 + alpha kappa) when the QNode cannot hold it      (Eq. 12)
+                 Delta = -10, alpha = 0.1 (the paper's tuned values)
+QSimPy's bounds are kept (qubits 500, layers 1e6, D1CPS 1e4, rescheduling 1e3) except
+time: QSimPy's 1e7 s squeezes a batch of seconds into float32 rounding, so 1e3 s.
+
+Network (the paper's Rainbow, with the RLlib DQN configuration QSimPy ships,
+results/DQN_qce_1000/*/params.json): MLP trunk (256, 256) tanh; dueling value and
+advantage heads of one 256 ReLU layer, noisy (factorised Gaussian, sigma0 = 0.5);
+distributional C51 over 10 atoms in [-10, 10] (the paper's tuned values). At inference
+the noise is off and the greedy action maximises the expected value of the atoms.
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+import torch.nn as nn
+import torch.nn.functional as functional
+
+from qsched.algorithms.learning.placement_env import PlacementEnv, PlacementTask
+
+TASK_BOUNDS = (1e3, 500.0, 1e6, 1e3)  # arrival time, qubits, layers, rescheduling count
+NODE_BOUNDS = (500.0, 1e4, 1e3)  # qubits, D1CPS, next available time
+DEFAULT_NETWORK = {"atoms": 10, "v_min": -10.0, "v_max": 10.0, "hiddens": [256, 256], "head": 256, "sigma0": 0.5}
+
+
+def _rescale(values, bounds) -> np.ndarray:
+    values, bounds = np.asarray(values, dtype=np.float64), np.asarray(bounds, dtype=np.float64)
+    return 2.0 * np.clip(values, 0.0, bounds) / bounds - 1.0
+
+
+class DRLQEnv(PlacementEnv):
+    """tasks[i].data: qubits, layers; nodes: (qubits, d1cps) per machine of the cluster."""
+
+    def __init__(self, tasks: list[PlacementTask], nodes: list[tuple[int, float]], max_machines: int = 6,
+                 max_attempts: int = 10, delta: float = -10.0, alpha: float = 0.1):
+        self.nodes, self.delta, self.alpha = nodes, float(delta), float(alpha)
+        self.obs_dim = 4 + 3 * max_machines
+        super().__init__(tasks, len(nodes), max_machines, max_attempts)
+
+    def observation(self, task: int) -> np.ndarray:
+        info = self.tasks[task].data
+        task_part = _rescale([0.0, info["qubits"], info["layers"], self.attempts[task]], TASK_BOUNDS)
+        node_part = np.full((self.max_machines, 3), -1.0)
+        for m, (qubits, d1cps) in enumerate(self.nodes):
+            node_part[m] = _rescale([qubits, d1cps, self.free_at[m]], NODE_BOUNDS)
+        return np.concatenate([task_part, node_part.ravel()])
+
+    def success_reward(self, task, machine, wait, duration) -> float:
+        return (1.0 / max(wait + duration, 1e-9)) * (1.0 - self.alpha * self.attempts[task])
+
+    def failure_reward(self, task) -> float:
+        return self.delta * (1.0 + self.alpha * self.attempts[task])
+
+
+class NoisyLinear(nn.Module):
+    """Factorised Gaussian noisy layer (Fortunato et al.); deterministic in eval mode."""
+
+    def __init__(self, in_features: int, out_features: int, sigma0: float = 0.5):
+        super().__init__()
+        bound = 1.0 / math.sqrt(in_features)
+        self.weight_mu = nn.Parameter(torch.empty(out_features, in_features).uniform_(-bound, bound))
+        self.bias_mu = nn.Parameter(torch.empty(out_features).uniform_(-bound, bound))
+        self.weight_sigma = nn.Parameter(torch.full((out_features, in_features), sigma0 * bound))
+        self.bias_sigma = nn.Parameter(torch.full((out_features,), sigma0 * bound))
+
+    def _noise(self, size: int) -> torch.Tensor:
+        x = torch.randn(size, device=self.weight_mu.device)
+        return x.sign() * x.abs().sqrt()
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if not self.training:
+            return functional.linear(x, self.weight_mu, self.bias_mu)
+        eps_in, eps_out = self._noise(self.weight_mu.shape[1]), self._noise(self.weight_mu.shape[0])
+        weight = self.weight_mu + self.weight_sigma * torch.outer(eps_out, eps_in)
+        return functional.linear(x, weight, self.bias_mu + self.bias_sigma * eps_out)
+
+
+class RainbowNetwork(nn.Module):
+    """Dueling, noisy, distributional Q-network; forward returns log-probabilities (B, A, atoms)."""
+
+    def __init__(self, obs_dim: int, num_actions: int, config: dict[str, Any] | None = None):
+        super().__init__()
+        c = {**DEFAULT_NETWORK, **(config or {})}
+        self.config, self.num_actions, self.atoms = c, num_actions, int(c["atoms"])
+        layers, width = [], obs_dim
+        for hidden in c["hiddens"]:
+            layers += [nn.Linear(width, int(hidden)), nn.Tanh()]
+            width = int(hidden)
+        self.trunk = nn.Sequential(*layers)
+        head, sigma0 = int(c["head"]), float(c["sigma0"])
+        self.advantage = nn.Sequential(NoisyLinear(width, head, sigma0), nn.ReLU(), NoisyLinear(head, num_actions * self.atoms, sigma0))
+        self.value = nn.Sequential(NoisyLinear(width, head, sigma0), nn.ReLU(), NoisyLinear(head, self.atoms, sigma0))
+        self.register_buffer("support", torch.linspace(float(c["v_min"]), float(c["v_max"]), self.atoms))
+
+    def forward(self, obs: torch.Tensor) -> torch.Tensor:
+        h = self.trunk(obs)
+        advantage = self.advantage(h).view(-1, self.num_actions, self.atoms)
+        value = self.value(h).view(-1, 1, self.atoms)
+        return functional.log_softmax(value + advantage - advantage.mean(dim=1, keepdim=True), dim=-1)
+
+    def q_values(self, obs: torch.Tensor) -> torch.Tensor:
+        return (self(obs).exp() * self.support).sum(dim=-1)
+
+
+def cluster_sizes() -> list[int]:
+    """Machine counts of the matrix's machine sets: one network is trained per size."""
+    from qsched.algorithms.learning.workloads import load_matrix
+
+    return sorted({len(machines) for machines in load_matrix()["machine_sets"].values()})
+
+
+def workload_env(seed: int, num_machines: int, max_jobs: int | None = None, max_attempts: int = 10,
+                 delta: float = -10.0, alpha: float = 0.1) -> DRLQEnv | None:
+    """The DRLQ episode of training or validation workload `seed` (see `workloads.py`) on a
+    cluster of exactly `num_machines` machines; None if the mandatory cut rejected every job."""
+    from qsched.algorithms.drlq import DRLQ
+    from qsched.algorithms.learning.workloads import build_workload, load_matrix, sample_config
+
+    config = sample_config(seed, load_matrix(), max_jobs=max_jobs, num_machines=num_machines)
+    jobs, machines = build_workload(config)
+    if not jobs:
+        return None
+    env = DRLQ(max_attempts=max_attempts, delta=delta, alpha=alpha).make_env(jobs, machines, num_machines)
+    env.workload = {"seed": seed, "benchmark": config["workload"]["benchmark"], "jobs": len(jobs),
+                    "machines": len(machines)}
+    return env
+
+
+def save_checkpoint(path: str | Path, network: RainbowNetwork, max_machines: int, extra: dict | None = None) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    torch.save({
+        "obs_dim": network.trunk[0].in_features, "num_actions": network.num_actions, "max_machines": max_machines,
+        "config": network.config, "state_dict": network.state_dict(), **(extra or {}),
+    }, path)
+
+
+def load_policy(path: str | Path):
+    """(greedy act function, max_machines) of a trained checkpoint."""
+    path = Path(path)
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"DRLQ: no trained network at '{path}'. Train one with "
+            "`python experiments/train/drlq.py` (`--machines N` for one cluster size) "
+            "or pass algorithm_params.DRLQ.model_path."
+        )
+    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    network = RainbowNetwork(checkpoint["obs_dim"], checkpoint["num_actions"], checkpoint["config"])
+    network.load_state_dict(checkpoint["state_dict"])
+    network.eval()
+
+    def act(observation: np.ndarray) -> int:
+        with torch.no_grad():
+            return int(network.q_values(torch.as_tensor(observation, dtype=torch.float32)[None]).argmax(dim=1))
+
+    return act, int(checkpoint["max_machines"])

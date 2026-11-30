@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Train DRLQ's Rainbow DQN (Nguyen, Usman & Buyya, IEEE CLOUD 2024) and save it for the DRLQ algorithm.
 
-    python experiments/train/drlq.py                  # every cluster size, into models/DRLQ/machines_<N>/
+    python experiments/train/drlq.py                  # every cluster size, into checkpoints/DRLQ/machines_<N>/
     python experiments/train/drlq.py --machines 3     # one size only
     python experiments/train/drlq.py --smoke --out /tmp/drlq   # a pipeline check in seconds
 
@@ -14,7 +14,7 @@ then fall below v_min = -10 for every action, so the C51 values of all actions p
 on the lowest atom and the greedy action stops depending on the state (100k steps: a
 constant action, about 26 failed placements per workload).
 
-Episodes are DRLQ's placement environment (`source/algorithm/learning/drlq.py`) on
+Episodes are DRLQ's placement environment (`src/qsched/algorithms/learning/drlq.py`) on
 workloads drawn like the experiment matrix's (`learning/workloads.py`): training seeds
 10000+, validation seeds 20000+, never an evaluation seed. The learner is
 `learning/rainbow.py`. Every `--eval-every` steps the noise-free network is rolled out
@@ -59,7 +59,7 @@ DEFAULT_OUT = PROJECT_ROOT / "models" / "DRLQ"
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT,
-                        help="model directory (default models/DRLQ); each size goes to machines_<N>/")
+                        help="model directory (default checkpoints/DRLQ); each size goes to machines_<N>/")
     parser.add_argument("--machines", type=int, nargs="*", default=None,
                         help="cluster sizes to train (default: every size of the matrix's machine sets)")
     parser.add_argument("--timesteps", type=int, default=100_000, help="the paper's 100,000")
@@ -87,7 +87,7 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 def main(argv=None) -> int:
     args = parse_args(argv)
-    from source.algorithm.learning.drlq import cluster_sizes
+    from qsched.algorithms.learning.drlq import cluster_sizes
 
     sizes = args.machines or cluster_sizes()
     for n in sizes:
@@ -99,10 +99,10 @@ def main(argv=None) -> int:
 def train_size(args, num_machines: int) -> None:
     import numpy as np
 
-    from source.algorithm.learning.drlq import DEFAULT_NETWORK, save_checkpoint, workload_env
-    from source.algorithm.learning.rainbow import RainbowConfig, RainbowLearner
-    from source.algorithm.learning.training import CsvLog, EnvPool, build_envs, evaluate, greedy_act, write_metadata
-    from source.algorithm.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
+    from qsched.algorithms.learning.drlq import DEFAULT_NETWORK, save_checkpoint, workload_env
+    from qsched.algorithms.learning.rainbow import RainbowConfig, RainbowLearner
+    from qsched.algorithms.learning.training import CsvLog, EnvPool, build_envs, evaluate, greedy_act, write_metadata
+    from qsched.algorithms.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
 
     train_seeds = list(TRAIN_SEEDS[: args.train_workloads])
     val_seeds = list(VALIDATION_SEEDS[: args.val_workloads])

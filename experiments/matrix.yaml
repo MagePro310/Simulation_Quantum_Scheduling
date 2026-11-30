@@ -80,7 +80,7 @@ defaults:
     cutting_policy: greedy        # mandatory cut sizing: greedy | half
     max_subexperiments: 216       # cut budget (6^3, three cut CNOTs)
     cut_type: gate                # gate | wire (LO wire cuts) | auto; RQ5 varies it
-    algorithm_params:             # learned algorithms load models/<Name>/ (experiments/train/)
+    algorithm_params:             # learned algorithms load checkpoints/<Name>/ (experiments/train/)
       FidelityGNN: {predictor: gnn}
   execution:
     queue_policy: strict          # strict | backfill

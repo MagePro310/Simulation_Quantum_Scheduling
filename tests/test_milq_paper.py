@@ -3,11 +3,11 @@
 import pytest
 from qiskit import QuantumCircuit
 
-from source.algorithm.heuristic.milq import MILQ
-from source.flow.runner import run_pipeline
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.models.simulation_config import SchedulingConfig, SimulationConfig, WorkloadConfig
+from qsched.algorithms.milq import MILQ
+from qsched.pipeline.runner import run_pipeline
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.simulation_config import SchedulingConfig, SimulationConfig, WorkloadConfig
 
 
 def _jobs(*specs: tuple[str, int, int]) -> dict[str, SchedulerJobInfo]:

@@ -6,11 +6,11 @@ import pytest
 from qiskit import QuantumCircuit
 from dataclasses import dataclass
 
-from source.models.job import JobInfo, ExecutionResult, SchedulerJobInfo
-from source.models.schedule_result import ExecutionSummary
-from source.models.execution import BatchExecutionRecord
-from source.flow.execution.metrics_calculator import MetricsCalculator
-from source.flow.execution.job_dispatcher import JobDispatcher
+from qsched.core.job import JobInfo, ExecutionResult, SchedulerJobInfo
+from qsched.core.schedule_result import ExecutionSummary
+from qsched.core.execution import BatchExecutionRecord
+from qsched.pipeline.execution.metrics_calculator import MetricsCalculator
+from qsched.pipeline.execution.job_dispatcher import JobDispatcher
 
 
 def test_qubit_weighted_fidelity_calculation():
@@ -139,10 +139,10 @@ def test_queue_policy_strict_vs_backfill_dispatch():
 
 
 def test_batch_qubit_time_defaults_to_whole_batch_and_drives_utilization():
-    from source.flow.execution.metrics_calculator import MetricsCalculator
-    from source.models.execution import BatchExecutionRecord
-    from source.models.machine import MachineCharacteristic
-    from source.models.schedule_result import ExecutionSummary
+    from qsched.pipeline.execution.metrics_calculator import MetricsCalculator
+    from qsched.core.execution import BatchExecutionRecord
+    from qsched.core.machine import MachineCharacteristic
+    from qsched.core.schedule_result import ExecutionSummary
 
     full = BatchExecutionRecord(1, "m", ("a",), 100, 0.0, 2.0, logical_qubits=4, status="SUCCEEDED")
     partial = BatchExecutionRecord(2, "m", ("b",), 100, 2.0, 4.0, logical_qubits=4, status="SUCCEEDED", qubit_time=3.0)

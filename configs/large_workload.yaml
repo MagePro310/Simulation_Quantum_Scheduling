@@ -23,7 +23,7 @@ machines:
 scheduling:
   cutting_policy: "greedy"
   algorithm_params:         # constructor arguments per algorithm name
-    FidelityGNN: {predictor: gnn}   # trained GNN (models/FidelityGNN/); "exact" = its Eq. 1 labels
+    FidelityGNN: {predictor: gnn}   # trained GNN (checkpoints/FidelityGNN/); "exact" = its Eq. 1 labels
 
 execution:
   seed: 42

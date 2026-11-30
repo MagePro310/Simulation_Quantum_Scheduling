@@ -20,7 +20,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from source.models.simulation_config import SimulationConfig
+from qsched.core.simulation_config import SimulationConfig
 
 
 def get_batch_timestamp() -> str:
@@ -30,7 +30,7 @@ def get_batch_timestamp() -> str:
 
 def _worker_task(algo_name: str, config: dict[str, Any]) -> dict[str, Any]:
     """Execute algorithm pipeline in a separate, isolated OS process with config."""
-    from source.flow.runner import run_pipeline
+    from qsched.pipeline.runner import run_pipeline
 
     return run_pipeline(algorithm=algo_name, config=config)
 
@@ -251,7 +251,7 @@ def main() -> int:
         print("  Auto-generating comparison report and charts...")
         print("=" * 68)
         try:
-            from source.analysis.report_generator import run_comparison
+            from qsched.analysis.report_generator import run_comparison
 
             analysis_dir = run_comparison(csv_path)
             print(f"\nReport generated at: {analysis_dir / 'comparison_report.md'}")

@@ -3,22 +3,22 @@
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
 
-from source.flow.execution.circuit_composer import CircuitPreparation
-from source.flow.execution.metrics_calculator import MetricsCalculator
-from source.flow.execution.orchestrator import ExecutionPhase
-from source.flow.execution.reconstruction_handler import ReconstructionHandler
-from source.flow.runner import run_pipeline
-from source.flow.schedule.schedule_phase import SchedulePhase
-from source.algorithm.heuristic.ffd import FFD
-from source.models.job import ExecutionResult, JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.models.schedule_result import ExecutionSummary, ResultOfSchedule
-from source.models.simulation_config import (
+from qsched.pipeline.execution.circuit_composer import CircuitPreparation
+from qsched.pipeline.execution.metrics_calculator import MetricsCalculator
+from qsched.pipeline.execution.orchestrator import ExecutionPhase
+from qsched.pipeline.execution.reconstruction_handler import ReconstructionHandler
+from qsched.pipeline.runner import run_pipeline
+from qsched.pipeline.schedule.schedule_phase import SchedulePhase
+from qsched.algorithms.ffd import FFD
+from qsched.core.job import ExecutionResult, JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.schedule_result import ExecutionSummary, ResultOfSchedule
+from qsched.core.simulation_config import (
     ExecutionConfig,
     SimulationConfig,
     WorkloadConfig,
 )
-from source.simulator import FakeBelemV2, FakeBogotaV2
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
 
 def _cut_workload_config(seed: int) -> SimulationConfig:
@@ -69,7 +69,7 @@ def test_cut_job_waiting_time_counts_overlapping_subcircuits_once(monkeypatch):
         "job4_sub_B": _cut_child(parent, "B", 0.00608, 0.0549),
     }
     monkeypatch.setattr(
-        "source.flow.execution.reconstruction_handler.CircuitReconstructor.reconstruct_distribution",
+        "qsched.pipeline.execution.reconstruction_handler.CircuitReconstructor.reconstruct_distribution",
         lambda ctx, shots, seed: ({}, {}, 1.0, 0.0, 1.0),
     )
 
@@ -87,7 +87,7 @@ def test_cut_job_waiting_time_includes_gap_between_subcircuits(monkeypatch):
         "job_sub_B": _cut_child(parent, "B", 3.0, 5.0),
     }
     monkeypatch.setattr(
-        "source.flow.execution.reconstruction_handler.CircuitReconstructor.reconstruct_distribution",
+        "qsched.pipeline.execution.reconstruction_handler.CircuitReconstructor.reconstruct_distribution",
         lambda ctx, shots, seed: ({}, {}, 1.0, 0.0, 1.0),
     )
 

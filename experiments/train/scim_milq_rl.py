@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Train SCIM MILQ's PPO schedule editor (Seitz et al., QCE 2024, Sec. V-B) for SCIM_MILQ_RL.
 
-    python experiments/train/scim_milq_rl.py                  # full run into models/SCIM_MILQ_RL/
+    python experiments/train/scim_milq_rl.py                  # full run into checkpoints/SCIM_MILQ_RL/
     python experiments/train/scim_milq_rl.py --smoke --out /tmp/scim   # a pipeline check
 
 Episodes are `learning/scim_env.py` on workloads drawn like the experiment matrix's
@@ -40,7 +40,7 @@ DEFAULT_OUT = PROJECT_ROOT / "models" / "SCIM_MILQ_RL"
 
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="model directory (default models/SCIM_MILQ_RL)")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="model directory (default checkpoints/SCIM_MILQ_RL)")
     parser.add_argument("--timesteps", type=int, default=1_000_000)
     parser.add_argument("--train-workloads", type=int, default=200)
     parser.add_argument("--val-workloads", type=int, default=20)
@@ -72,9 +72,9 @@ def main(argv=None) -> int:
     from stable_baselines3.common.callbacks import BaseCallback
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
-    from source.algorithm.learning.scim_env import pool_env, rollout, workload_env
-    from source.algorithm.learning.training import CsvLog, write_metadata
-    from source.algorithm.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
+    from qsched.algorithms.learning.scim_env import pool_env, rollout, workload_env
+    from qsched.algorithms.learning.training import CsvLog, write_metadata
+    from qsched.algorithms.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
 
     train_seeds = list(TRAIN_SEEDS[: args.train_workloads])
     val_seeds = list(VALIDATION_SEEDS[: args.val_workloads])

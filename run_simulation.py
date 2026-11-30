@@ -12,8 +12,8 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from source.algorithm.registry import list_algorithms
-from source.flow.runner import run_pipeline
+from qsched.algorithms.registry import list_algorithms
+from qsched.pipeline.runner import run_pipeline
 
 
 def main() -> int:

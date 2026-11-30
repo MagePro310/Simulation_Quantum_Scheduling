@@ -28,7 +28,7 @@ def main() -> int:
     parser.add_argument("--gantt", type=Path, default=None, help="keep the Gantt chart here")
     args = parser.parse_args()
 
-    from source.flow.runner import run_pipeline
+    from qsched.pipeline.runner import run_pipeline
 
     with tempfile.TemporaryDirectory() as scratch:
         gantt = args.gantt or Path(scratch) / "gantt.png"

@@ -3,25 +3,25 @@
 import pytest
 from qiskit import QuantumCircuit
 
-from source.algorithm.heuristic.appel import Appel
-from source.algorithm.heuristic.drlq import DRLQ
-from source.algorithm.heuristic.qfor import QFOR
-from source.algorithm.heuristic.scim_milq_rl import SCIM_MILQ_RL
-from source.algorithm.heuristic.fidelity_gnn import FidelityGNN
-from source.algorithm.heuristic.lpt import LPT
-from source.algorithm.heuristic.milq import MILQ
-from source.algorithm.heuristic.qcoem import QCOEM
-from source.algorithm.heuristic.qonductor import Qonductor
-from source.algorithm.heuristic.qos import QOS
-from source.algorithm.heuristic.ravi import Ravi
-from source.algorithm.heuristic.scim_milq_meta import SCIM_MILQ_Meta
-from source.algorithm.heuristic.resource_aware import ResourceAware
-from source.algorithm.heuristic.qgroup import QGroup, qgroup
-from source.algorithm.heuristic.quflex import QuFlex
-from source.flow.runner import run_pipeline
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.machine import MachineCharacteristic
-from source.models.simulation_config import SimulationConfig, WorkloadConfig
+from qsched.algorithms.appel import Appel
+from qsched.algorithms.drlq import DRLQ
+from qsched.algorithms.qfor import QFOR
+from qsched.algorithms.scim_milq_rl import SCIM_MILQ_RL
+from qsched.algorithms.fidelity_gnn import FidelityGNN
+from qsched.algorithms.lpt import LPT
+from qsched.algorithms.milq import MILQ
+from qsched.algorithms.qcoem import QCOEM
+from qsched.algorithms.qonductor import Qonductor
+from qsched.algorithms.qos import QOS
+from qsched.algorithms.ravi import Ravi
+from qsched.algorithms.scim_milq_meta import SCIM_MILQ_Meta
+from qsched.algorithms.resource_aware import ResourceAware
+from qsched.algorithms.qgroup import QGroup, qgroup
+from qsched.algorithms.quflex import QuFlex
+from qsched.pipeline.runner import run_pipeline
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.simulation_config import SimulationConfig, WorkloadConfig
 
 
 def _circuit(qubits: int, depth: int) -> QuantumCircuit:

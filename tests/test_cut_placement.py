@@ -4,14 +4,14 @@ cuts that would need too many subexperiments."""
 import pytest
 from qiskit import QuantumCircuit
 
-from source.flow.input.benchmark_circuits import load_benchmark_circuit
-from source.flow.runner import run_pipeline
-from source.flow.schedule.cutting import CutBudgetExceeded, SchedulingCutterHelper, plan_cut
-from source.flow.schedule.cutting import cut_placement
-from source.flow.schedule.cutting.cutter_pipeline import CircuitCutter
-from source.flow.schedule.pre_schedule import PreSchedulePhase
-from source.models.job import JobInfo, SchedulerJobInfo
-from source.models.simulation_config import ExecutionConfig, SchedulingConfig, SimulationConfig, WorkloadConfig
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.pipeline.runner import run_pipeline
+from qsched.pipeline.schedule.cutting import CutBudgetExceeded, SchedulingCutterHelper, plan_cut
+from qsched.pipeline.schedule.cutting import cut_placement
+from qsched.pipeline.schedule.cutting.cutter_pipeline import CircuitCutter
+from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.simulation_config import ExecutionConfig, SchedulingConfig, SimulationConfig, WorkloadConfig
 
 
 def _clean(benchmark: str, qubits: int) -> QuantumCircuit:

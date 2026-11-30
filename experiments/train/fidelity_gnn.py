@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Train FidelityGNN's fidelity predictor (Fulginiti et al., arXiv:2609.09980) for this benchmark's devices.
 
-    python experiments/train/fidelity_gnn.py                    # full run into models/FidelityGNN/
+    python experiments/train/fidelity_gnn.py                    # full run into checkpoints/FidelityGNN/
     python experiments/train/fidelity_gnn.py --smoke --out /tmp/fgnn   # a pipeline check
 
 Then run the algorithm with `algorithm_params.FidelityGNN.predictor: gnn`.
@@ -42,7 +42,7 @@ DEFAULT_OUT = PROJECT_ROOT / "models" / "FidelityGNN"
 
 def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="model directory (default models/FidelityGNN)")
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT, help="model directory (default checkpoints/FidelityGNN)")
     parser.add_argument("--random-circuits", type=int, default=3000)
     parser.add_argument("--subcircuit-workloads", type=int, default=300, help="training workloads to take cut pieces from")
     parser.add_argument("--families", nargs="*", default=None, help="MQT families (default: every one)")
@@ -62,8 +62,8 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 
 def build_dataset(args, classes: list[str]) -> dict:
-    from source.algorithm.learning import fidelity_dataset as fd
-    from source.algorithm.learning.workloads import TRAIN_SEEDS, check_disjoint, load_matrix
+    from qsched.algorithms.learning import fidelity_dataset as fd
+    from qsched.algorithms.learning.workloads import TRAIN_SEEDS, check_disjoint, load_matrix
 
     seeds = list(TRAIN_SEEDS[: args.subcircuit_workloads])
     check_disjoint(seeds, load_matrix())
@@ -91,9 +91,9 @@ def main(argv=None) -> int:
     import torch
     from torch_geometric.loader import DataLoader
 
-    from source.algorithm.learning.fidelity_dataset import device_names, matrix_devices, stratified_split
-    from source.algorithm.learning.fidelity_gnn import DEFAULT_PARAMS, FidelityGNNModel, circuit_graph, save_checkpoint
-    from source.algorithm.learning.training import CsvLog, write_metadata
+    from qsched.algorithms.learning.fidelity_dataset import device_names, matrix_devices, stratified_split
+    from qsched.algorithms.learning.fidelity_gnn import DEFAULT_PARAMS, FidelityGNNModel, circuit_graph, save_checkpoint
+    from qsched.algorithms.learning.training import CsvLog, write_metadata
 
     torch.manual_seed(args.seed)
     device = torch.device("cuda" if args.device == "auto" and torch.cuda.is_available() else

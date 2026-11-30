@@ -5,11 +5,11 @@ import csv
 import pytest
 
 from run_batch import append_result_row, create_csv_with_header
-from source.analysis.report_generator import check_compatibility, run_comparison
-from source.flow.runner import run_pipeline
-from source.models.job import JobInfo
-from source.models.simulation_config import SimulationConfig, WorkloadConfig
-from source.utils.provenance import TRACKED_PACKAGES, workload_fingerprint
+from qsched.analysis.report_generator import check_compatibility, run_comparison
+from qsched.pipeline.runner import run_pipeline
+from qsched.core.job import JobInfo
+from qsched.core.simulation_config import SimulationConfig, WorkloadConfig
+from qsched.utils.provenance import TRACKED_PACKAGES, workload_fingerprint
 
 
 def _jobs(*qubit_counts: int) -> dict[str, JobInfo]:
