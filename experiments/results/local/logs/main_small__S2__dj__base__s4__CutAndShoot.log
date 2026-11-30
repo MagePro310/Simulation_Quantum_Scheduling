@@ -1,0 +1,197 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 4 qubits] [job3: 2 qubits] [job4: 7 qubits] [job5: 5 qubits] [job6: 5 qubits] [job7: 3 qubits] [job8: 2 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] [fake_manila: 5 qubits] 
+[Circuit Cutting Tool] Cutting job4 (7 qubits) into clusters [5, 2]...
+  -> Generated 2 subcircuits: [5, 2] qubits (overhead: 81)
+Executing scheduling algorithm: CutAndShoot
+[Circuit Cutting Tool] Cutting job1 (3 qubits) into clusters [2, 1]...
+  -> Generated 2 subcircuits: [2, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job2 (4 qubits) into clusters [2, 2]...
+  -> Generated 2 subcircuits: [2, 2] qubits (overhead: 81)
+[Circuit Cutting Tool] Cutting job3 (2 qubits) into clusters [1, 1]...
+  -> Generated 2 subcircuits: [1, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job5 (5 qubits) into clusters [3, 2]...
+  -> Generated 2 subcircuits: [3, 2] qubits (overhead: 81)
+[Circuit Cutting Tool] Cutting job6 (5 qubits) into clusters [3, 2]...
+  -> Generated 2 subcircuits: [3, 2] qubits (overhead: 81)
+[Circuit Cutting Tool] Cutting job7 (3 qubits) into clusters [2, 1]...
+  -> Generated 2 subcircuits: [2, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job8 (2 qubits) into clusters [1, 1]...
+  -> Generated 2 subcircuits: [1, 1] qubits (overhead: 9)
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1_sub_A_shot0, job1_sub_A_shot1, job1_sub_A_shot2, job1_sub_B_shot0, job1_sub_B_shot1, job1_sub_B_shot2, job2_sub_A_shot0, job2_sub_A_shot1, job2_sub_A_shot2, job2_sub_B_shot0, job2_sub_B_shot1, job2_sub_B_shot2, job3_sub_A_shot0, job3_sub_A_shot1, job3_sub_A_shot2, job3_sub_B_shot0, job3_sub_B_shot1, job3_sub_B_shot2, job4_sub_A_shot0, job4_sub_A_shot1, job4_sub_A_shot2, job4_sub_B_shot0, job4_sub_B_shot1, job4_sub_B_shot2, job5_sub_A_shot0, job5_sub_A_shot1, job5_sub_A_shot2, job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job1_sub_A_shot0, job1_sub_B_shot0, job2_sub_A_shot0 (342 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job1_sub_A_shot1, job1_sub_B_shot1, job2_sub_A_shot1 (341 shots (cut subcircuits))
+│ Dispatch : fake_manila     → job1_sub_A_shot2, job1_sub_B_shot2, job2_sub_A_shot2 (341 shots (cut subcircuits))
+
+┌─ Time: 3.185s ─────────────────────────────────────
+│ Queue    : job2_sub_B_shot0, job2_sub_B_shot1, job2_sub_B_shot2, job3_sub_A_shot0, job3_sub_A_shot1, job3_sub_A_shot2, job3_sub_B_shot0, job3_sub_B_shot1, job3_sub_B_shot2, job4_sub_A_shot0, job4_sub_A_shot1, job4_sub_A_shot2, job4_sub_B_shot0, job4_sub_B_shot1, job4_sub_B_shot2, job5_sub_A_shot0, job5_sub_A_shot1, job5_sub_A_shot2, job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job1_sub_A_shot0, job1_sub_B_shot0, job2_sub_A_shot0
+│ Running  : fake_manila     → job1_sub_A_shot2, job1_sub_B_shot2, job2_sub_A_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job2_sub_B_shot1, job3_sub_A_shot1, job3_sub_B_shot1 (341 shots (cut subcircuits))
+
+┌─ Time: 3.189s ─────────────────────────────────────
+│ Queue    : job2_sub_B_shot0, job2_sub_B_shot2, job3_sub_A_shot0, job3_sub_A_shot2, job3_sub_B_shot0, job3_sub_B_shot2, job4_sub_A_shot0, job4_sub_A_shot1, job4_sub_A_shot2, job4_sub_B_shot0, job4_sub_B_shot1, job4_sub_B_shot2, job5_sub_A_shot0, job5_sub_A_shot1, job5_sub_A_shot2, job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job1_sub_A_shot0, job1_sub_B_shot0, job2_sub_A_shot0
+│ Running  : fake_bogota     → job2_sub_B_shot1, job3_sub_A_shot1, job3_sub_B_shot1
+└──────────────────────────────────────────────────
+│ Dispatch : fake_manila     → job2_sub_B_shot2, job3_sub_A_shot2, job3_sub_B_shot2 (341 shots (cut subcircuits))
+
+┌─ Time: 3.202s ─────────────────────────────────────
+│ Queue    : job2_sub_B_shot0, job3_sub_A_shot0, job3_sub_B_shot0, job4_sub_A_shot0, job4_sub_A_shot1, job4_sub_A_shot2, job4_sub_B_shot0, job4_sub_B_shot1, job4_sub_B_shot2, job5_sub_A_shot0, job5_sub_A_shot1, job5_sub_A_shot2, job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_bogota     → job2_sub_B_shot1, job3_sub_A_shot1, job3_sub_B_shot1
+│ Running  : fake_manila     → job2_sub_B_shot2, job3_sub_A_shot2, job3_sub_B_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2_sub_B_shot0, job3_sub_A_shot0, job3_sub_B_shot0 (342 shots (cut subcircuits))
+
+┌─ Time: 6.379s ─────────────────────────────────────
+│ Queue    : job4_sub_A_shot0, job4_sub_A_shot1, job4_sub_A_shot2, job4_sub_B_shot0, job4_sub_B_shot1, job4_sub_B_shot2, job5_sub_A_shot0, job5_sub_A_shot1, job5_sub_A_shot2, job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job2_sub_B_shot0, job3_sub_A_shot0, job3_sub_B_shot0
+│ Running  : fake_manila     → job2_sub_B_shot2, job3_sub_A_shot2, job3_sub_B_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job4_sub_A_shot1 (341 shots (cut subcircuits))
+
+┌─ Time: 6.386s ─────────────────────────────────────
+│ Queue    : job4_sub_A_shot0, job4_sub_A_shot2, job4_sub_B_shot0, job4_sub_B_shot1, job4_sub_B_shot2, job5_sub_A_shot0, job5_sub_A_shot1, job5_sub_A_shot2, job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job2_sub_B_shot0, job3_sub_A_shot0, job3_sub_B_shot0
+│ Running  : fake_bogota     → job4_sub_A_shot1
+└──────────────────────────────────────────────────
+│ Dispatch : fake_manila     → job4_sub_A_shot2 (341 shots (cut subcircuits))
+
+┌─ Time: 6.413s ─────────────────────────────────────
+│ Queue    : job4_sub_A_shot0, job4_sub_B_shot0, job4_sub_B_shot1, job4_sub_B_shot2, job5_sub_A_shot0, job5_sub_A_shot1, job5_sub_A_shot2, job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_bogota     → job4_sub_A_shot1
+│ Running  : fake_manila     → job4_sub_A_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4_sub_A_shot0 (342 shots (cut subcircuits))
+
+┌─ Time: 9.593s ─────────────────────────────────────
+│ Queue    : job4_sub_B_shot0, job4_sub_B_shot1, job4_sub_B_shot2, job5_sub_A_shot0, job5_sub_A_shot1, job5_sub_A_shot2, job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job4_sub_A_shot0
+│ Running  : fake_bogota     → job4_sub_A_shot1
+└──────────────────────────────────────────────────
+│ Dispatch : fake_manila     → job4_sub_B_shot2, job5_sub_A_shot2 (341 shots (cut subcircuits))
+
+┌─ Time: 9.597s ─────────────────────────────────────
+│ Queue    : job4_sub_B_shot0, job4_sub_B_shot1, job5_sub_A_shot0, job5_sub_A_shot1, job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job4_sub_A_shot0
+│ Running  : fake_manila     → job4_sub_B_shot2, job5_sub_A_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job4_sub_B_shot1, job5_sub_A_shot1 (341 shots (cut subcircuits))
+
+┌─ Time: 9.644s ─────────────────────────────────────
+│ Queue    : job4_sub_B_shot0, job5_sub_A_shot0, job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_bogota     → job4_sub_B_shot1, job5_sub_A_shot1
+│ Running  : fake_manila     → job4_sub_B_shot2, job5_sub_A_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4_sub_B_shot0, job5_sub_A_shot0 (342 shots (cut subcircuits))
+
+┌─ Time: 12.800s ─────────────────────────────────────
+│ Queue    : job5_sub_B_shot0, job5_sub_B_shot1, job5_sub_B_shot2, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_A_shot2, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job4_sub_B_shot0, job5_sub_A_shot0
+│ Running  : fake_bogota     → job4_sub_B_shot1, job5_sub_A_shot1
+└──────────────────────────────────────────────────
+│ Dispatch : fake_manila     → job5_sub_B_shot2, job6_sub_A_shot2 (341 shots (cut subcircuits))
+
+┌─ Time: 12.801s ─────────────────────────────────────
+│ Queue    : job5_sub_B_shot0, job5_sub_B_shot1, job6_sub_A_shot0, job6_sub_A_shot1, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job4_sub_B_shot0, job5_sub_A_shot0
+│ Running  : fake_manila     → job5_sub_B_shot2, job6_sub_A_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job5_sub_B_shot1, job6_sub_A_shot1 (341 shots (cut subcircuits))
+
+┌─ Time: 12.861s ─────────────────────────────────────
+│ Queue    : job5_sub_B_shot0, job6_sub_A_shot0, job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_bogota     → job5_sub_B_shot1, job6_sub_A_shot1
+│ Running  : fake_manila     → job5_sub_B_shot2, job6_sub_A_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job5_sub_B_shot0, job6_sub_A_shot0 (342 shots (cut subcircuits))
+
+┌─ Time: 16.005s ─────────────────────────────────────
+│ Queue    : job6_sub_B_shot0, job6_sub_B_shot1, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot1, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot1, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job5_sub_B_shot0, job6_sub_A_shot0
+│ Running  : fake_manila     → job5_sub_B_shot2, job6_sub_A_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job6_sub_B_shot1, job7_sub_A_shot1, job7_sub_B_shot1 (341 shots (cut subcircuits))
+
+┌─ Time: 16.007s ─────────────────────────────────────
+│ Queue    : job6_sub_B_shot0, job6_sub_B_shot2, job7_sub_A_shot0, job7_sub_A_shot2, job7_sub_B_shot0, job7_sub_B_shot2, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job5_sub_B_shot0, job6_sub_A_shot0
+│ Running  : fake_bogota     → job6_sub_B_shot1, job7_sub_A_shot1, job7_sub_B_shot1
+└──────────────────────────────────────────────────
+│ Dispatch : fake_manila     → job6_sub_B_shot2, job7_sub_A_shot2, job7_sub_B_shot2 (341 shots (cut subcircuits))
+
+┌─ Time: 16.079s ─────────────────────────────────────
+│ Queue    : job6_sub_B_shot0, job7_sub_A_shot0, job7_sub_B_shot0, job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_bogota     → job6_sub_B_shot1, job7_sub_A_shot1, job7_sub_B_shot1
+│ Running  : fake_manila     → job6_sub_B_shot2, job7_sub_A_shot2, job7_sub_B_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job6_sub_B_shot0, job7_sub_A_shot0, job7_sub_B_shot0 (342 shots (cut subcircuits))
+
+┌─ Time: 19.189s ─────────────────────────────────────
+│ Queue    : job8_sub_A_shot0, job8_sub_A_shot1, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot1, job8_sub_B_shot2
+│ Running  : fake_belem      → job6_sub_B_shot0, job7_sub_A_shot0, job7_sub_B_shot0
+│ Running  : fake_manila     → job6_sub_B_shot2, job7_sub_A_shot2, job7_sub_B_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job8_sub_A_shot1, job8_sub_B_shot1 (341 shots (cut subcircuits))
+
+┌─ Time: 19.196s ─────────────────────────────────────
+│ Queue    : job8_sub_A_shot0, job8_sub_A_shot2, job8_sub_B_shot0, job8_sub_B_shot2
+│ Running  : fake_belem      → job6_sub_B_shot0, job7_sub_A_shot0, job7_sub_B_shot0
+│ Running  : fake_bogota     → job8_sub_A_shot1, job8_sub_B_shot1
+└──────────────────────────────────────────────────
+│ Dispatch : fake_manila     → job8_sub_A_shot2, job8_sub_B_shot2 (341 shots (cut subcircuits))
+
+┌─ Time: 19.278s ─────────────────────────────────────
+│ Queue    : job8_sub_A_shot0, job8_sub_B_shot0
+│ Running  : fake_bogota     → job8_sub_A_shot1, job8_sub_B_shot1
+│ Running  : fake_manila     → job8_sub_A_shot2, job8_sub_B_shot2
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job8_sub_A_shot0, job8_sub_B_shot0 (342 shots (cut subcircuits))
+
+┌─ Time: 19.718s ─────────────────────────────────────
+│ Running  : fake_belem      → job8_sub_A_shot0, job8_sub_B_shot0
+│ Running  : fake_manila     → job8_sub_A_shot2, job8_sub_B_shot2
+└──────────────────────────────────────────────────
+
+┌─ Time: 19.726s ─────────────────────────────────────
+│ Running  : fake_belem      → job8_sub_A_shot0, job8_sub_B_shot0
+└──────────────────────────────────────────────────
+
+Execution completed: 8 succeeded, 0 failed, 0 blocked; virtual makespan 19.8096s; avg turnaround 12.9168s; avg waiting 8.3938s; avg fidelity (qubit-wt) 0.7208; cluster qubit util 94.87%; total cutting overhead 360
+Gantt chart saved to: /tmp/tmpuybp3n1c/gantt.png
+
+====================================================================
+            SCHEDULING & EXECUTION RESULTS: CutAndShoot             
+====================================================================
+  • Algorithm               : CutAndShoot
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Enabled (algorithm_defined)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.000937 s (decision only)
+  • Cutting Time            : 0.236747 s (subexperiment generation)
+  • Target Workload         : 8 circuits (dj), avg 3.9 qubits
+  • Target Machines         : fake_belem, fake_bogota, fake_manila
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 19.809590 s
+  • Completed Jobs          : 8 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 12.916753 s
+  • Avg Waiting Time        : 8.393805 s
+  • Avg Fidelity (Qubit-wt) : 0.7208
+  • Cluster Qubit Util      : 94.87%
+  • Total Cutting Overhead  : 360
+  • Crosstalk Exposure      : 24.98% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  95.15%, busy time 19.809590 s, qubit-time 94.2424
+  • fake_bogota      : qubit space-time util  94.71%, busy time 19.718017 s, qubit-time 93.8098
+  • fake_manila      : qubit space-time util  94.75%, busy time 19.726060 s, qubit-time 93.8438
+====================================================================
+

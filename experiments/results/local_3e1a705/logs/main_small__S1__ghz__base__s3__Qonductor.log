@@ -1,0 +1,78 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 6 qubits] [job3: 6 qubits] [job4: 3 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job2 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job3 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+Executing scheduling algorithm: Qonductor
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1, job2_sub_A, job2_sub_B, job3_sub_A, job3_sub_B, job4
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job1 (1024 shots)
+│ Dispatch : fake_bogota     → job2_sub_B (1024 shots (cut subcircuits))
+│ Complete : job1            (duration: 0.263s, fidelity: 0.8750)
+
+┌─ Time: 0.263s ─────────────────────────────────────
+│ Queue    : job2_sub_A, job3_sub_A, job3_sub_B, job4
+│ Running  : fake_bogota     → job2_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.578s ─────────────────────────────────────
+│ Queue    : job3_sub_A, job3_sub_B, job4
+│ Running  : fake_belem      → job2_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job3_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 1.868s ─────────────────────────────────────
+│ Queue    : job3_sub_A, job4
+│ Running  : fake_bogota     → job3_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job3_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 3.155s ─────────────────────────────────────
+│ Queue    : job4
+│ Running  : fake_belem      → job3_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job4 (1024 shots)
+│ Complete : job4            (duration: 0.262s, fidelity: 0.8844)
+
+┌─ Time: 3.418s ─────────────────────────────────────
+│ Running  : fake_belem      → job3_sub_A
+└──────────────────────────────────────────────────
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 3.47421s; avg turnaround 2.25575s; avg waiting 1.18318s; avg fidelity (qubit-wt) 0.7531; cluster qubit util 59.84%; total cutting overhead 18
+Gantt chart saved to: /tmp/tmpkh0mmm78/gantt.png
+
+====================================================================
+             SCHEDULING & EXECUTION RESULTS: Qonductor              
+====================================================================
+  • Algorithm               : Qonductor
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Disabled (exceed only)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.509492 s (decision only)
+  • Cutting Time            : 0.028177 s (subexperiment generation)
+  • Target Workload         : 4 circuits (ghz), avg 4.5 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 3.474207 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 2.255747 s
+  • Avg Waiting Time        : 1.183184 s
+  • Avg Fidelity (Qubit-wt) : 0.7531
+  • Cluster Qubit Util      : 59.84%
+  • Total Cutting Overhead  : 18
+  • Crosstalk Exposure      : 0.00% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  96.98%, busy time 3.474207 s, qubit-time 16.8456
+  • fake_bogota      : qubit space-time util  22.70%, busy time 3.417580 s, qubit-time 3.9424
+====================================================================
+

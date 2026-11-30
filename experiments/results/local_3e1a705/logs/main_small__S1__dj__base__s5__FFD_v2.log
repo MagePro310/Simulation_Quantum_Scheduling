@@ -1,0 +1,82 @@
+Created circuit jobs: [job1: 6 qubits] [job2: 4 qubits] [job3: 7 qubits] [job4: 4 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job1 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job3 (7 qubits) into clusters [5, 2]...
+  -> Generated 2 subcircuits: [5, 2] qubits (overhead: 81)
+Executing scheduling algorithm: FFD_v2
+
+=================================================================
+  [FFD_v2] Invoking Circuit Cutting Helper To Refine Input
+=================================================================
+[Circuit Cutting Tool] Cutting job2 (4 qubits) into clusters [2, 2]...
+  -> Generated 2 subcircuits: [2, 2] qubits (overhead: 81)
+[Circuit Cutting Tool] Cutting job4 (4 qubits) into clusters [2, 2]...
+  -> Generated 2 subcircuits: [2, 2] qubits (overhead: 81)
+
+=================================================================
+  [FFD_v2] Bin Packing & Machine Assignment via First Fit Decreasing
+=================================================================
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1_sub_A, job1_sub_B, job2_sub_A, job2_sub_B, job3_sub_A, job3_sub_B, job4_sub_A, job4_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job1_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job3_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.601s ─────────────────────────────────────
+│ Queue    : job1_sub_B, job2_sub_A, job2_sub_B, job3_sub_B, job4_sub_A, job4_sub_B
+│ Running  : fake_bogota     → job3_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2_sub_A, job2_sub_B, job1_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 9.663s ─────────────────────────────────────
+│ Queue    : job3_sub_B, job4_sub_A, job4_sub_B
+│ Running  : fake_belem      → job2_sub_A, job2_sub_B, job1_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job3_sub_B, job4_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 11.226s ─────────────────────────────────────
+│ Queue    : job4_sub_B
+│ Running  : fake_bogota     → job3_sub_B, job4_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 19.171s ─────────────────────────────────────
+│ Running  : fake_belem      → job4_sub_B
+└──────────────────────────────────────────────────
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 20.804s; avg turnaround 15.6066s; avg waiting 2.81602s; avg fidelity (qubit-wt) 0.6337; cluster qubit util 77.69%; total cutting overhead 252
+Gantt chart saved to: /tmp/tmpsyxcwh80/gantt.png
+
+====================================================================
+               SCHEDULING & EXECUTION RESULTS: FFD_v2               
+====================================================================
+  • Algorithm               : FFD_v2
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Enabled (algorithm_defined)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.000449 s (decision only)
+  • Cutting Time            : 0.212983 s (subexperiment generation)
+  • Target Workload         : 4 circuits (dj), avg 5.2 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 20.803992 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 15.606618 s
+  • Avg Waiting Time        : 2.816021 s
+  • Avg Fidelity (Qubit-wt) : 0.6337
+  • Cluster Qubit Util      : 77.69%
+  • Total Cutting Overhead  : 252
+  • Crosstalk Exposure      : 17.72% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  72.38%, busy time 20.803992 s, qubit-time 75.2859
+  • fake_bogota      : qubit space-time util  83.01%, busy time 19.170511 s, qubit-time 86.3450
+====================================================================
+

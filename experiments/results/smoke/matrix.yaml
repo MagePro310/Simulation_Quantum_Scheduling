@@ -1,0 +1,108 @@
+# ====================================================================
+# Experiment matrix for the paper (doc/main.tex, Sections 6-7)
+#
+# run_experiments.py expands a suite into one run per
+#   experiment x scenario x benchmark x varied factor x seed x algorithm,
+# writes each run's SimulationConfig to <out>/configs/ and its result row to
+# <out>/runs.csv. Every value here maps onto SimulationConfig (configs/*.yaml).
+#
+# Workloads are generated, not listed: the seed draws each job's qubit count
+# uniformly in [min_qubits, max_qubits], so every seed is a new workload
+# instance and the submission order is random. All jobs arrive at t = 0
+# (static batch scheduling) with the same shot count.
+# ====================================================================
+
+# Settings shared by every run unless an experiment overrides them
+defaults:
+  algorithms: [FFD, FFD_v2, Adaptive_FFD, LPT, QGroup, CutAndShoot]
+  shots: 1024
+  scheduling:
+    cutting_policy: greedy        # mandatory cut sizing: greedy | half
+    max_subexperiments: 216       # cut budget (6^3, three cut CNOTs)
+  execution:
+    queue_policy: strict          # strict | backfill
+    crosstalk_factor: 2.0         # kappa; 1.0 = no crosstalk
+    rep_delay: null               # null = backend default (250 us)
+  timeout: 1800                   # seconds per run (one algorithm on one workload)
+
+# Machine clusters (IBM fake backends, calibration snapshots of real devices)
+machine_sets:
+  m2: [FakeBelemV2, FakeBogotaV2]                                     # 5 + 5 qubits
+  m3: [FakeBelemV2, FakeBogotaV2, FakeManilaV2]                       # 5 + 5 + 5
+  m4: [FakeBelemV2, FakeBogotaV2, FakeManilaV2, FakeJakartaV2]        # 5 + 5 + 5 + 7
+  m6: [FakeBelemV2, FakeBogotaV2, FakeManilaV2, FakeJakartaV2, FakeLimaV2, FakeQuitoV2]  # + 5 + 5
+
+# Scenarios of tab:scenarios in the paper
+scenarios:
+  S1: {num_jobs: 4,  machines: m2, qubits: [2, 7]}    # small
+  S2: {num_jobs: 8,  machines: m3, qubits: [2, 7]}    # medium
+  S3: {num_jobs: 24, machines: m3, qubits: [2, 6]}    # many jobs
+  S4: {num_jobs: 12, machines: m4, qubits: [4, 10]}   # large circuits (cut up to 10 qubits)
+
+# Circuit families (MQT Bench, INDEP level). max_qubits: fit caps circuit size at
+# the largest machine of the cluster, so dense families never need a mandatory
+# cut (they would need thousands of subexperiments and be rejected: see RQ4).
+benchmarks:
+  ghz: {}                      # shallow, chain interactions
+  dj: {}                       # shallow, oracle; ancilla not measured
+  qft: {max_qubits: fit}       # deep, all-to-all; near-uniform output
+  grover: {max_qubits: fit}    # deep, iterative
+
+# --------------------------------------------------------------------
+# Suites: smoke and local run on a laptop; full is for a compute server.
+# seeds: "a-b" (inclusive range) or a list. vary: dotted SimulationConfig
+# paths, every combination is run. grid: replaces scenarios with a
+# num_jobs x machines product (scaling study).
+# --------------------------------------------------------------------
+suites:
+
+  smoke:   # pipeline check: 12 runs, about 2-3 minutes on one core
+    - name: smoke
+      scenarios: [S1]
+      benchmarks: [ghz]
+      seeds: "1-2"
+
+  local:   # small-scale results on a laptop: 192 runs
+    - name: main_small            # RQ1, RQ2, RQ4 on the small scenarios
+      scenarios: [S1, S2]
+      benchmarks: [ghz, dj]
+      seeds: "1-5"
+    - name: crosstalk_small       # RQ2 sensitivity to kappa
+      scenarios: [S1]
+      benchmarks: [ghz]
+      seeds: "1-3"
+      vary:
+        execution.crosstalk_factor: [1.0, 3.0]
+    - name: policies_small        # RQ5 factorial
+      scenarios: [S1]
+      benchmarks: [ghz]
+      seeds: "1-3"
+      vary:
+        execution.queue_policy: [backfill]
+        scheduling.cutting_policy: [greedy, half]
+
+  full:    # paper results on a compute server: 6960 runs
+    - name: rq1_rq2_rq4           # every scenario x every family: 2880 runs
+      scenarios: [S1, S2, S3, S4]
+      benchmarks: [ghz, dj, qft, grover]
+      seeds: "1-30"
+    - name: rq2_crosstalk         # kappa sweep: 1440 runs
+      scenarios: [S2]
+      benchmarks: [ghz, dj]
+      seeds: "1-30"
+      vary:
+        execution.crosstalk_factor: [1.0, 2.0, 3.0, 5.0]
+    - name: rq3_scaling           # n x m grid: 1200 runs
+      grid:
+        num_jobs: [4, 8, 16, 32, 64]
+        machines: [m2, m3, m4, m6]
+        qubits: [2, 6]
+      benchmarks: [ghz]
+      seeds: "1-10"
+    - name: rq5_policies          # strict/backfill x greedy/half: 1440 runs
+      scenarios: [S2]
+      benchmarks: [ghz, dj]
+      seeds: "1-30"
+      vary:
+        execution.queue_policy: [strict, backfill]
+        scheduling.cutting_policy: [greedy, half]

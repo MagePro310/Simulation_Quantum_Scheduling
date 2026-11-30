@@ -1,0 +1,65 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 4 qubits] [job3: 2 qubits] [job4: 7 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job4 (7 qubits) into clusters [5, 2]...
+  -> Generated 2 subcircuits: [5, 2] qubits (overhead: 81)
+Executing scheduling algorithm: SCIM_MILQ_Meta
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1, job2, job3, job4_sub_A, job4_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job2 (1024 shots)
+│ Complete : job2            (duration: 0.265s, fidelity: 0.7549)
+
+┌─ Time: 0.265s ─────────────────────────────────────
+│ Queue    : job1, job3, job4_sub_B
+│ Running  : fake_belem      → job4_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job4_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 9.674s ─────────────────────────────────────
+│ Queue    : job1, job3
+│ Running  : fake_bogota     → job4_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job1, job3 (1024 shots)
+
+┌─ Time: 9.772s ─────────────────────────────────────
+│ Running  : fake_belem      → job1, job3
+└──────────────────────────────────────────────────
+│ Complete : job1            (duration: 0.263s, fidelity: 0.8857)
+│ Complete : job3            (duration: 0.263s, fidelity: 0.9600)
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 9.93649s; avg turnaround 7.47746s; avg waiting 4.83684s; avg fidelity (qubit-wt) 0.7148; cluster qubit util 70.20%; total cutting overhead 81
+Gantt chart saved to: /tmp/tmpp51rqup9/gantt.png
+
+====================================================================
+           SCHEDULING & EXECUTION RESULTS: SCIM_MILQ_Meta           
+====================================================================
+  • Algorithm               : SCIM_MILQ_Meta
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Disabled (exceed only)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.639452 s (decision only)
+  • Cutting Time            : 0.034069 s (subexperiment generation)
+  • Target Workload         : 4 circuits (dj), avg 4.0 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 9.936494 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 7.477461 s
+  • Avg Waiting Time        : 4.836844 s
+  • Avg Fidelity (Qubit-wt) : 0.7148
+  • Cluster Qubit Util      : 70.20%
+  • Total Cutting Overhead  : 81
+  • Crosstalk Exposure      : 1.15% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util 100.00%, busy time 9.936494 s, qubit-time 49.6825
+  • fake_bogota      : qubit space-time util  40.40%, busy time 9.772191 s, qubit-time 20.0737
+====================================================================
+

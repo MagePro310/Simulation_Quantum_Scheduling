@@ -1,0 +1,74 @@
+Running HiGHS 1.16.0 (git hash: f3f113d): Copyright (c) 2026 under MIT licence terms
+Includes third-party software components, see THIRD_PARTY_NOTICES.md for full details
+Created circuit jobs: [job1: 6 qubits] [job2: 4 qubits] [job3: 7 qubits] [job4: 4 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job1 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job3 (7 qubits) into clusters [5, 2]...
+  -> Generated 2 subcircuits: [5, 2] qubits (overhead: 9)
+Executing scheduling algorithm: MILQ
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1_sub_A, job1_sub_B, job2, job3_sub_A, job3_sub_B, job4
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job1_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job3_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.591s ─────────────────────────────────────
+│ Queue    : job1_sub_B, job2, job3_sub_B, job4
+│ Running  : fake_belem      → job1_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job1_sub_B, job3_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 1.606s ─────────────────────────────────────
+│ Queue    : job2, job4
+│ Running  : fake_bogota     → job1_sub_B, job3_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2 (1024 shots)
+│ Complete : job2            (duration: 0.263s, fidelity: 0.8748)
+
+┌─ Time: 1.869s ─────────────────────────────────────
+│ Queue    : job4
+│ Running  : fake_bogota     → job1_sub_B, job3_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4 (1024 shots)
+│ Complete : job4            (duration: 0.263s, fidelity: 0.8689)
+
+┌─ Time: 2.132s ─────────────────────────────────────
+│ Running  : fake_bogota     → job1_sub_B, job3_sub_B
+└──────────────────────────────────────────────────
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 3.17145s; avg turnaround 2.58602s; avg waiting 0.868825s; avg fidelity (qubit-wt) 0.7470; cluster qubit util 71.99%; total cutting overhead 18
+Gantt chart saved to: /tmp/tmpbxxcymay/gantt.png
+
+====================================================================
+                SCHEDULING & EXECUTION RESULTS: MILQ                
+====================================================================
+  • Algorithm               : MILQ
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Disabled (exceed only)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 1.066055 s (decision only)
+  • Cutting Time            : 0.032050 s (subexperiment generation)
+  • Target Workload         : 4 circuits (ghz), avg 5.2 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 3.171447 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 2.586024 s
+  • Avg Waiting Time        : 0.868825 s
+  • Avg Fidelity (Qubit-wt) : 0.7470
+  • Cluster Qubit Util      : 71.99%
+  • Total Cutting Overhead  : 18
+  • Crosstalk Exposure      : 0.00% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  63.91%, busy time 2.132075 s, qubit-time 10.1345
+  • fake_bogota      : qubit space-time util  80.06%, busy time 3.171447 s, qubit-time 12.6955
+====================================================================
+

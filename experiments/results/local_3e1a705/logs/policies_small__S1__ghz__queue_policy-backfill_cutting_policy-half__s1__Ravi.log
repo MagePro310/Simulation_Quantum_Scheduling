@@ -1,0 +1,71 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 6 qubits] [job3: 2 qubits] [job4: 4 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job2 (6 qubits) into clusters [3, 3]...
+  -> Generated 2 subcircuits: [3, 3] qubits (overhead: 9)
+Executing scheduling algorithm: Ravi
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1, job2_sub_A, job2_sub_B, job3, job4
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job1 (1024 shots)
+│ Complete : job1            (duration: 0.262s, fidelity: 0.8955)
+
+┌─ Time: 0.262s ─────────────────────────────────────
+│ Queue    : job2_sub_B, job3, job4
+│ Running  : fake_belem      → job2_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job2_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 1.587s ─────────────────────────────────────
+│ Queue    : job3, job4
+│ Running  : fake_bogota     → job2_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job3 (1024 shots)
+
+┌─ Time: 1.847s ─────────────────────────────────────
+│ Queue    : job4
+│ Running  : fake_belem      → job3
+└──────────────────────────────────────────────────
+│ Complete : job3            (duration: 0.262s, fidelity: 0.9122)
+
+┌─ Time: 1.850s ─────────────────────────────────────
+│ Queue    : job4
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4 (1024 shots)
+│ Complete : job4            (duration: 0.263s, fidelity: 0.8591)
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 2.11265s; avg turnaround 1.51802s; avg waiting 0.859271s; avg fidelity (qubit-wt) 0.8167; cluster qubit util 56.24%; total cutting overhead 9
+Gantt chart saved to: /tmp/tmp0450xp18/gantt.png
+
+====================================================================
+                SCHEDULING & EXECUTION RESULTS: Ravi                
+====================================================================
+  • Algorithm               : Ravi
+  • Mandatory Cut (Exceed)  : half (always active for > max_capacity)
+  • Optional Cut (Remaining): Disabled (exceed only)
+  • Queue / Backfill Policy : backfill
+  • Schedule Latency        : 0.062755 s (decision only)
+  • Cutting Time            : 0.009963 s (subexperiment generation)
+  • Target Workload         : 4 circuits (ghz), avg 3.8 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 2.112648 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 1.518016 s
+  • Avg Waiting Time        : 0.859271 s
+  • Avg Fidelity (Qubit-wt) : 0.8167
+  • Cluster Qubit Util      : 56.24%
+  • Total Cutting Overhead  : 9
+  • Crosstalk Exposure      : 0.00% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  60.01%, busy time 2.112648 s, qubit-time 6.3386
+  • fake_bogota      : qubit space-time util  52.46%, busy time 1.847298 s, qubit-time 5.5419
+====================================================================
+

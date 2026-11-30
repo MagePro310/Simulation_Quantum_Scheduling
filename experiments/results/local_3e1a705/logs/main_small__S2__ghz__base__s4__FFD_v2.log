@@ -1,0 +1,107 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 4 qubits] [job3: 2 qubits] [job4: 7 qubits] [job5: 5 qubits] [job6: 5 qubits] [job7: 3 qubits] [job8: 2 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] [fake_manila: 5 qubits] 
+[Circuit Cutting Tool] Cutting job4 (7 qubits) into clusters [5, 2]...
+  -> Generated 2 subcircuits: [5, 2] qubits (overhead: 9)
+Executing scheduling algorithm: FFD_v2
+
+=================================================================
+  [FFD_v2] Invoking Circuit Cutting Helper To Refine Input
+=================================================================
+[Circuit Cutting Tool] Cutting job1 (3 qubits) into clusters [2, 1]...
+  -> Generated 2 subcircuits: [2, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job2 (4 qubits) into clusters [2, 2]...
+  -> Generated 2 subcircuits: [2, 2] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job3 (2 qubits) into clusters [1, 1]...
+  -> Generated 2 subcircuits: [1, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job5 (5 qubits) into clusters [3, 2]...
+  -> Generated 2 subcircuits: [3, 2] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job6 (5 qubits) into clusters [3, 2]...
+  -> Generated 2 subcircuits: [3, 2] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job7 (3 qubits) into clusters [2, 1]...
+  -> Generated 2 subcircuits: [2, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job8 (2 qubits) into clusters [1, 1]...
+  -> Generated 2 subcircuits: [1, 1] qubits (overhead: 9)
+
+=================================================================
+  [FFD_v2] Bin Packing & Machine Assignment via First Fit Decreasing
+=================================================================
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1_sub_A, job1_sub_B, job2_sub_A, job2_sub_B, job3_sub_A, job3_sub_B, job4_sub_A, job4_sub_B, job5_sub_A, job5_sub_B, job6_sub_A, job6_sub_B, job7_sub_A, job7_sub_B, job8_sub_A, job8_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job5_sub_A, job1_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_manila     → job6_sub_A, job2_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.585s ─────────────────────────────────────
+│ Queue    : job1_sub_B, job2_sub_B, job3_sub_A, job3_sub_B, job4_sub_B, job5_sub_B, job6_sub_B, job7_sub_A, job7_sub_B, job8_sub_A, job8_sub_B
+│ Running  : fake_belem      → job4_sub_A
+│ Running  : fake_manila     → job6_sub_A, job2_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job5_sub_B, job6_sub_B, job3_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.585s ─────────────────────────────────────
+│ Queue    : job1_sub_B, job2_sub_B, job3_sub_B, job4_sub_B, job7_sub_A, job7_sub_B, job8_sub_A, job8_sub_B
+│ Running  : fake_belem      → job4_sub_A
+│ Running  : fake_bogota     → job5_sub_B, job6_sub_B, job3_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_manila     → job7_sub_A, job3_sub_B, job7_sub_B, job8_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.606s ─────────────────────────────────────
+│ Queue    : job1_sub_B, job2_sub_B, job4_sub_B, job8_sub_B
+│ Running  : fake_bogota     → job5_sub_B, job6_sub_B, job3_sub_A
+│ Running  : fake_manila     → job7_sub_A, job3_sub_B, job7_sub_B, job8_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2_sub_B, job4_sub_B, job1_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 3.176s ─────────────────────────────────────
+│ Queue    : job8_sub_B
+│ Running  : fake_belem      → job2_sub_B, job4_sub_B, job1_sub_B
+│ Running  : fake_manila     → job7_sub_A, job3_sub_B, job7_sub_B, job8_sub_A
+└──────────────────────────────────────────────────
+
+┌─ Time: 3.177s ─────────────────────────────────────
+│ Queue    : job8_sub_B
+│ Running  : fake_belem      → job2_sub_B, job4_sub_B, job1_sub_B
+└──────────────────────────────────────────────────
+
+┌─ Time: 3.190s ─────────────────────────────────────
+│ Queue    : job8_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job8_sub_B (1024 shots (cut subcircuits))
+
+Execution completed: 8 succeeded, 0 failed, 0 blocked; virtual makespan 4.76987s; avg turnaround 3.38068s; avg waiting 0.601225s; avg fidelity (qubit-wt) 0.7701; cluster qubit util 68.90%; total cutting overhead 72
+Gantt chart saved to: /tmp/tmpdjmcspoe/gantt.png
+
+====================================================================
+               SCHEDULING & EXECUTION RESULTS: FFD_v2               
+====================================================================
+  • Algorithm               : FFD_v2
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Enabled (algorithm_defined)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.000473 s (decision only)
+  • Cutting Time            : 0.054324 s (subexperiment generation)
+  • Target Workload         : 8 circuits (ghz), avg 3.9 qubits
+  • Target Machines         : fake_belem, fake_bogota, fake_manila
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 4.769874 s
+  • Completed Jobs          : 8 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 3.380683 s
+  • Avg Waiting Time        : 0.601225 s
+  • Avg Fidelity (Qubit-wt) : 0.7701
+  • Cluster Qubit Util      : 68.90%
+  • Total Cutting Overhead  : 72
+  • Crosstalk Exposure      : 22.22% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  73.50%, busy time 4.769874 s, qubit-time 17.5292
+  • fake_bogota      : qubit space-time util  66.58%, busy time 3.175583 s, qubit-time 15.8779
+  • fake_manila      : qubit space-time util  66.62%, busy time 3.177484 s, qubit-time 15.8874
+====================================================================
+

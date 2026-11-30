@@ -1,0 +1,11 @@
+experiment,scenario,benchmark,factors,metric,seeds,rank_Adaptive_FFD,rank_CutAndShoot,rank_FFD,rank_FFD_v2,rank_LPT,rank_QGroup,friedman_p
+smoke,S1,ghz,{},makespan,2,4.0,5.0,2.25,6.0,2.75,1.0,0.0773147060678947
+smoke,S1,ghz,{},average_turnaround_time,2,5.0,4.0,1.5,6.0,2.5,2.0,0.10349995148362036
+smoke,S1,ghz,{},average_waiting_time,2,2.25,5.5,3.5,1.75,5.5,2.5,0.1619160350061066
+smoke,S1,ghz,{},average_fidelity,2,2.0,4.0,3.0,5.5,1.0,5.5,0.08374764272183496
+smoke,S1,ghz,{},cluster_qubit_utilization,2,6.0,1.0,4.25,2.0,4.75,3.0,0.0773147060678947
+smoke,S1,ghz,{},total_cutting_overhead,2,4.0,5.5,2.0,5.5,2.0,2.0,0.07523524614651231
+smoke,S1,ghz,{},crosstalk_exposure,2,3.5,3.5,3.5,5.75,1.25,3.5,0.2931754191059168
+smoke,S1,ghz,{},schedule_latency,2,4.5,3.5,2.5,3.0,1.5,6.0,0.2102308088634859
+smoke,S1,ghz,{},cutting_time,2,4.0,5.5,2.5,5.5,1.5,2.0,0.09434585980753966
+smoke,S1,ghz,{},success_rate,2,3.5,3.5,3.5,3.5,3.5,3.5,1.0

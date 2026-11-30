@@ -1,0 +1,26 @@
+workload:
+  benchmark: ghz
+  generator:
+    num_jobs: 4
+    min_qubits: 2
+    max_qubits: 7
+    shots: 1024
+machines:
+- FakeBelemV2
+- FakeBogotaV2
+scheduling:
+  cutting_policy: greedy
+  max_subexperiments: 216
+  algorithm_params:
+    FidelityGNN:
+      predictor: gnn
+execution:
+  queue_policy: strict
+  crosstalk_factor: 1.0
+  rep_delay: null
+  seed: 3
+  timeout: 1800
+batch:
+  auto_compare: false
+  algorithms:
+  - DRLQ

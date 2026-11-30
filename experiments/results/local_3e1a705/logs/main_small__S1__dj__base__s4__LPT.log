@@ -1,0 +1,70 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 4 qubits] [job3: 2 qubits] [job4: 7 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job4 (7 qubits) into clusters [5, 2]...
+  -> Generated 2 subcircuits: [5, 2] qubits (overhead: 81)
+Executing scheduling algorithm: LPT
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1, job2, job3, job4_sub_A, job4_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job4_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 9.508s ─────────────────────────────────────
+│ Queue    : job1, job2, job3
+│ Running  : fake_belem      → job4_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job1 (1024 shots)
+
+┌─ Time: 9.674s ─────────────────────────────────────
+│ Queue    : job2, job3
+│ Running  : fake_bogota     → job1
+└──────────────────────────────────────────────────
+│ Complete : job1            (duration: 0.262s, fidelity: 0.9297)
+
+┌─ Time: 9.770s ─────────────────────────────────────
+│ Queue    : job2, job3
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job2 (1024 shots)
+│ Complete : job2            (duration: 0.265s, fidelity: 0.7920)
+
+┌─ Time: 10.035s ─────────────────────────────────────
+│ Queue    : job3
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job3 (1024 shots)
+│ Complete : job3            (duration: 0.262s, fidelity: 0.9600)
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 10.2966s; avg turnaround 9.94376s; avg waiting 7.32806s; avg fidelity (qubit-wt) 0.7149; cluster qubit util 67.74%; total cutting overhead 81
+Gantt chart saved to: /tmp/tmpr1crg2x1/gantt.png
+
+====================================================================
+                SCHEDULING & EXECUTION RESULTS: LPT                 
+====================================================================
+  • Algorithm               : LPT
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Disabled (exceed only)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.000273 s (decision only)
+  • Cutting Time            : 0.041297 s (subexperiment generation)
+  • Target Workload         : 4 circuits (dj), avg 4.0 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 10.296636 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 9.943758 s
+  • Avg Waiting Time        : 7.328058 s
+  • Avg Fidelity (Qubit-wt) : 0.7149
+  • Cluster Qubit Util      : 67.74%
+  • Total Cutting Overhead  : 81
+  • Crosstalk Exposure      : 0.00% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  93.95%, busy time 9.673689 s, qubit-time 48.3684
+  • fake_bogota      : qubit space-time util  41.54%, busy time 10.296636 s, qubit-time 21.3851
+====================================================================
+

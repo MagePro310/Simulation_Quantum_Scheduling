@@ -1,0 +1,71 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 6 qubits] [job3: 2 qubits] [job4: 4 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job2 (6 qubits) into clusters [3, 3]...
+  -> Generated 2 subcircuits: [3, 3] qubits (overhead: 9)
+Executing scheduling algorithm: QFOR
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1, job2_sub_A, job2_sub_B, job3, job4
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job1 (1024 shots)
+│ Dispatch : fake_bogota     → job2_sub_B (1024 shots (cut subcircuits))
+│ Complete : job1            (duration: 0.263s, fidelity: 0.8839)
+
+┌─ Time: 0.263s ─────────────────────────────────────
+│ Queue    : job2_sub_A, job3, job4
+│ Running  : fake_bogota     → job2_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.585s ─────────────────────────────────────
+│ Queue    : job3, job4
+│ Running  : fake_belem      → job2_sub_A
+└──────────────────────────────────────────────────
+
+┌─ Time: 1.850s ─────────────────────────────────────
+│ Queue    : job3, job4
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job3 (1024 shots)
+│ Complete : job3            (duration: 0.262s, fidelity: 0.9122)
+
+┌─ Time: 2.112s ─────────────────────────────────────
+│ Queue    : job4
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4 (1024 shots)
+│ Complete : job4            (duration: 0.263s, fidelity: 0.8591)
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 2.37538s; avg turnaround 1.65017s; avg waiting 0.990637s; avg fidelity (qubit-wt) 0.8197; cluster qubit util 50.02%; total cutting overhead 9
+Gantt chart saved to: /tmp/tmpv6z2glzf/gantt.png
+
+====================================================================
+                SCHEDULING & EXECUTION RESULTS: QFOR                
+====================================================================
+  • Algorithm               : QFOR
+  • Mandatory Cut (Exceed)  : half (always active for > max_capacity)
+  • Optional Cut (Remaining): Disabled (exceed only)
+  • Queue / Backfill Policy : backfill
+  • Schedule Latency        : 0.037519 s (decision only)
+  • Cutting Time            : 0.011086 s (subexperiment generation)
+  • Setup Time              : 2.546773 s (model loading, before latency)
+  • Target Workload         : 4 circuits (ghz), avg 3.8 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 2.375380 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 1.650165 s
+  • Avg Waiting Time        : 0.990637 s
+  • Avg Fidelity (Qubit-wt) : 0.8197
+  • Cluster Qubit Util      : 50.02%
+  • Total Cutting Overhead  : 9
+  • Crosstalk Exposure      : 0.00% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  60.01%, busy time 2.375380 s, qubit-time 7.1268
+  • fake_bogota      : qubit space-time util  40.03%, busy time 1.584875 s, qubit-time 4.7546
+====================================================================
+

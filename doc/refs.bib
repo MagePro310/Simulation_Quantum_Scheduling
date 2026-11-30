@@ -1,0 +1,681 @@
+% =====================================================================
+% Tài liệu tham khảo cho bản nháp main.tex
+% Các mục có "% TODO verify" cần kiểm tra lại metadata (DOI, trang, tập)
+% trước khi nộp bài.
+% =====================================================================
+
+% ---------------- Bối cảnh tính toán lượng tử ----------------
+@article{preskill2018nisq,
+  author  = {Preskill, John},
+  title   = {Quantum Computing in the {NISQ} era and beyond},
+  journal = {Quantum},
+  volume  = {2},
+  pages   = {79},
+  year    = {2018},
+  doi     = {10.22331/q-2018-08-06-79}
+}
+
+@book{nielsen2010quantum,
+  author    = {Nielsen, Michael A. and Chuang, Isaac L.},
+  title     = {Quantum Computation and Quantum Information: 10th Anniversary Edition},
+  publisher = {Cambridge University Press},
+  year      = {2010},
+  doi       = {10.1017/CBO9780511976667}
+}
+
+@misc{javadi2024qiskit,
+  author        = {Javadi-Abhari, Ali and Treinish, Matthew and Krsulich, Kevin and Wood, Christopher J. and Lishman, Jake and Gacon, Julien and Martiel, Simon and Nation, Paul D. and Bishop, Lev S. and Cross, Andrew W. and Johnson, Blake R. and Gambetta, Jay M.},
+  title         = {Quantum computing with {Qiskit}},
+  year          = {2024},
+  eprint        = {2405.08810},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}
+
+@article{quetschlich2023mqtbench,
+  author  = {Quetschlich, Nils and Burgholzer, Lukas and Wille, Robert},
+  title   = {{MQT Bench}: Benchmarking Software and Design Automation Tools for Quantum Computing},
+  journal = {Quantum},
+  volume  = {7},
+  pages   = {1062},
+  year    = {2023},
+  doi     = {10.22331/q-2023-07-20-1062}
+}
+
+% ---------------- Đa chương trình (multi-programming) ----------------
+@inproceedings{das2019multiprogramming,
+  author    = {Das, Poulami and Tannu, Swamit S. and Nair, Prashant J. and Qureshi, Moinuddin},
+  title     = {A Case for Multi-Programming Quantum Computers},
+  booktitle = {Proceedings of the 52nd Annual IEEE/ACM International Symposium on Microarchitecture (MICRO)},
+  pages     = {291--303},
+  year      = {2019},
+  doi       = {10.1145/3352460.3358287}
+}
+
+% TODO verify
+@inproceedings{liu2021qucloud,
+  author    = {Liu, Lei and Dou, Xinglei},
+  title     = {{QuCloud}: A New Qubit Mapping Mechanism for Multi-programming Quantum Computing in Cloud Environment},
+  booktitle = {Proceedings of the IEEE International Symposium on High-Performance Computer Architecture (HPCA)},
+  pages     = {167--178},
+  year      = {2021},
+  doi       = {10.1109/HPCA51647.2021.00024}
+}
+
+% TODO verify
+@article{niu2023multiprogramming,
+  author  = {Niu, Siyuan and Todri-Sanial, Aida},
+  title   = {Enabling multi-programming mechanism for quantum computing in the {NISQ} era},
+  journal = {Quantum},
+  volume  = {7},
+  pages   = {925},
+  year    = {2023},
+  doi     = {10.22331/q-2023-02-16-925}
+}
+
+@inproceedings{tannu2019notall,
+  author    = {Tannu, Swamit S. and Qureshi, Moinuddin K.},
+  title     = {Not All Qubits Are Created Equal: A Case for Variability-Aware Policies for {NISQ}-Era Quantum Computers},
+  booktitle = {Proceedings of the 24th International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)},
+  pages     = {987--999},
+  year      = {2019},
+  doi       = {10.1145/3297858.3304007}
+}
+
+@inproceedings{murali2020crosstalk,
+  author    = {Murali, Prakash and McKay, David C. and Martonosi, Margaret and Javadi-Abhari, Ali},
+  title     = {Software Mitigation of Crosstalk on Noisy Intermediate-Scale Quantum Computers},
+  booktitle = {Proceedings of the 25th International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)},
+  pages     = {1001--1016},
+  year      = {2020},
+  doi       = {10.1145/3373376.3378477}
+}
+
+% ---------------- Cắt mạch (circuit cutting / QPD) ----------------
+@article{peng2020simulating,
+  author  = {Peng, Tianyi and Harrow, Aram W. and Ozols, Maris and Wu, Xiaodi},
+  title   = {Simulating Large Quantum Circuits on a Small Quantum Computer},
+  journal = {Physical Review Letters},
+  volume  = {125},
+  number  = {15},
+  pages   = {150504},
+  year    = {2020},
+  doi     = {10.1103/PhysRevLett.125.150504}
+}
+
+@article{mitarai2021virtual,
+  author  = {Mitarai, Kosuke and Fujii, Keisuke},
+  title   = {Constructing a virtual two-qubit gate by sampling single-qubit operations},
+  journal = {New Journal of Physics},
+  volume  = {23},
+  number  = {2},
+  pages   = {023021},
+  year    = {2021},
+  doi     = {10.1088/1367-2630/abd7bc}
+}
+
+@inproceedings{tang2021cutqc,
+  author    = {Tang, Wei and Tomesh, Teague and Suchara, Martin and Larson, Jeffrey and Martonosi, Margaret},
+  title     = {{CutQC}: Using Small Quantum Computers for Large Quantum Circuit Evaluations},
+  booktitle = {Proceedings of the 26th ACM International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)},
+  pages     = {473--486},
+  year      = {2021},
+  doi       = {10.1145/3445814.3446758}
+}
+
+% TODO verify
+@article{piveteau2024knitting,
+  author  = {Piveteau, Christophe and Sutter, David},
+  title   = {Circuit Knitting With Classical Communication},
+  journal = {IEEE Transactions on Information Theory},
+  volume  = {70},
+  number  = {4},
+  pages   = {2734--2745},
+  year    = {2024},
+  doi     = {10.1109/TIT.2023.3310797}
+}
+
+% TODO verify
+@article{lowe2023fastcutting,
+  author  = {Lowe, Angus and Medvidovi{\'c}, Matija and Hayes, Anthony and O'Riordan, Lee J. and Bromley, Thomas R. and Arrazola, Juan Miguel and Killoran, Nathan},
+  title   = {Fast quantum circuit cutting with randomized measurements},
+  journal = {Quantum},
+  volume  = {7},
+  pages   = {934},
+  year    = {2023},
+  doi     = {10.22331/q-2023-03-02-934}
+}
+
+% TODO verify
+@misc{qiskitaddoncutting,
+  author       = {{Qiskit addons team}},
+  title        = {Qiskit addon: circuit cutting ({qiskit-addon-cutting})},
+  year         = {2024},
+  howpublished = {\url{https://github.com/Qiskit/qiskit-addon-cutting}},
+  note         = {Truy cập ngày \todo{ngày truy cập}}
+}
+
+% ---------------- Lập lịch job lượng tử ----------------
+% TODO verify
+@inproceedings{ravi2021adaptive,
+  author    = {Ravi, Gokul Subramanian and Smith, Kaitlin N. and Murali, Prakash and Chong, Frederic T.},
+  title     = {Adaptive job and resource management for the growing quantum cloud},
+  booktitle = {Proceedings of the IEEE International Conference on Quantum Computing and Engineering (QCE)},
+  pages     = {301--312},
+  year      = {2021},
+  doi       = {10.1109/QCE52317.2021.00047}
+}
+
+% TODO verify: tên tác giả, trang, DOI
+@inproceedings{orenstein2024qgroup,
+  author    = {Orenstein, Kaushik and Chaudhary, Vipin},
+  title     = {{QGroup}: Parallel Quantum Job Scheduling Using Dynamic Programming},
+  booktitle = {Proceedings of the IEEE International Conference on Quantum Computing and Engineering (QCE)},
+  pages     = {990--999},
+  year      = {2024},
+  note      = {\todo{bổ sung DOI}}
+}
+
+% ---------------- Lý thuyết lập lịch cổ điển ----------------
+@article{graham1969bounds,
+  author  = {Graham, Ronald L.},
+  title   = {Bounds on Multiprocessing Timing Anomalies},
+  journal = {SIAM Journal on Applied Mathematics},
+  volume  = {17},
+  number  = {2},
+  pages   = {416--429},
+  year    = {1969},
+  doi     = {10.1137/0117039}
+}
+
+@article{graham1979survey,
+  author  = {Graham, Ronald L. and Lawler, Eugene L. and Lenstra, Jan Karel and Rinnooy Kan, Alexander H. G.},
+  title   = {Optimization and Approximation in Deterministic Sequencing and Scheduling: a Survey},
+  journal = {Annals of Discrete Mathematics},
+  volume  = {5},
+  pages   = {287--326},
+  year    = {1979},
+  doi     = {10.1016/S0167-5060(08)70356-X}
+}
+
+@article{johnson1974worst,
+  author  = {Johnson, David S. and Demers, Alan and Ullman, Jeffrey D. and Garey, Michael R. and Graham, Ronald L.},
+  title   = {Worst-Case Performance Bounds for Simple One-Dimensional Packing Algorithms},
+  journal = {SIAM Journal on Computing},
+  volume  = {3},
+  number  = {4},
+  pages   = {299--325},
+  year    = {1974},
+  doi     = {10.1137/0203025}
+}
+
+@incollection{coffman1996binpacking,
+  author    = {Coffman, Edward G. and Garey, Michael R. and Johnson, David S.},
+  title     = {Approximation Algorithms for Bin Packing: A Survey},
+  booktitle = {Approximation Algorithms for NP-Hard Problems},
+  editor    = {Hochbaum, Dorit S.},
+  publisher = {PWS Publishing},
+  pages     = {46--93},
+  year      = {1996}
+}
+
+@book{pinedo2016scheduling,
+  author    = {Pinedo, Michael L.},
+  title     = {Scheduling: Theory, Algorithms, and Systems},
+  edition   = {5},
+  publisher = {Springer},
+  year      = {2016},
+  doi       = {10.1007/978-3-319-26580-3}
+}
+
+@book{brucker2007scheduling,
+  author    = {Brucker, Peter},
+  title     = {Scheduling Algorithms},
+  edition   = {5},
+  publisher = {Springer},
+  year      = {2007},
+  doi       = {10.1007/978-3-540-69516-5}
+}
+
+% ---------------- Thống kê cho so sánh giải thuật ----------------
+@article{demsar2006statistical,
+  author  = {Dem{\v{s}}ar, Janez},
+  title   = {Statistical Comparisons of Classifiers over Multiple Data Sets},
+  journal = {Journal of Machine Learning Research},
+  volume  = {7},
+  pages   = {1--30},
+  year    = {2006}
+}
+
+@article{friedman1937ranks,
+  author  = {Friedman, Milton},
+  title   = {The Use of Ranks to Avoid the Assumption of Normality Implicit in the Analysis of Variance},
+  journal = {Journal of the American Statistical Association},
+  volume  = {32},
+  number  = {200},
+  pages   = {675--701},
+  year    = {1937},
+  doi     = {10.1080/01621459.1937.10503522}
+}
+
+@article{wilcoxon1945individual,
+  author  = {Wilcoxon, Frank},
+  title   = {Individual Comparisons by Ranking Methods},
+  journal = {Biometrics Bulletin},
+  volume  = {1},
+  number  = {6},
+  pages   = {80--83},
+  year    = {1945},
+  doi     = {10.2307/3001968}
+}
+
+% =====================================================================
+% Bổ sung cho mục Tổng quan tài liệu (Mục 2)
+% =====================================================================
+
+% ---------------- Nền tảng NISQ / đám mây ----------------
+@inproceedings{murali2019noiseadaptive,
+  author    = {Murali, Prakash and Baker, Jonathan M. and Javadi-Abhari, Ali and Chong, Frederic T. and Martonosi, Margaret},
+  title     = {Noise-Adaptive Compiler Mappings for Noisy Intermediate-Scale Quantum Computers},
+  booktitle = {Proceedings of the 24th International Conference on Architectural Support for Programming Languages and Operating Systems (ASPLOS)},
+  pages     = {1015--1029},
+  year      = {2019},
+  doi       = {10.1145/3297858.3304075}
+}
+
+@misc{wack2021quality,
+  author        = {Wack, Andrew and Paik, Hanhee and Javadi-Abhari, Ali and Jurcevic, Petar and Faro, Ismael and Gambetta, Jay M. and Johnson, Blake R.},
+  title         = {Quality, Speed, and Scale: three key attributes to measure the performance of near-term quantum computers},
+  year          = {2021},
+  eprint        = {2110.14108},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}
+
+@inproceedings{ravi2021iiswc,
+  author    = {Ravi, Gokul Subramanian and Smith, Kaitlin N. and Gokhale, Pranav and Chong, Frederic T.},
+  title     = {Quantum Computing in the Cloud: Analyzing job and machine characteristics},
+  booktitle = {Proceedings of the IEEE International Symposium on Workload Characterization (IISWC)},
+  year      = {2021}
+}
+
+% TODO verify
+@misc{nguyen2024review,
+  author        = {Nguyen, Hoa T. and Krishnan, Prabhakar and Krishnaswamy, Dilip and Usman, Muhammad and Buyya, Rajkumar},
+  title         = {Quantum Cloud Computing: A Review, Open Problems, and Future Directions},
+  year          = {2024},
+  eprint        = {2404.11420},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}
+
+@article{nguyen2024qfaas,
+  author  = {Nguyen, Hoa T. and Usman, Muhammad and Buyya, Rajkumar},
+  title   = {{QFaaS}: A Serverless Function-as-a-Service framework for Quantum computing},
+  journal = {Future Generation Computer Systems},
+  volume  = {154},
+  pages   = {281--300},
+  year    = {2024}
+}
+
+% TODO verify
+@article{caleffi2024dqcsurvey,
+  author  = {Caleffi, Marcello and Amoretti, Michele and Ferrari, Davide and Illiano, Jessica and Manzalini, Antonio and Cacciapuoti, Angela Sara},
+  title   = {Distributed quantum computing: A survey},
+  journal = {Computer Networks},
+  volume  = {254},
+  year    = {2024}
+}
+
+% TODO verify: danh sách tác giả đầy đủ
+@article{barral2025review,
+  author  = {Barral, David and others},
+  title   = {Review of distributed quantum computing: From single {QPU} to high performance quantum computing},
+  journal = {Computer Science Review},
+  volume  = {57},
+  year    = {2025}
+}
+
+@article{deb2002nsga2,
+  author  = {Deb, Kalyanmoy and Pratap, Amrit and Agarwal, Sameer and Meyarivan, T.},
+  title   = {A fast and elitist multiobjective genetic algorithm: {NSGA-II}},
+  journal = {IEEE Transactions on Evolutionary Computation},
+  volume  = {6},
+  number  = {2},
+  pages   = {182--197},
+  year    = {2002},
+  doi     = {10.1109/4235.996017}
+}
+
+% ---------------- Phương pháp tổng quan ----------------
+@techreport{kitchenham2007guidelines,
+  author      = {Kitchenham, Barbara and Charters, Stuart},
+  title       = {Guidelines for performing Systematic Literature Reviews in Software Engineering},
+  institution = {Keele University and Durham University},
+  number      = {EBSE-2007-01},
+  year        = {2007}
+}
+
+@inproceedings{wohlin2014snowballing,
+  author    = {Wohlin, Claes},
+  title     = {Guidelines for snowballing in systematic literature studies and a replication in software engineering},
+  booktitle = {Proceedings of the 18th International Conference on Evaluation and Assessment in Software Engineering (EASE)},
+  pages     = {38:1--38:10},
+  year      = {2014},
+  doi       = {10.1145/2601248.2601268}
+}
+
+% ---------------- Nhóm A: đa chương trình / ánh xạ ----------------
+@article{ohkura2022palloq,
+  author  = {Ohkura, Yasuhiro and Satoh, Takahiko and Van Meter, Rodney},
+  title   = {Simultaneous execution of quantum circuits on current and near-future {NISQ} systems},
+  journal = {IEEE Transactions on Quantum Engineering},
+  volume  = {3},
+  pages   = {1--10},
+  year    = {2022}
+}
+
+@article{liu2024qucloudplus,
+  author  = {Liu, Lei and Dou, Xinglei},
+  title   = {{QuCloud+}: A Holistic Qubit Mapping Scheme for Single/Multi-programming on {2D/3D} {NISQ} Quantum Computers},
+  journal = {ACM Transactions on Architecture and Code Optimization},
+  volume  = {21},
+  number  = {1},
+  pages   = {1--27},
+  year    = {2024},
+  doi     = {10.1145/3631525}
+}
+
+% ---------------- Nhóm B: lập lịch trên cụm QPU ----------------
+@inproceedings{kaewpuang2023stochastic,
+  author    = {Kaewpuang, Rakpong and Xu, Minrui and Niyato, Dusit and Yu, Han and Xiong, Zehui and Kang, Jiawen},
+  title     = {Stochastic qubit resource allocation for quantum cloud computing},
+  booktitle = {Proceedings of the IEEE/IFIP Network Operations and Management Symposium (NOMS)},
+  year      = {2023}
+}
+
+@inproceedings{wang2024qoncord,
+  author    = {Wang, Meng and Das, Poulami and Nair, Prashant J.},
+  title     = {{Qoncord}: A Multi-Device Job Scheduling Framework for Variational Quantum Algorithms},
+  booktitle = {Proceedings of the 57th IEEE/ACM International Symposium on Microarchitecture (MICRO)},
+  year      = {2024}
+}
+
+@article{li2025qusplit,
+  author  = {Li, Jinyang and Song, Yuhong and Liu, Yipei and Pan, Jianli and Yang, Lei and Humble, Travis and Jiang, Weiwen},
+  title   = {{QuSplit}: achieving both high fidelity and throughput via job splitting on noisy quantum computers},
+  journal = {Quantum Machine Intelligence},
+  volume  = {7},
+  number  = {2},
+  pages   = {99},
+  year    = {2025}
+}
+
+@inproceedings{giortamis2025qos,
+  author    = {Giortamis, Emmanouil and Rom{\~a}o, Francisco and Tornow, Nathaniel and Bhatotia, Pramod},
+  title     = {{QOS}: A Quantum Operating System},
+  booktitle = {Proceedings of the 19th USENIX Symposium on Operating Systems Design and Implementation (OSDI)},
+  pages     = {429--447},
+  year      = {2025}
+}
+
+@inproceedings{giortamis2025qonductor,
+  author    = {Giortamis, Emmanouil and Rom{\~a}o, Francisco and Tornow, Nathaniel and Lugovoy, Dmitry and Bhatotia, Pramod},
+  title     = {{Qonductor}: A Cloud Orchestrator for Quantum Computing},
+  booktitle = {Proceedings of the International Conference for High Performance Computing, Networking, Storage and Analysis (SC)},
+  pages     = {728--745},
+  year      = {2025}
+}
+
+@misc{pham2026qcoem,
+  author        = {Pham, Tam N. and Nguyen, Hoa T. and Le-Trung, Quan},
+  title         = {{QCOEM}: Quantum Cloud Orchestration with Evolutionary Multi-Objective Optimization},
+  year          = {2026},
+  eprint        = {2607.25358},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.DC}
+}
+
+% ---------------- Nhóm C: học tăng cường ----------------
+@inproceedings{nguyen2024drlq,
+  author    = {Nguyen, Hoa T. and Usman, Muhammad and Buyya, Rajkumar},
+  title     = {{DRLQ}: A Deep Reinforcement Learning-based Task Placement for Quantum Cloud Computing},
+  booktitle = {Proceedings of the IEEE 17th International Conference on Cloud Computing (CLOUD)},
+  pages     = {475--481},
+  year      = {2024}
+}
+
+@misc{fulginiti2026fidelity,
+  author        = {Fulginiti, Innocenzo and Tudisco, Antonio and Zammuto, Salvatore and Hopf, Patrick and Volpe, Deborah and Seidl, Helmut and Turvani, Giovanna and Wille, Robert and Mendl, Christian B. and Schulz, Martin},
+  title         = {Fidelity-Aware Scheduling of Quantum Circuits on Multi-{QPU} Systems},
+  year          = {2026},
+  eprint        = {2609.09980},
+  archiveprefix = {arXiv},
+  primaryclass  = {quant-ph},
+  note          = {Accepted at SFWM, co-located with SC26}
+}
+
+% TODO verify: tập, số, trang
+@article{nguyen2026qfor,
+  author  = {Nguyen, Hoa T. and Usman, Muhammad and Buyya, Rajkumar},
+  title   = {{QFOR}: A Fidelity-aware Orchestrator for Quantum Computing Environments using Deep Reinforcement Learning},
+  journal = {ACM Transactions on Quantum Computing},
+  year    = {2026}
+}
+
+@inproceedings{luo2025adaptive,
+  author    = {Luo, Waylon and Zhao, Jiapeng and Zhan, Tong and Guan, Qiang},
+  title     = {Adaptive Job Scheduling in Quantum Clouds Using Reinforcement Learning},
+  booktitle = {Proceedings of the 54th International Conference on Parallel Processing (ICPP)},
+  pages     = {658--667},
+  year      = {2025},
+  doi       = {10.1145/3754598.3754641}
+}
+
+@misc{seitz2023milq,
+  author        = {Seitz, Philipp and Geiger, Manuel and Mendl, Christian B.},
+  title         = {Multithreaded Parallelism for Heterogeneous Clusters of {QPUs}},
+  year          = {2023},
+  eprint        = {2311.17490},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}
+@inproceedings{seitz2024scimmilq,
+  author    = {Seitz, Philipp and Geiger, Manuel and Ufrecht, Christian and Plinge, Axel and Mutschler, Christopher and Scherer, Daniel D. and Mendl, Christian B.},
+  title     = {{SCIM MILQ}: An {HPC} Quantum Scheduler},
+  booktitle = {Proceedings of the IEEE International Conference on Quantum Computing and Engineering (QCE)},
+  pages     = {292--298},
+  year      = {2024},
+  doi       = {10.1109/QCE60285.2024.10294}
+}
+
+% TODO verify: tên đầy đủ của tác giả
+@inproceedings{li2024moirai,
+  author    = {Li, T. and Zhao, Z.},
+  title     = {{Moirai}: Optimizing quantum serverless function orchestration via device allocation and circuit deployment},
+  booktitle = {Proceedings of the IEEE International Conference on Web Services (ICWS)},
+  pages     = {707--717},
+  year      = {2024}
+}
+
+@misc{phan2026qrlq,
+  author        = {Phan, An N. H. and Huynh, Dang Van and Usman, Muhammad and Nguyen, Hoa T.},
+  title         = {Quantum Reinforcement Learning for Cost and Delay Tradeoffs in Quantum Cloud Orchestration},
+  year          = {2026},
+  eprint        = {2609.27446},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.LG}
+}
+
+@article{ni2026advanced,
+  author  = {Ni, Gongyu and Ferrari, Davide and Ho, Lester and Amoretti, Michele},
+  title   = {Advanced Scheduling Strategies for Distributed Quantum Computing Jobs},
+  journal = {Computer Networks},
+  volume  = {288},
+  year    = {2026},
+  doi     = {10.1016/j.comnet.2026.112622}
+}
+
+% ---------------- Nhóm D: cắt mạch và thực thi phân tán ----------------
+@misc{bhoumik2023notads,
+  author        = {Bhoumik, Debasmita and Majumdar, Ritajit and Saha, Amit and Sur-Kolay, Susmita},
+  title         = {Distributed Scheduling of Quantum Circuits with Noise and Time Optimization},
+  year          = {2023},
+  eprint        = {2309.06005},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}
+
+% TODO verify: DOI và trang
+@inproceedings{kan2024fitcut,
+  author    = {Kan, Shuwen and Du, Zefan and Palma, Miguel and Stein, Samuel A. and Liu, Chenxu and Wei, Wenqi and Chen, Juntao and Li, Ang and Mao, Ying},
+  title     = {Scalable Circuit Cutting and Scheduling in a Resource-constrained and Distributed Quantum System},
+  booktitle = {Proceedings of the IEEE International Conference on Quantum Computing and Engineering (QCE)},
+  year      = {2024}
+}
+
+@misc{du2024ec2s,
+  author        = {Du, Zefan and Zhang, Wenrui and Wei, Wenqi and Chen, Juntao and Han, Tao and Liang, Zhiding and Mao, Ying},
+  title         = {Efficient Circuit Cutting and Scheduling in a Multi-Node Quantum System with Dynamic {EPR} Pairs},
+  year          = {2024},
+  eprint        = {2412.18709},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}
+
+% TODO verify: tiêu đề chính xác (các nguồn ghi khác nhau)
+@inproceedings{bisicchia2024cutshoot,
+  author    = {Bisicchia, Giuseppe and Clemente, Giuseppe and Garcia-Alonso, Jose and Murillo, Juan Manuel and D'Elia, Massimo and Brogi, Antonio},
+  title     = {{Cut\&Shoot}: Cutting \& Distributing Quantum Circuits Across Multiple {NISQ} Computers},
+  booktitle = {Proceedings of the IEEE International Conference on Quantum Computing and Engineering (QCE)},
+  volume    = {2},
+  pages     = {187--192},
+  year      = {2024}
+}
+
+% TODO verify: thứ tự tác giả
+@inproceedings{ferrari2024execution,
+  author    = {Ferrari, Davide and Bandini, Michele and Amoretti, Michele},
+  title     = {Execution Management of Distributed Quantum Computing Jobs},
+  booktitle = {Proceedings of the IEEE International Conference on Quantum Computing and Engineering (QCE)},
+  year      = {2024}
+}
+
+% TODO verify: nơi công bố
+@misc{ferrari2024designframework,
+  author        = {Ferrari, Davide and Amoretti, Michele},
+  title         = {A Design Framework for the Simulation of Distributed Quantum Computing},
+  year          = {2023},
+  eprint        = {2306.11539},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}
+
+% TODO verify: được QuMod trích dẫn là "to appear"; chưa tìm thấy bản công bố
+@inproceedings{kulkarni2025quflex,
+  author    = {Kulkarni, Vinooth and Orenstein, Aaron and Li, Xinpeng and Xu, Shuai and Blankenberg, Daniel and Chaudhary, Vipin},
+  title     = {{QuFlex}: Parallel Quantum Job Scheduling using Adaptive Circuit Cutting},
+  booktitle = {Proceedings of Supercomputing India (SCI)},
+  year      = {2025}
+}
+
+@misc{kulkarni2026qumod,
+  author        = {Kulkarni, Vinooth and Orenstein, Aaron and Li, Xinpeng and Xu, Shuai and Blankenberg, Daniel and Chaudhary, Vipin},
+  title         = {{QuMod}: Parallel Quantum Job Scheduling on Modular {QPUs} using Circuit Cutting},
+  year          = {2026},
+  eprint        = {2604.11013},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}
+
+@misc{dehaini2025deadline,
+  author        = {Dehaini, Nour and Chahoud, Christia and Chehimi, Mahdi},
+  title         = {Deadline-Aware Scheduling of Distributed Quantum Circuits in Near-Term Quantum Cloud},
+  year          = {2025},
+  eprint        = {2512.06157},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}
+
+@misc{appel2026transpilation,
+  author        = {Appel, Ana Paula},
+  title         = {Transpilation-Aware Multi-Vendor {QPU} Scheduling with Predicted Post-Transpilation Fidelity},
+  year          = {2026},
+  eprint        = {2611.27927},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}
+@misc{howe2026resource,
+  author        = {Howe, Connor and Mundada, Raghav and O'Shaughnessy, Jake and Abdullahi, Ibrahim and Anwar, Ali},
+  title         = {Resource-Aware Scheduling for Distributed Quantum Computing},
+  year          = {2026},
+  eprint        = {2610.30482},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.NI}
+}
+
+@article{brandhofer2024optimal,
+  author  = {Brandhofer, Sebastian and Polian, Ilia and Krsulich, Kevin},
+  title   = {Optimal Partitioning of Quantum Circuits Using Gate Cuts and Wire Cuts},
+  journal = {IEEE Transactions on Quantum Engineering},
+  volume  = {5},
+  pages   = {1--10},
+  year    = {2024},
+  doi     = {10.1109/TQE.2023.3347106}
+}
+
+% ---------------- Công cụ mô phỏng ----------------
+@article{nguyen2024iquantum,
+  author  = {Nguyen, Hoa T. and Usman, Muhammad and Buyya, Rajkumar},
+  title   = {{iQuantum}: A toolkit for modeling and simulation of quantum computing environments},
+  journal = {Software: Practice and Experience},
+  volume  = {54},
+  number  = {6},
+  pages   = {1141--1171},
+  year    = {2024}
+}
+
+@incollection{nguyen2025qsimpy,
+  author    = {Nguyen, Hoa T. and Usman, Muhammad and Buyya, Rajkumar},
+  title     = {{QSimPy}: A learning-centric simulation framework for quantum cloud resource management},
+  booktitle = {Quantum Computing},
+  editor    = {Buyya, Rajkumar and Gill, Sukhpal Singh},
+  publisher = {Elsevier},
+  pages     = {165--183},
+  year      = {2025}
+}
+
+@inproceedings{luo2025digitaltwin,
+  author    = {Luo, Waylon and Baheri, Betis and Humble, Travis and Zhao, Jiapeng and Zhan, Tong and Maharjan, Rajesh and Guan, Qiang},
+  title     = {A Digital Twin of Scalable Quantum Clouds},
+  booktitle = {Proceedings of the 39th ACM SIGSIM Conference on Principles of Advanced Discrete Simulation (SIGSIM-PADS)},
+  pages     = {165--175},
+  year      = {2025}
+}
+
+@inproceedings{zhou2025qucloudsim,
+  author    = {Zhou, R. and Gan, Y. and Shen, L. and Liu, Y. and Messel, M. and Qian, C.},
+  title     = {{QuCloudSim}: A customizable discrete event simulator for quantum cloud computing environment},
+  booktitle = {Proceedings of the International Conference on Quantum Communications, Networking, and Computing (QCNC)},
+  pages     = {58--65},
+  year      = {2025}
+}
+
+% TODO verify
+@misc{pytketqiskit,
+  author       = {{Quantinuum}},
+  title        = {pytket-qiskit: Qiskit extension for pytket (crosstalk noise model for AerBackend)},
+  howpublished = {\url{https://docs.quantinuum.com/tket/extensions/pytket-qiskit/}},
+  year         = {2026},
+  note         = {Accessed 2026-11-11}
+}
+
+% TODO verify
+@misc{harper2024crosstalk,
+  author        = {Harper, Benjamin and Tonekaboni, Behnam and Goldozian, Bahar and Sevior, Martin and Usman, Muhammad},
+  title         = {Crosstalk Attacks and Defence in a Shared Quantum Computing Environment},
+  year          = {2024},
+  eprint        = {2402.02753},
+  archivePrefix = {arXiv},
+  primaryClass  = {quant-ph}
+}

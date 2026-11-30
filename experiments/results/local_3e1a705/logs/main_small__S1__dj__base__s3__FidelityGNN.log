@@ -1,0 +1,79 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 6 qubits] [job3: 6 qubits] [job4: 3 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job2 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job3 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+Executing scheduling algorithm: FidelityGNN
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1, job2_sub_A, job2_sub_B, job3_sub_A, job3_sub_B, job4
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4 (1024 shots)
+│ Dispatch : fake_bogota     → job2_sub_B (1024 shots (cut subcircuits))
+│ Complete : job4            (duration: 0.262s, fidelity: 0.9043)
+
+┌─ Time: 0.262s ─────────────────────────────────────
+│ Queue    : job1, job2_sub_A, job3_sub_A, job3_sub_B
+│ Running  : fake_bogota     → job2_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.578s ─────────────────────────────────────
+│ Queue    : job1, job3_sub_A, job3_sub_B
+│ Running  : fake_belem      → job2_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job3_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 1.864s ─────────────────────────────────────
+│ Queue    : job1, job3_sub_A
+│ Running  : fake_bogota     → job3_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job3_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 3.155s ─────────────────────────────────────
+│ Queue    : job1
+│ Running  : fake_belem      → job3_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job1 (1024 shots)
+│ Complete : job1            (duration: 0.262s, fidelity: 0.9131)
+
+┌─ Time: 3.418s ─────────────────────────────────────
+│ Running  : fake_belem      → job3_sub_A
+└──────────────────────────────────────────────────
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 3.46537s; avg turnaround 2.25234s; avg waiting 1.18321s; avg fidelity (qubit-wt) 0.7377; cluster qubit util 59.86%; total cutting overhead 18
+Gantt chart saved to: /tmp/tmp0s146kab/gantt.png
+
+====================================================================
+            SCHEDULING & EXECUTION RESULTS: FidelityGNN             
+====================================================================
+  • Algorithm               : FidelityGNN
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Disabled (exceed only)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.032993 s (decision only)
+  • Cutting Time            : 0.039915 s (subexperiment generation)
+  • Setup Time              : 4.971337 s (model loading, before latency)
+  • Target Workload         : 4 circuits (dj), avg 4.5 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 3.465367 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 2.252338 s
+  • Avg Waiting Time        : 1.183212 s
+  • Avg Fidelity (Qubit-wt) : 0.7377
+  • Cluster Qubit Util      : 59.86%
+  • Total Cutting Overhead  : 18
+  • Crosstalk Exposure      : 0.00% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  96.97%, busy time 3.465367 s, qubit-time 16.8021
+  • fake_bogota      : qubit space-time util  22.75%, busy time 3.417726 s, qubit-time 3.9427
+====================================================================
+

@@ -1,0 +1,97 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 4 qubits] [job3: 2 qubits] [job4: 7 qubits] [job5: 5 qubits] [job6: 5 qubits] [job7: 3 qubits] [job8: 2 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] [fake_manila: 5 qubits] 
+[Circuit Cutting Tool] Cutting job4 (7 qubits) into clusters [5, 2]...
+  -> Generated 2 subcircuits: [5, 2] qubits (overhead: 81)
+Executing scheduling algorithm: Adaptive_FFD
+
+=================================================================
+  [Adaptive_FFD] On-The-Fly Slack-Driven Cutting & Bin Packing
+=================================================================
+  [Adaptive_FFD] On-the-fly cutting job8 (2q) -> [1, 1] to fill slack in fake_belem...
+[Circuit Cutting Tool] Cutting job8 (2 qubits) into clusters [1, 1]...
+  -> Generated 2 subcircuits: [1, 1] qubits (overhead: 9)
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1, job2, job3, job4_sub_A, job4_sub_B, job5, job6, job7, job8_sub_A, job8_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job4_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job5 (1024 shots)
+│ Dispatch : fake_manila     → job6 (1024 shots)
+│ Complete : job6            (duration: 0.264s, fidelity: 0.7656)
+
+┌─ Time: 0.264s ─────────────────────────────────────
+│ Queue    : job1, job2, job3, job4_sub_B, job7, job8_sub_A, job8_sub_B
+│ Running  : fake_belem      → job4_sub_A
+│ Running  : fake_bogota     → job5
+└──────────────────────────────────────────────────
+│ Dispatch : fake_manila     → job7, job4_sub_B (1024 shots (cut subcircuits))
+│ Complete : job5            (duration: 0.265s, fidelity: 0.5713)
+
+┌─ Time: 0.265s ─────────────────────────────────────
+│ Queue    : job1, job2, job3, job8_sub_A, job8_sub_B
+│ Running  : fake_belem      → job4_sub_A
+│ Running  : fake_manila     → job7, job4_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job1, job3 (1024 shots)
+│ Complete : job1            (duration: 0.262s, fidelity: 0.9131)
+│ Complete : job3            (duration: 0.262s, fidelity: 0.9385)
+
+┌─ Time: 0.527s ─────────────────────────────────────
+│ Queue    : job2, job8_sub_A, job8_sub_B
+│ Running  : fake_belem      → job4_sub_A
+│ Running  : fake_manila     → job7, job4_sub_B
+└──────────────────────────────────────────────────
+
+┌─ Time: 9.674s ─────────────────────────────────────
+│ Queue    : job2, job8_sub_A, job8_sub_B
+│ Running  : fake_manila     → job7, job4_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2, job8_sub_A (1024 shots (cut subcircuits))
+│ Complete : job7            (duration: 9.526s, fidelity: 0.9268)
+
+┌─ Time: 9.790s ─────────────────────────────────────
+│ Queue    : job8_sub_B
+│ Running  : fake_belem      → job2, job8_sub_A
+└──────────────────────────────────────────────────
+│ Complete : job2            (duration: 1.582s, fidelity: 0.8320)
+
+┌─ Time: 11.255s ─────────────────────────────────────
+│ Queue    : job8_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job8_sub_B (1024 shots (cut subcircuits))
+
+Execution completed: 8 succeeded, 0 failed, 0 blocked; virtual makespan 12.8356s; avg turnaround 5.65676s; avg waiting 2.51764s; avg fidelity (qubit-wt) 0.7400; cluster qubit util 39.67%; total cutting overhead 90
+Gantt chart saved to: /tmp/tmp4t_tnp6r/gantt.png
+
+====================================================================
+            SCHEDULING & EXECUTION RESULTS: Adaptive_FFD            
+====================================================================
+  • Algorithm               : Adaptive_FFD
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Enabled (algorithm_defined)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.001456 s (decision only)
+  • Cutting Time            : 0.065448 s (subexperiment generation)
+  • Target Workload         : 8 circuits (dj), avg 3.9 qubits
+  • Target Machines         : fake_belem, fake_bogota, fake_manila
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 12.835604 s
+  • Completed Jobs          : 8 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 5.656762 s
+  • Avg Waiting Time        : 2.517644 s
+  • Avg Fidelity (Qubit-wt) : 0.7400
+  • Cluster Qubit Util      : 39.67%
+  • Total Cutting Overhead  : 90
+  • Crosstalk Exposure      : 4.29% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  81.93%, busy time 12.835604 s, qubit-time 52.5832
+  • fake_bogota      : qubit space-time util   4.11%, busy time 0.527445 s, qubit-time 2.6372
+  • fake_manila      : qubit space-time util  32.97%, busy time 9.789649 s, qubit-time 21.1582
+====================================================================
+

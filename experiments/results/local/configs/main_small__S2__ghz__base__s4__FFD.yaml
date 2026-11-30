@@ -1,0 +1,24 @@
+workload:
+  benchmark: ghz
+  generator:
+    num_jobs: 8
+    min_qubits: 2
+    max_qubits: 7
+    shots: 1024
+machines:
+- FakeBelemV2
+- FakeBogotaV2
+- FakeManilaV2
+scheduling:
+  cutting_policy: greedy
+  max_subexperiments: 216
+execution:
+  queue_policy: strict
+  crosstalk_factor: 2.0
+  rep_delay: null
+  seed: 4
+  timeout: 1800
+batch:
+  auto_compare: false
+  algorithms:
+  - FFD

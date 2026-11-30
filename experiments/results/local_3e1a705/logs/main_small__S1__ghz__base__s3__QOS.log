@@ -1,0 +1,72 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 6 qubits] [job3: 6 qubits] [job4: 3 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job2 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job3 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+Executing scheduling algorithm: QOS
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1, job2_sub_A, job2_sub_B, job3_sub_A, job3_sub_B, job4
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job1 (1024 shots)
+│ Complete : job1            (duration: 0.262s, fidelity: 0.8873)
+
+┌─ Time: 0.262s ─────────────────────────────────────
+│ Queue    : job2_sub_B, job3_sub_A, job3_sub_B, job4
+│ Running  : fake_belem      → job2_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job2_sub_B, job3_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 1.606s ─────────────────────────────────────
+│ Queue    : job3_sub_A, job4
+│ Running  : fake_bogota     → job2_sub_B, job3_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job3_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.840s ─────────────────────────────────────
+│ Queue    : job4
+│ Running  : fake_belem      → job3_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job4 (1024 shots)
+│ Complete : job4            (duration: 0.262s, fidelity: 0.8659)
+
+┌─ Time: 2.102s ─────────────────────────────────────
+│ Running  : fake_belem      → job3_sub_A
+└──────────────────────────────────────────────────
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 3.21148s; avg turnaround 1.85408s; avg waiting 0.525606s; avg fidelity (qubit-wt) 0.7600; cluster qubit util 64.73%; total cutting overhead 18
+Gantt chart saved to: /tmp/tmpcybtuxwf/gantt.png
+
+====================================================================
+                SCHEDULING & EXECUTION RESULTS: QOS                 
+====================================================================
+  • Algorithm               : QOS
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Disabled (exceed only)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.098059 s (decision only)
+  • Cutting Time            : 0.027920 s (subexperiment generation)
+  • Target Workload         : 4 circuits (ghz), avg 4.5 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 3.211475 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 1.854081 s
+  • Avg Waiting Time        : 0.525606 s
+  • Avg Fidelity (Qubit-wt) : 0.7600
+  • Cluster Qubit Util      : 64.73%
+  • Total Cutting Overhead  : 18
+  • Crosstalk Exposure      : 0.00% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util 100.00%, busy time 3.211475 s, qubit-time 16.0574
+  • fake_bogota      : qubit space-time util  29.45%, busy time 2.102424 s, qubit-time 4.7297
+====================================================================
+

@@ -1,0 +1,79 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 6 qubits] [job3: 6 qubits] [job4: 3 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job2 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+[Circuit Cutting Tool] Cutting job3 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+Executing scheduling algorithm: DRLQ
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job1, job2_sub_A, job2_sub_B, job3_sub_A, job3_sub_B, job4
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job1 (1024 shots)
+│ Dispatch : fake_bogota     → job2_sub_B (1024 shots (cut subcircuits))
+│ Complete : job1            (duration: 0.262s, fidelity: 0.9043)
+
+┌─ Time: 0.262s ─────────────────────────────────────
+│ Queue    : job2_sub_A, job3_sub_A, job3_sub_B, job4
+│ Running  : fake_bogota     → job2_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.578s ─────────────────────────────────────
+│ Queue    : job3_sub_A, job3_sub_B, job4
+│ Running  : fake_belem      → job2_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job3_sub_A (1024 shots (cut subcircuits))
+
+┌─ Time: 1.864s ─────────────────────────────────────
+│ Queue    : job3_sub_B, job4
+│ Running  : fake_bogota     → job3_sub_A
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job3_sub_B (1024 shots (cut subcircuits))
+
+┌─ Time: 3.190s ─────────────────────────────────────
+│ Queue    : job4
+│ Running  : fake_belem      → job3_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_bogota     → job4 (1024 shots)
+
+┌─ Time: 3.444s ─────────────────────────────────────
+│ Running  : fake_bogota     → job4
+└──────────────────────────────────────────────────
+│ Complete : job4            (duration: 0.262s, fidelity: 0.9131)
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 3.45232s; avg turnaround 2.25564s; avg waiting 1.19186s; avg fidelity (qubit-wt) 0.6856; cluster qubit util 60.25%; total cutting overhead 18
+Gantt chart saved to: /tmp/tmpsgvptur8/gantt.png
+
+====================================================================
+                SCHEDULING & EXECUTION RESULTS: DRLQ                
+====================================================================
+  • Algorithm               : DRLQ
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Disabled (exceed only)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.051521 s (decision only)
+  • Cutting Time            : 0.035817 s (subexperiment generation)
+  • Setup Time              : 1.395925 s (model loading, before latency)
+  • Target Workload         : 4 circuits (dj), avg 4.5 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 3.452322 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 2.255636 s
+  • Avg Waiting Time        : 1.191860 s
+  • Avg Fidelity (Qubit-wt) : 0.6856
+  • Cluster Qubit Util      : 60.25%
+  • Total Cutting Overhead  : 18
+  • Crosstalk Exposure      : 0.00% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  60.10%, busy time 3.443966 s, qubit-time 10.3747
+  • fake_bogota      : qubit space-time util  60.40%, busy time 3.452322 s, qubit-time 10.4262
+====================================================================
+

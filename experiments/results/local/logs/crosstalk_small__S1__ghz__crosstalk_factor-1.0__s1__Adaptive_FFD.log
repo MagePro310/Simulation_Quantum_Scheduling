@@ -1,0 +1,65 @@
+Created circuit jobs: [job1: 3 qubits] [job2: 6 qubits] [job3: 2 qubits] [job4: 4 qubits] 
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits] 
+[Circuit Cutting Tool] Cutting job2 (6 qubits) into clusters [5, 1]...
+  -> Generated 2 subcircuits: [5, 1] qubits (overhead: 9)
+Executing scheduling algorithm: Adaptive_FFD
+
+=================================================================
+  [Adaptive_FFD] On-The-Fly Slack-Driven Cutting & Bin Packing
+=================================================================
+  [Adaptive_FFD] On-the-fly cutting job1 (3q) -> [1, 2] to fill slack in fake_bogota...
+[Circuit Cutting Tool] Cutting job1 (3 qubits) into clusters [1, 2]...
+  -> Generated 2 subcircuits: [1, 2] qubits (overhead: 9)
+
+=== Quantum Execution Started ===
+
+┌─ Time: 0.000s ─────────────────────────────────────
+│ Queue    : job2_sub_A, job2_sub_B, job3, job4, job1_sub_A, job1_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job2_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job4, job1_sub_A (1024 shots (cut subcircuits))
+│ Complete : job4            (duration: 1.579s, fidelity: 0.7663)
+
+┌─ Time: 1.579s ─────────────────────────────────────
+│ Queue    : job2_sub_B, job3, job1_sub_B
+│ Running  : fake_belem      → job2_sub_A
+└──────────────────────────────────────────────────
+
+┌─ Time: 1.596s ─────────────────────────────────────
+│ Queue    : job2_sub_B, job3, job1_sub_B
+└──────────────────────────────────────────────────
+│ Dispatch : fake_belem      → job3, job1_sub_B, job2_sub_B (1024 shots (cut subcircuits))
+│ Complete : job3            (duration: 1.585s, fidelity: 0.9331)
+
+Execution completed: 4 succeeded, 0 failed, 0 blocked; virtual makespan 3.18081s; avg turnaround 2.78039s; avg waiting 0.40322s; avg fidelity (qubit-wt) 0.7981; cluster qubit util 49.95%; total cutting overhead 18
+Gantt chart saved to: /tmp/tmpcau4r_fk/gantt.png
+
+====================================================================
+            SCHEDULING & EXECUTION RESULTS: Adaptive_FFD            
+====================================================================
+  • Algorithm               : Adaptive_FFD
+  • Mandatory Cut (Exceed)  : greedy (always active for > max_capacity)
+  • Optional Cut (Remaining): Enabled (algorithm_defined)
+  • Queue / Backfill Policy : strict
+  • Schedule Latency        : 0.000969 s (decision only)
+  • Cutting Time            : 0.059434 s (subexperiment generation)
+  • Target Workload         : 4 circuits (ghz), avg 3.8 qubits
+  • Target Machines         : fake_belem, fake_bogota
+--------------------------------------------------------------------
+                 CORE EXECUTION PERFORMANCE METRICS                 
+--------------------------------------------------------------------
+  • Virtual Makespan        : 3.180812 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Turnaround Time     : 2.780386 s
+  • Avg Waiting Time        : 0.403220 s
+  • Avg Fidelity (Qubit-wt) : 0.7981
+  • Cluster Qubit Util      : 49.95%
+  • Total Cutting Overhead  : 18
+  • Crosstalk Exposure      : 5.00% of 2-qubit gates
+--------------------------------------------------------------------
+                        MACHINE UTILIZATION                         
+--------------------------------------------------------------------
+  • fake_belem       : qubit space-time util  83.37%, busy time 3.180812 s, qubit-time 13.2590
+  • fake_bogota      : qubit space-time util  16.54%, busy time 1.579108 s, qubit-time 2.6299
+====================================================================
+
