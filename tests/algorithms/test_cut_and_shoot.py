@@ -5,7 +5,7 @@ from collections import defaultdict
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
 
-from qsched.algorithms.cut_and_shoot import CutAndShoot
+from qsched.algorithms.heuristics.cut_and_shoot import CutAndShoot
 from qsched.algorithms.registry import get_algorithm, list_algorithms
 from qsched.pipeline.runner import run_pipeline
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
@@ -136,7 +136,7 @@ def test_end_to_end_reconstructs_every_job_reproducibly():
 
 # ------------------------------------------------- TQE 2026: allocation policies, ablations
 
-from qsched.algorithms.cut_and_shoot import (  # noqa: E402
+from qsched.algorithms.heuristics.cut_and_shoot import (  # noqa: E402
     FRAGMENT_SHOT_POLICIES,
     TWO_QUBIT_ALPHA,
     CutOnly,
@@ -153,7 +153,7 @@ def _fragment(qubits, two_qubit_gates):
 
 
 def test_two_qubit_policies_mix_in_an_even_share_so_gate_free_fragments_still_run(monkeypatch):
-    import qsched.algorithms.cut_and_shoot as module
+    import qsched.algorithms.heuristics.cut_and_shoot as module
     monkeypatch.setattr(module, "_num_2q_gates", lambda info: info._two_qubit)
     frags = [_fragment(3, 0), _fragment(3, 4)]
     shares = FRAGMENT_SHOT_POLICIES["2qgates_proportional"](frags, 1000)

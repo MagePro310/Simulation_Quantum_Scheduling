@@ -7,7 +7,7 @@ Implements on-the-fly, slack-driven circuit cutting:
 - Evaluates QPD sampling overhead with `estimate_overhead` before committing to cut.
 """
 
-from qsched.algorithms.ffd import FFD, FFDBin
+from qsched.algorithms.baselines.ffd import FFD, FFDBin
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic

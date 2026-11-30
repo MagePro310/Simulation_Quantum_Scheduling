@@ -4,7 +4,7 @@ compatibility on a shared best QPU, and the balanced scheduling score."""
 import pytest
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.qos import QOS, entanglement_ratio, parallelism
+from qsched.algorithms.heuristics.qos import QOS, entanglement_ratio, parallelism
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic

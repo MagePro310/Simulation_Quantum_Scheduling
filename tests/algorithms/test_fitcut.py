@@ -7,7 +7,7 @@ from qiskit_addon_cutting import cut_wires as library_cut_wires
 from qiskit_addon_cutting.instructions import CutWire
 from qiskit_aer.primitives import SamplerV2
 
-from qsched.algorithms.fitcut import (
+from qsched.algorithms.heuristics.fitcut import (
     FitCut,
     constrained_communities,
     gate_graph,

@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import pytest
 
-from qsched.algorithms.ffd import FFD
+from qsched.algorithms.baselines.ffd import FFD
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.core.simulation_config import (
     SimulationConfig,

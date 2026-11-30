@@ -9,7 +9,7 @@ from qsched.pipeline.execution.orchestrator import ExecutionPhase
 from qsched.pipeline.execution.reconstruction_handler import ReconstructionHandler
 from qsched.pipeline.runner import run_pipeline
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
-from qsched.algorithms.ffd import FFD
+from qsched.algorithms.baselines.ffd import FFD
 from qsched.core.job import ExecutionResult, JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ExecutionSummary, ResultOfSchedule

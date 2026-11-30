@@ -67,7 +67,7 @@ from typing import Sequence
 
 import numpy as np
 
-from qsched.algorithms.qgroup import (
+from qsched.algorithms.optimizers.qgroup import (
     QGroup,
     QGroupAssignment,
     QGroupJob,

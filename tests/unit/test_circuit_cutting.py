@@ -8,9 +8,9 @@ from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 from qsched.pipeline.schedule.cutting import CircuitCutter, SchedulingCutterHelper
 from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
-from qsched.algorithms.ffd import FFD
-from qsched.algorithms.ffd_v2 import FFD_v2
-from qsched.algorithms.adaptive_ffd import Adaptive_FFD
+from qsched.algorithms.baselines.ffd import FFD
+from qsched.algorithms.baselines.ffd_v2 import FFD_v2
+from qsched.algorithms.baselines.adaptive_ffd import Adaptive_FFD
 
 
 def test_circuit_cutter_decomposition():

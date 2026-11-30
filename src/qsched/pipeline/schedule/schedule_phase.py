@@ -58,34 +58,34 @@ class SchedulePhase:
         Returns:
             Dictionary of SchedulerJobInfo with assignments and dispatch orders.
         """
-        # The cut budget applies to every cut of this run, mandatory or optional
-        SchedulingCutterHelper.max_subexperiments = self.max_subexperiments
-        SchedulingCutterHelper.cut_type = self.cut_type
+        # Scope the cut budget and cut_type to this run via ContextVar session (no global mutation)
+        with SchedulingCutterHelper.session(
+            max_subexperiments=self.max_subexperiments,
+            cut_type=self.cut_type,
+        ) as cut_session:
+            # Step 1: Pre-phase prepares circuits (mandatory exceed cut only)
+            scheduler_job = self.pre_phase.execute(origin_job_info, machines)
+            pre_cut_time = cut_session.generation_seconds
 
-        # Step 1: Pre-phase prepares circuits (mandatory exceed cut only)
-        SchedulingCutterHelper.reset_generation_time()
-        scheduler_job = self.pre_phase.execute(origin_job_info, machines)
-        pre_cut_time = SchedulingCutterHelper.generation_time()
-
-        # Step 2: Main schedule algorithm executes directly. Console output is held
-        # back until timing ends, so printing doesn't count towards the latency.
-        algo_name = getattr(self.algorithm, "__class__", type("Default", (), {})).__name__
-        print(f"Executing scheduling algorithm: {algo_name}")
-        # An algorithm may load what it needs before the clock starts (prepare(machines)):
-        # trained models and their libraries, a one-off cost reported as setup_time
-        prepare = getattr(self.algorithm, "prepare", None)
-        setup_started = time.perf_counter()
-        if callable(prepare):
-            prepare(machines)
-        capture_result_schedule.setup_time = time.perf_counter() - setup_started if callable(prepare) else 0.0
-        SchedulingCutterHelper.reset_generation_time()
-        held_output = io.StringIO()
-        with contextlib.redirect_stdout(held_output):
-            start_time = time.perf_counter()
-            scheduler_job = self.algorithm.execute(scheduler_job, machines) if self.algorithm else scheduler_job
-            end_time = time.perf_counter()
-        algorithm_cut_time = SchedulingCutterHelper.generation_time()
-        print(held_output.getvalue(), end="")
+            # Step 2: Main schedule algorithm executes directly. Console output is held
+            # back until timing ends, so printing doesn't count towards the latency.
+            algo_name = getattr(self.algorithm, "__class__", type("Default", (), {})).__name__
+            print(f"Executing scheduling algorithm: {algo_name}")
+            # An algorithm may load what it needs before the clock starts (prepare(machines)):
+            # trained models and their libraries, a one-off cost reported as setup_time
+            prepare = getattr(self.algorithm, "prepare", None)
+            setup_started = time.perf_counter()
+            if callable(prepare):
+                prepare(machines)
+            capture_result_schedule.setup_time = time.perf_counter() - setup_started if callable(prepare) else 0.0
+            cut_session.generation_seconds = 0.0
+            held_output = io.StringIO()
+            with contextlib.redirect_stdout(held_output):
+                start_time = time.perf_counter()
+                scheduler_job = self.algorithm.execute(scheduler_job, machines) if self.algorithm else scheduler_job
+                end_time = time.perf_counter()
+            algorithm_cut_time = cut_session.generation_seconds
+            print(held_output.getvalue(), end="")
 
         # Step 3: Capture scheduling results
         self._capture(

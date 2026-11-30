@@ -138,7 +138,7 @@ def test_duration_estimate_counts_every_subexperiment():
 # Cut jobs are scored on the parent circuit's own classical bits
 # ---------------------------------------------------------------------------
 
-from qsched.algorithms.ffd import FFD  # noqa: E402
+from qsched.algorithms.baselines.ffd import FFD  # noqa: E402
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit  # noqa: E402
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase  # noqa: E402
 from qsched.core.schedule_result import ResultOfSchedule  # noqa: E402

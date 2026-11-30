@@ -177,7 +177,7 @@ def workload_env(seed: int, max_jobs: int = 128, max_slots: int = 1024, max_mach
                  max_workload_jobs: int | None = None, **env_params) -> ScimSchedulingEnv | None:
     """The SCIM_MILQ_RL episode of training or validation workload `seed` (`workloads.py`);
     None if no job survived the mandatory cut or the workload exceeds the action space."""
-    from qsched.algorithms.scim_milq_rl import SCIM_MILQ_RL
+    from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
     from qsched.algorithms.learning.workloads import build_workload, load_matrix, sample_config
 
     config = sample_config(seed, load_matrix(), max_machines=max_machines, max_jobs=max_workload_jobs)

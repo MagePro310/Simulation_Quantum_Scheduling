@@ -10,7 +10,7 @@ import pytest
 import torch
 
 from qsched.paths import PROJECT_ROOT as ROOT
-from qsched.algorithms.drlq import DRLQ
+from qsched.algorithms.learned.drlq import DRLQ
 from qsched.algorithms.learning.rainbow import NStepBuffer, PrioritizedReplay, RainbowConfig, RainbowLearner
 from qsched.algorithms.learning.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
 
@@ -68,7 +68,7 @@ def test_learner_moves_q_values_towards_a_constant_reward():
 
 
 def test_one_network_per_cluster_size_of_the_matrix(tmp_path):
-    from qsched.algorithms.drlq import checkpoint_for
+    from qsched.algorithms.learned.drlq import checkpoint_for
     from qsched.algorithms.learning.drlq import cluster_sizes
 
     assert cluster_sizes() == [2, 3, 4, 6]

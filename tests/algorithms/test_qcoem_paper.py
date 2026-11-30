@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from qsched.algorithms.estimators import compile_alone, critical_path_gate_time, success_probability
-from qsched.algorithms.qcoem import QCOEM, WEIGHT_PRESETS, _AssignmentProblem, aasf
+from qsched.algorithms.optimizers.qcoem import QCOEM, WEIGHT_PRESETS, _AssignmentProblem, aasf
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic

@@ -1,6 +1,6 @@
 """First Fit Decreasing Version 2 (FFD_v2): Circuit Cutting & Bin Packing Scheduler."""
 
-from qsched.algorithms.ffd import FFD
+from qsched.algorithms.baselines.ffd import FFD
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic

@@ -1,8 +1,6 @@
 # Scheduling algorithms
 
-Every algorithm the simulator ships, with the modelling choices made where its paper leaves
-something open. The developer template is in [`src/qsched/algorithms/README.md`](../src/qsched/algorithms/README.md);
-the groups (baseline, reference, tier1, tier2) are defined in [`experiments/matrix.yaml`](../experiments/matrix.yaml).
+Every algorithm the simulator ships, grouped by role, with the modelling choices made where its paper leaves something open. The developer template is in [`src/qsched/algorithms/README.md`](../src/qsched/algorithms/README.md); the analysis groups (`baseline`, `reference`, `tier1`, `tier2`) are defined in [`experiments/matrix.yaml`](../experiments/matrix.yaml).
 
 > Paths such as `pipeline/execution/orchestrator.py` are relative to `src/qsched/`;
 > paths that start with a top-level directory (`configs/`, `experiments/`, `checkpoints/`) are relative to the repository root.
@@ -16,29 +14,158 @@ An algorithm is a class decorated with `@register_algorithm("Name")` (one exact,
 - **Return the dict the engine should run.** Algorithms that cut circuits replace parents with children in the returned dict, so the return value is not necessarily the input.
 - **Cut with `SchedulingCutterHelper`** (`pipeline/schedule/cutting/schedule_cutter_helper.py`). `can_cut` only accepts root circuits, so subcircuits are never re-cut. Callers fix the subcircuit *sizes*; `cut_placement.py::plan_cut` picks *which qubits* go where to minimise the sampling overhead (exact enumeration up to 2·10^5 assignments, else pairwise-swap local search; ties go to the contiguous assignment, so GHZ cuts as before). Use `estimate_cut` to cost a cut without generating it. **Cut types** (`scheduling.cut_type`, default `gate`): `gate` cuts two-qubit gates (QPD, LO); `wire` uses LO wire cuts and `auto` qiskit-addon-cutting's `find_cuts` over LO gate and wire cuts, or the exact gate cut if cheaper (`cutter_pipeline.py::plan_to_fit`). Wire cutting has no classical communication between pieces (LOCC is not supported); its QPD (`Move`) costs overhead 16 and 8 subexperiments per wire against 9 and 6 per CNOT, so `auto` picks gate cuts on every benchmark family. A wire cut adds a qubit, so it can't give caller-fixed sizes: `cut_type` only applies where every piece just has to fit a width, i.e. `cut_to_fit` (PreSchedule's mandatory cut) and `cut_jobs` (FFD_v2, CutAndShoot, NoTaDS). `cut_job`/`estimate_cut` (Adaptive_FFD, QuFlex, SCIM_MILQ_Meta, ResourceAware) always cut gates. `find_cuts`' result is checked: a piece wider than asked or a library error (it fails on Grover) means no wire cut, and `wire` never falls back to gate cuts. The parent's `cutting_context.num_cuts` / `num_wire_cuts` record the cut. All wire cuts go through `cutter_pipeline.py::cut_wires`, a copy of the library's with the per-qubit cut count fixed: qiskit-addon-cutting 0.10 counts with `groupby` on an unsorted list, so cuts on one wire that aren't adjacent in the circuit get too few qubits (a wrong circuit or `Index out of range`); don't call the library's `cut_wires` directly. `cut_job` raises `CutBudgetExceeded` when the cheapest cut needs more than `max_subexperiments` (`scheduling.max_subexperiments`, default 216 = 6^3) subexperiments per subcircuit; `cut_jobs` then leaves the job whole.
 
-## Algorithms
+---
 
-| Algorithm | Behaviour |
-| --- | --- |
-| `FFD` | First Fit Decreasing bin packing; ignores arrival time and priority |
-| `FFD_v2` | Cuts every eligible root circuit up front, then runs FFD |
-| `Adaptive_FFD` | Cuts only to fill a bin's slack, gated by `max_overhead_threshold` |
-| `LPT` | Longest job first, onto the machine that finishes earliest. Each job depends on the previous one on its machine (P‖Cmax: one job at a time), so LPT never multi-programs; deliberate, it is the no-multiprogramming baseline |
-| `QGroup` | Grouping plus MILP (`scipy.optimize.milp`), after Orenstein & Chaudhary, QCE 2024: per-shot runtime = sum of calibrated gate durations of the job compiled for the machine (× r for a cut subcircuit), EPST (QuCloud+) from calibration on the qubits a job gets in its workload, m=0.748 and d=1.8 s from the paper; eta=1.0 instead of the paper's 0.75 (5-qubit devices). Execution follows the BILP matrix X: one batch per workload, a job spanning several workloads split into shot shards. A BINLP that hits `time_limit` (30 s) keeps its best schedule, or FastSchedule if it found none. The paper's 50-job scheduling window is not used |
-| `QuFlex` | QGroup plus adaptive cutting, after Kulkarni et al., SCI 2025 (DOI 10.1109/SCI68648.2025.11333863, no code). Alg. 1: build a schedule, then cut the first job (machine by machine, group by group) whose cheapest within-budget two-way cut [a, n−a] has its subcircuit count ≤ N_slots = Σ over groups ⌊(Q_m − Σq)/Q_max_sub⌋ (Eqs. 7-8), and repeat until no job is cut. Alg. 2: groups from QGroup's DP with Eq. 6 cost (∞ if Σq > Q, else max T/min T − 1; Q = largest machine; α per singleton kept), then the (group, machine) of lowest finish + QGroup MILP makespan − ln(min EPST) goes next. A cut is kept only if the makespan in the engine's time drops (`engine_makespan`: each workload a batch as long as its longest member's `estimators.processing_time`; `require_improvement`, False = the listing); a rejected cut has its parent fields restored. Grouping keeps QGroup's model, whose d = 1.8 s per workload outweighs gate-only shot times and can't see a cut's subexperiment cost, hence the engine-time check. Reuses QGroup's runtime, EPST and BILP execution; subcircuits keep the parent's shots |
-| `MILQ` | Time-indexed MILP for makespan (Seitz et al., arXiv:2311.17490; prototype github.com/qc-tum/milq, its "simple" model). p_jm = `estimators.processing_time` (the engine's own shots × (transpiled duration + rep_delay) × subexperiments), setup times 0 (no reconfiguration cost in the simulator, so the paper's "extended" model has the same optimum). T timesteps (default 16, not the prototype's 128: HiGHS can't improve on the start at 128); HiGHS via highspy, warm-started from a greedy serial schedule, `time_limit` 300 s. Jobs the MILP starts at the same step on a machine form one batch; batches run in start order behind a barrier |
-| `SCIM_MILQ_Meta` | Scatter search of SCIM MILQ (Seitz et al., QCE 2024, arXiv:2404.03512; prototype github.com/qc-tum/milq, branch classical-scheduling). A schedule is per-machine ordered timeslots, each one batch. Population: one FFD schedule (MILQ's baseline) per partitioning scheme (greedy, even, random, choice, fixed 10; the prototype's informed and resource-optimal schemes only cut circuits larger than every QPU, which PreSchedule already did); cuts costed with `estimate_cut`, a planned subcircuit's p = its qubits' gates compiled for the machine × subexperiments, and only the best schedule's cuts are generated. Each of N = 100 iterations (k = 10 elite + 10 most diverse by Eq. 10, prototype defaults): swaps within a machine (5 × U{1, slots−1}) and between machines (5 × U{1, M−1}), a dummy job turning a swap into a move; improvement moves a random timeslot of the worst machine to the best one, possibly overfilling it (the paper allows it; only feasible schedules become best). Cost Eq. 7: max over a machine's jobs of completion × priority (α = 1, ℓ(m) = 0, no preference term; `aggregation="sum"` is the prototype's sum). A timeslot lasts as long as its longest job, setup 0. Timeslots run in order behind a barrier |
-| `SCIM_MILQ_RL` | SCIM MILQ's PPO agent (Sec. V-B; prototype `src/scheduling/learning`), env in `src/qsched/algorithms/learning/scim_env.py`: starts from the uncut FFD timeslot schedule, actions (kind, i, j, t) = Cut job i into (j, n−j) / Move i to timeslot t / Swap i, j / Terminate, reward −(0.5·P_max + 5·Σf) (Eq. 11; × 5 after an invalid action, −1e9 for terminating infeasibly), observation (P_max, Σf) as the prototype's. f = max over machines of 1 − success probability, × depth ratio for a piece (Eq. 4). Deterministic SB3 PPO rollout ≤ 1000 steps; an infeasible end falls back to the last feasible state. Subclass of SCIM_MILQ_Meta (same cost, proxies, timeslot batches). Policy `checkpoints/SCIM_MILQ_RL/model.zip` = the policy after 1M PPO steps; it terminates at once (Eq. 11 charges every step), so the result is the FFD start, and no checkpoint ever beat the start on validation |
-| `QCOEM` | NSGA-II (default) or NSGA-III over a node-index vector, after Pham et al., arXiv:2607.25358: f1 mean node completion time, f2 mean error (1 - product of calibrated (1 - ε) over the compiled job, readout included), f3 population std of node loads; t_exec = critical-path gate time × shots (no readout, no rep_delay, as in the paper's Eq. 1). Pop 300, ≤1000 generations with DefaultMultiObjectiveTermination, two-point crossover 0.9; AASF (ρ = 1e-4, Balanced w = [0.35, 0.45, 0.20]) over the min-max normalised Pareto set. Eq. 13 divides by w, so a larger weight makes that objective matter *less*; implemented as printed. One task at a time per QPU (no multi-programming), FIFO in input order; the whole batch is one round with H_j = 0 |
-| `ResourceAware` | Per job in FIFO order, plan A (intact on q), B (cut, subcircuits in turn on q) or C (cut, spread over a subset of the top-k QPUs by makespan-greedy Alg. 1), lowest Eq. 2 score wins: w_T(W + X) + w_F·F_p + w_C·C_p + w_Q(1 − F̂), after Howe et al., arXiv:2610.30482. X is per-shot (as in the paper), so the score doesn't see the subexperiments a cut adds; the penalties stand against cutting. The paper gives no code or constants: weights 1, δ_F = δ_w = 0.1, δ_C = 0.05 s/QPU, w_qual = 0.01, top-k = 3 are ours. Cuts every eligible job into 2 equal halves to cost B/C, and undoes the parent's cut fields if A wins. Jobs PreSchedule cut take B or C. Reservations are batch slots per QPU (join a slot if it fits without lengthening it, else a new slot) |
-| `FidelityGNN` | Fulginiti et al., SFWM @ SC26 (arXiv:2609.09980; code github.com/1nnocenzo/pred-distr-tool): jobs in FIFO order, each to argmax_d w·f̂(c,d) − (1−w)·s_d, s_d = share of this pass's jobs already on d (Eq. 3); w = 0 is round-robin (skips non-fitting machines), w = 0.7 (code default). Within a device, descending f̂; one job at a time. `predictor="gnn"` uses the paper's GNN (`src/qsched/algorithms/learning/fidelity_gnn.py`: 40-feature gate DAG, bidirectional SAGE 3 + 1 residual, GraphNorm, mean|max|sum readout, MLP (512, 256, 128), one output per backend name) from `model_path`; the class default stays `predictor="exact"`, f̂ = Eq. 1 = `estimators.success_probability` (the paper's GT-Weighted policy), while configs and the matrix select `gnn` (`checkpoints/FidelityGNN/model.pt`: test R² 0.98, RMSE 0.040; chosen devices' true fidelity 0.0044 below exact's) |
-| `Qonductor` | Quantum scheduler of Giortamis et al., SC 2025 (arXiv:2408.04312): NSGA-II over a QPU-index vector, f1 mean JCT (QPU waiting time + all execution times on that QPU, Eq. 1), f2 mean error; random integer sampling, SBX + PM rounded to integers (pymoo's integer recipe), pop 100, ≤1000 generations; one schedule picked by pseudo-weights (Eq. 2, pymoo's L1 rule) closest to the preference (p_JCT, p_error), default (0.5, 0.5). The paper's regression estimator isn't available, so its calibration baseline is used: f = `estimators.success_probability`, t = `estimators.processing_time`. Cycles of 100 jobs (the paper's trigger); later cycles see earlier assignments as waiting time. One job at a time per QPU, FIFO |
-| `QOS` | Estimator, multi-programmer and scheduler of Giortamis et al., OSDI 2025 (code github.com/TUM-DSE/QOS), no error mitigator. Fidelity per QPU = product of calibrated (1 − ε) of the compiled job (the code's default cost function has no T2/crosstalk). Pairs sharing a best QPU are bundled if qc = 0.25·u_eff + 0.25·ER_b + 0.5·PA_b ≥ 0.75 (paper's weights and threshold; ER_b, PA_b as (1−x₁)(1−x₂) products of Supermarq features, the code's terms; u_eff as a fraction) and width₁ + width₂ + 1 buffer qubit fits, most compatible first. Balanced policy (code's `_balanced_policy`): each unit walks its fidelity-ranked QPUs while c(f₂/f₁ − 1) − (1−c)(t₂/t₁ − 1) + b(u₂/u₁ − 1) > 0, c = b = 0.5, the paper's default (Sec. 8; the code defaults to c = 0.7, b = 0, and Fig. 12a evaluates c = 0.7). One unit at a time per QPU; a bundle is one batch |
-| `Ravi` | Ravi, Smith, Murali & Chong, QCE 2021 (arXiv:2203.13260): jobs in sequence, each to the machine maximising U = (+1)·F̂ + (−1)·Q_m/Q_max (the paper's signed sum with coefficients in {−1, 0, 1}; QoS and calibration-crossover features are 0 here). The paper publishes neither its regression coefficients nor the feature normalisation: F̂ = `estimators.success_probability` (what its fidelity regression approximates), E = `estimators.processing_time`, Q_m = sum of E queued on m, Q_max = the whole batch back to back on each job's fastest machine (override `max_queue_time`). `policy` = only_fid / only_wt gives the paper's baselines. One job at a time per machine, FIFO |
-| `Appel` | Appel, arXiv:2611.27927 (code github.com/anapaulaappel/QPUScheduler): per job in arrival order, ESP_hat = (1−e1)^(r_gate·N1)(1−e2)^(N2 + α·3S)(1−e_ro)^n·exp(−t̂/T2) on the {u, cx} circuit without transpiling, S = SWAP estimate from a VF2 embedding of the interaction graph (greedy fallback), device-mean errors, α = 0.28; keep devices with ESP_hat − margin ≥ τ (0.7, margin 0), pick the earliest expected completion (E11 policy), compile for it only and re-check Eq. 2 with the compiled counts, roll back up to 3 times. A job no device passes goes to its best-estimate device (listed in `below_threshold`) rather than being dropped, so totals match the other algorithms. One job at a time per QPU, FIFO |
-| `DRLQ` | Nguyen, Usman & Buyya, IEEE CLOUD 2024 (arXiv:2407.02748) on their QSimPy env (github.com/Cloudslab/qsimpy, reimplemented in `src/qsched/algorithms/learning/{placement_env,drlq}.py`): one task per step in FIFO order to a QNode index; too few qubits = rescheduling attempt, task to the back of the queue. Observation [arrival 0, qubits, layers, κ] + per QNode [qubits, D1CPS, next free], rescaled to [−1, 1]; t_exec = layers × shots / D1CPS (Eq. 2), D1CPS = 1 / (mean 2q + measure duration + rep_delay); reward (1/t)(1 − 0.1κ) placed, −10(1 + 0.1κ) failed (Eq. 12). Rainbow net: (256, 256) tanh trunk, dueling noisy heads, C51 10 atoms in [−10, 10] (paper and QSimPy's RLlib config). > 10 attempts → earliest-free fitting QNode (`forced`). One job at a time per QNode. One network per cluster size (QSimPy trains for fixed QNodes): `model_path` is a directory, a cluster of N machines loads `machines_<N>/model.pt` (a `.pt` path loads that file for any cluster up to its size). Trained with lr 1e-3, not the paper's 0.01 (it settled on one constant action here); a single 6-output network for every cluster did not learn (padding actions' −10 penalties pushed every C51 value to v_min). Trained networks are no better than Greedy on completion time: 1/t rewards (≈0.001-0.05) vanish next to the −10 penalty on the C51 grid, so they learn only to avoid failures, mostly by using the largest QNode (the 4-machine one always picks it); kept as the paper specifies |
-| `QFOR` | Nguyen, Usman & Buyya, ACM TQC 2026 (arXiv:2508.04974): DRLQ's placement loop with reward F_score − β·T/T_bound (Eq. 17; β = 0.5, P_fail = −1), F_score = 0.8·F/F' + 0.1·complexity + 0.1·rank (Eqs. 4-7), F = gate-only Π(1 − ε) of the compiled job (Eq. 3), T_exec = shots × critical-path gate time (Eq. 8). State: task (qubits, depth, gate counts, measurements, 2q share) and per QNode (queue length, next free, qubits, mean errors and durations), in [0, 1]; `src/qsched/algorithms/learning/qfor.py`. Deterministic SB3 PPO policy (`checkpoints/QFOR/model.zip`); on validation it beats Greedy on Eq. 17's return, +3 points of fidelity for about 60% longer makespan |
-| `NoTaDS` | Bhoumik et al., arXiv:2309.06005v3 (code github.com/debasmita2102/NoTODS): cuts every eligible root circuit into two halves (within the cut budget; gate cuts, where the paper cuts wires), then an ILP places each piece on one device: min Σ X_ij·Q_ij·A_i s.t. each piece once, Σ_i η_i·t_i·X_ij ≤ τ per device (Sec. 4.3). Q_ij = 1 − `estimators.success_probability` of the piece compiled for j (mapomatic's score), A_i = qubits × 2q depth normalised, η_i = subexperiments, t_i = the paper's level time (t1 = 1, t2 = 10) before compilation. The paper sets τ = τ_min = max η·t with more devices than pieces; with more jobs than machines that is infeasible, so a first ILP finds the smallest common feasible τ (`tau_slack` adds to it, `tau` fixes it). HiGHS via scipy `milp`, 60 s per ILP. One piece at a time per device, FIFO |
-| `FitCut` | Kan et al., QCE 2024 (arXiv:2405.04514, no code): gate graph (nodes = two-qubit gates, edge = consecutive on a wire, weight = shared wires; q_C = 2|C| − internal weight, Eq. 3), Louvain communities with q_C ≤ ½ largest capacity (Eq. 4), bottom-up moves of communities to neighbouring partitions while (Obj_nc = extra qubits from wire cuts, Obj_ru = idle qubits) drops lexicographically (Alg. 3, `<=` of Sec. IV-C, a move must improve on the current partition), wire cuts between partitions, then Weighted Closest-First (Alg. 1: smallest fitting worker, then count balancing onto larger-or-equal workers). PreSchedule already cut oversized jobs, so FitCut re-cuts each such parent with its wire cuts (`cut_marked_wires`) and replaces the gate-cut pieces; over budget (8 subexperiments per wire) it keeps them (`cuts[name]["kept_gate_cut"]`). Fitting jobs run whole. One piece at a time per machine, input order |
-| `Greedy`, `Random`, `RoundRobin`, `ParallelRoundRobin`, `BestFidelity`, `SEF`, `FDF`, `QuCloudPlus`, `Vanilla`, `CutOnly`, `ShotwiseOnly` | The `reference` group (`algorithms/baselines.py`, the last three in `cut_and_shoot.py`): the simple policies the reimplemented papers compare against, so `analysis.planned_pairs` can test each paper's claim against its own baseline. Greedy = fitting machine that frees up first (DRLQ's Greedy, QFOR's FAN, Ravi's Only-WT, QuFlex's Sequential RR, Qonductor's FCFS, Appel's shortest queue); Random (seeded); RoundRobin = cyclic, skipping machines a job doesn't fit; ParallelRoundRobin (QuFlex) = the next idle machine gets every queued job that fits within 75% of its qubits, as one batch; BestFidelity = highest estimated success probability of the job, load ignored (Ravi's Only-Fid, FidelityGNN's Oracle, NoTaDS's uncut-on-best-device); SEF / FDF (QFOR) = lowest device-average gate error / duration; QuCloudPlus = QuCloud+'s scheduler (Liu & Dou, Alg. 6) as QGroup and QuFlex adapt it: next idle machine takes the queue head plus candidates by fitness 1/(qubits × S(|Δdepth|)), each kept if no job loses more than ε = 0.15 of its separate EPST, within 75% of the qubits; Vanilla / CutOnly / ShotwiseOnly = Cut&Shoot's three baselines (TQE 2026), i.e. CutAndShoot with cutting and/or shot splitting off (without splitting, a job or all fragments of its parent go to the least-loaded machine). Greedy, Random, RoundRobin, BestFidelity, SEF, FDF run one job at a time per machine, FIFO; only CutOnly cuts |
-| `CutAndShoot` | Bisicchia et al., IEEE TQE 2026 (extended version of QCE 2024): cuts every eligible root circuit (the paper: PennyLane wire cuts; here the common cutter, gate cuts unless `cut_type` says otherwise), allocates fragment shots by a Sec. III-B policy (multiplier default; divider, qubit- and 2q-gate-driven proportional/exponential with α = 0.8), then splits each fragment's shots uniformly over every machine that fits it (the paper's experiments use uniform split and merge); FIFO queues, no packing of its own |
+## Baselines (`algorithms/baselines/`)
+
+This repository's own heuristic baselines.
+
+### `FFD`
+- **Module**: `algorithms/baselines/ffd.py`
+- **Core idea**: First Fit Decreasing bin packing by qubit width; packs multiple circuits onto one QPU per round.
+- **Notes**: Ignores arrival time and priority.
+
+### `FFD_v2`
+- **Module**: `algorithms/baselines/ffd_v2.py`
+- **Core idea**: Cuts every eligible root circuit up front via `cut_jobs` (respecting `scheduling.cut_type` and `max_subexperiments`), then runs `FFD`.
+
+### `Adaptive_FFD`
+- **Module**: `algorithms/baselines/adaptive_ffd.py`
+- **Core idea**: Packs circuits uncut when they fit; only cuts a circuit into `[slack, remainder]` when doing so fills an open bin's slack.
+- **Parameters**: `max_overhead_threshold` (default `81.0`) gates whether a candidate gate cut is committed.
+
+### `LPT`
+- **Module**: `algorithms/baselines/lpt.py`
+- **Core idea**: Longest job first onto the machine that finishes earliest.
+- **Notes**: Each job depends on the previous one on its machine (`P||Cmax`: one job at a time), so `LPT` never multi-programs; deliberate, as it serves as the no-multiprogramming baseline.
+
+---
+
+## Tier 1: Offline Batch Cluster Schedulers
+
+Papers that schedule an offline batch across a heterogeneous cluster of independent QPUs.
+
+### `QGroup`
+- **Module**: `algorithms/optimizers/qgroup.py` — Orenstein & Chaudhary, QCE 2024
+- **Core idea**: Dynamic-programming job grouping combined with a BILP/MILP (`scipy.optimize.milp`) over execution workloads (`X`). One batch runs per workload; jobs spanning multiple workloads are split into shot shards.
+- **Parameters & Estimates**: Per-shot runtime = sum of calibrated gate durations of the compiled job (`× r` for a cut subcircuit); EPST (QuCloud+) from calibration on the qubits assigned inside its workload; `m = 0.748`, `d = 1.8 s`, `time_limit = 30 s`.
+- **Paper differences**: Uses `eta = 1.0` instead of the paper's `0.75` (5-qubit devices), and omits the paper's 50-job scheduling window. If the BINLP hits `time_limit`, keeps its best feasible schedule or falls back to `FastSchedule`.
+
+### `QuFlex`
+- **Module**: `algorithms/optimizers/quflex.py` — Kulkarni et al., SCI 2025 (DOI `10.1109/SCI68648.2025.11333863`, no reference code)
+- **Core idea**: Extends `QGroup` with iterative adaptive gate cutting (Alg. 1) and Eq. 6 DP grouping (Alg. 2). Builds a schedule, then cuts the first job (machine by machine, group by group) whose cheapest within-budget two-way cut `[a, n-a]` fits `N_slots = sum_groups floor((Q_m - sum_q) / Q_max_sub)` (Eqs. 7–8), repeating until no job is cut.
+- **Parameters & Estimates**: Grouping uses Eq. 6 (`inf` if `sum_q > Q`, else `max T / min T - 1`; `Q` = largest machine; `alpha` per singleton kept), selecting the `(group, machine)` minimising `finish + QGroup MILP makespan - ln(min EPST)`.
+- **Paper differences**: Keeps a cut only if `engine_makespan` drops (using `estimators.processing_time` per batch; `require_improvement=False` follows the paper listing). Because `QGroup`'s `d = 1.8 s` outweighs gate-only shot times and ignores subexperiment overhead, rejected cuts restore the parent fields; subcircuits keep the parent's shots.
+
+### `MILQ`
+- **Module**: `algorithms/optimizers/milq.py` — Seitz et al., arXiv:2311.17490 (prototype `github.com/qc-tum/milq`, "simple" model)
+- **Core idea**: Time-indexed MILP minimising makespan solved by HiGHS (`highspy`), warm-started from a greedy serial schedule. Jobs starting at the same timestep on a machine form one batch; batches execute behind a barrier.
+- **Parameters & Estimates**: `p_jm = estimators.processing_time` (engine's `shots * (transpiled duration + rep_delay) * subexperiments`); `T = 16` timesteps (instead of prototype's `128`, where HiGHS fails to improve on the warm start); `time_limit = 300 s`.
+- **Paper differences**: Setup times are `0` (no reconfiguration cost in the simulator, so the paper's "extended" model shares the same optimum).
+
+### `SCIM_MILQ_Meta`
+- **Module**: `algorithms/optimizers/scim_milq_meta.py` — Seitz, Geiger, Mendl et al., QCE 2024 (`arXiv:2404.03512`, prototype `github.com/qc-tum/milq` branch `classical-scheduling`)
+- **Core idea**: Scatter search over ordered per-machine timeslots (each timeslot = one batch). Initialises an FFD population across 5 cut schemes (`greedy`, `even`, `random`, `choice`, `fixed=10`), then iterates `N = 100` rounds of within/between-machine swaps, worst-to-best timeslot improvement, and elite + diversity selection (`k = 10` each, Eq. 10).
+- **Parameters & Estimates**: Cost Eq. 7 (`max` over a machine's jobs of `completion * priority`, `alpha = 1`, `l(m) = 0`, no preference term; `aggregation="sum"` selects the prototype's sum). Planned cuts are costed via `estimate_cut` and generated only for the best schedule; cuts over `max_subexperiments` leave the job whole.
+- **Paper differences**: Prototype's informed/resource-optimal schemes duplicate `greedy` after `PreSchedulePhase` and are omitted; swapping whole timeslots (`randint(1)` in prototype) never triggers and is omitted; improvement moves one timeslot to the single best machine as written in the paper rather than duplicating across all machines.
+
+### `SCIM_MILQ_RL`
+- **Module**: `algorithms/learned/scim_milq_rl.py` (env in `algorithms/learning/scim_env.py`) — Seitz et al., QCE 2024, Sec. V-B
+- **Core idea**: Subclass of `SCIM_MILQ_Meta` whose trained SB3 PPO agent edits an initial uncut FFD timeslot schedule via `(Cut, Move, Swap, Terminate)` actions.
+- **Parameters & Model**: Observation `(P_max, sum f_i)` where `f_i = max_m (1 - success_probability)` scaled by `depth_ratio` (Eq. 4); reward `-(0.5 * P_max + 5 * sum f)` (Eq. 11, `× 5` on invalid action, `-1e9` on infeasible terminate); rollout ≤ `1000` steps, falling back to the last feasible state if needed.
+- **Checkpoint & Training**: Trained via `experiments/train/scim_milq_rl.py`. Policy `checkpoints/SCIM_MILQ_RL/model.zip` (1M PPO steps) terminates immediately because Eq. 11 charges every step, so it returns the FFD start (no checkpoint beat the start on validation).
+
+### `QCOEM`
+- **Module**: `algorithms/optimizers/qcoem.py` — Pham et al., arXiv:2607.25358
+- **Core idea**: Multi-objective NSGA-II (default) or NSGA-III over a node-index vector, selecting a compromise solution via AASF over the min-max normalised Pareto front. Runs one task at a time per QPU (no multi-programming), FIFO in input order.
+- **Parameters & Objectives**: `f1` mean node completion time (`t_exec = critical-path gate time * shots`, no readout or `rep_delay` per Eq. 1), `f2` mean error (`1 - prod(1 - eps)` including readout), `f3` population std of node loads. Pop `300`, ≤ `1000` generations, two-point crossover `0.9`, AASF `rho = 1e-4`, Balanced weights `[0.35, 0.45, 0.20]`.
+- **Paper differences**: Eq. 13 divides by weight `w` (making larger weights matter *less*), implemented as printed; the whole batch runs as one round with `H_j = 0`.
+
+### `ResourceAware`
+- **Module**: `algorithms/heuristics/resource_aware.py` — Howe et al., arXiv:2610.30482 (no reference code)
+- **Core idea**: For each job in FIFO order, evaluates Plan A (intact on `q`), Plan B (cut into 2 halves, run sequentially on `q`), and Plan C (cut into 2 halves, spread across a subset of top-`k` QPUs by makespan-greedy Alg. 1), picking the lowest Eq. 2 score: `w_T(W + X) + w_F * F_p + w_C * C_p + w_Q(1 - F_hat)`.
+- **Parameters & Estimates**: Uses `weights = 1`, `delta_F = delta_w = 0.1`, `delta_C = 0.05 s/QPU`, `w_qual = 0.01`, `top_k = 3` (not specified in paper). Reservations use batch slots per QPU (join a slot if it fits without lengthening it, else open a new slot).
+- **Paper differences**: `X` is per-shot (as in the paper), so the score does not account for added subexperiments; penalties resist cutting. Cuts eligible jobs into 2 equal halves to cost B/C and reverts parent cut fields if A wins; jobs cut by `PreSchedulePhase` take B or C.
+
+### `FidelityGNN`
+- **Module**: `algorithms/learned/fidelity_gnn.py` (model in `algorithms/learning/fidelity_gnn.py`) — Fulginiti et al., SFWM @ SC26 (`arXiv:2609.09980`, code `github.com/1nnocenzo/pred-distr-tool`)
+- **Core idea**: Places jobs in FIFO order onto `argmax_d (w * f_hat(c, d) - (1 - w) * s_d)` (Eq. 3), balancing predicted fidelity against machine load share `s_d`; schedules jobs within each device in descending `f_hat`, one job at a time.
+- **Parameters & Model**: `w = 0.7` (`w = 0` gives round-robin skipping non-fitting devices). `predictor="exact"` (class default) uses `estimators.success_probability`; `predictor="gnn"` (used by configs and `matrix.yaml`) loads a 40-feature gate-DAG GraphSAGE (3 + 1 residual, GraphNorm, `mean|max|sum` readout, MLP `(512, 256, 128)`) from `checkpoints/FidelityGNN/model.pt`.
+- **Notes**: Checkpoint achieves test `R^2 = 0.98`, `RMSE = 0.040` (chosen devices' true fidelity is `0.0044` below `exact`).
+
+### `CutAndShoot`
+- **Module**: `algorithms/heuristics/cut_and_shoot.py` — Bisicchia et al., IEEE TQE 2026 (extended from QCE 2024)
+- **Core idea**: Cuts every eligible root circuit via the shared cutter (`cut_jobs`), allocates fragment shots using a Sec. III-B policy, then distributes each fragment's shots uniformly across every fitting machine; FIFO queues without multi-programming.
+- **Parameters**: `fragment_shot_policy` (`"multiplier"` default, plus `"divider"`, qubit- and 2q-gate-driven proportional/exponential with `alpha = 0.8`); uniform shot split and merge.
+- **Paper differences**: Uses the simulator's gate cuts (unless `scheduling.cut_type` says otherwise) rather than PennyLane wire cuts.
+
+### `NoTaDS`
+- **Module**: `algorithms/optimizers/notads.py` — Bhoumik et al., arXiv:2309.06005v3 (code `github.com/debasmita2102/NoTODS`)
+- **Core idea**: Cuts every eligible root circuit into two halves (within cut budget), then solves an ILP (`scipy.optimize.milp`, `60 s` limit per ILP) minimising `sum X_ij * Q_ij * A_i` subject to `sum_i eta_i * t_i * X_ij <= tau` per device (Sec. 4.3); runs one piece at a time per device, FIFO.
+- **Parameters & Estimates**: `Q_ij = 1 - estimators.success_probability`, `A_i = normalized(qubits * 2q_depth)`, `eta_i = subexperiments`, `t_i` from pre-compilation gate levels (`t1 = 1, t2 = 10`).
+- **Paper differences**: Uses gate cuts instead of wire cuts. Because `tau = tau_min = max(eta * t)` is infeasible when jobs outnumber devices, a first ILP finds the smallest common feasible `tau` (adjusted by `tau_slack` or overridden by `tau`).
+
+### `FitCut`
+- **Module**: `algorithms/heuristics/fitcut.py` — Kan et al., QCE 2024 (`arXiv:2405.04514`, no reference code)
+- **Core idea**: Builds a two-qubit gate graph, finds Louvain communities with `q_C <= 0.5 * max_capacity` (Eq. 4), performs bottom-up community moves reducing `(Obj_nc, Obj_ru)` lexicographically (Alg. 3), inserts wire cuts between partitions, and places pieces with Weighted Closest-First (Alg. 1: smallest fitting worker, then count balancing).
+- **Notes**: Because `PreSchedulePhase` already gate-cuts oversized jobs, `FitCut` re-cuts their parents with `cut_marked_wires` and replaces the gate-cut pieces unless over the wire cut budget (`8` subexperiments per wire, logged in `cuts[name]["kept_gate_cut"]`). Fitting jobs run whole, one piece per machine in input order.
+
+---
+
+## Tier 2: Online Cluster Schedulers
+
+Online algorithms from the literature evaluated under the same cluster model (whole batch given at `t = 0`).
+
+### `Qonductor`
+- **Module**: `algorithms/optimizers/qonductor.py` — Giortamis et al., SC 2025 (`arXiv:2408.04312`)
+- **Core idea**: NSGA-II over a QPU-index vector optimising mean JCT (`f1`, Eq. 1) and mean error (`f2`), selecting one schedule via pseudo-weights (Eq. 2, pymoo L1 rule) closest to preference `(p_JCT, p_error)` = `(0.5, 0.5)`.
+- **Parameters**: Integer SBX + PM (`pop = 100`, `<= 1000` generations), processed in cycles of `100` jobs (later cycles inherit earlier queue waiting times); one job at a time per QPU, FIFO.
+- **Paper differences**: Uses calibration-baseline estimates (`estimators.success_probability` and `estimators.processing_time`) in place of the paper's unavailable regression estimator.
+
+### `QOS`
+- **Module**: `algorithms/heuristics/qos.py` — Giortamis et al., OSDI 2025 (code `github.com/TUM-DSE/QOS`)
+- **Core idea**: Pairs jobs sharing a best QPU into a multi-programmed bundle if compatibility `qc = 0.25 * u_eff + 0.25 * ER_b + 0.5 * PA_b >= 0.75` and `width1 + width2 + 1` buffer qubit fits (most compatible first), then routes units along fidelity-ranked QPUs using the balanced policy `c*(f2/f1 - 1) - (1-c)*(t2/t1 - 1) + b*(u2/u1 - 1) > 0`.
+- **Parameters & Estimates**: Fidelity = calibrated `prod(1 - eps)` of the compiled job (no T2/crosstalk in cost function, no error mitigator); `ER_b, PA_b` use `(1 - x1)(1 - x2)` products of Supermarq features; `c = b = 0.5` (paper Sec. 8 default; code uses `c = 0.7, b = 0`); runs one unit (single job or bundle) per QPU at a time.
+
+### `Ravi`
+- **Module**: `algorithms/heuristics/ravi.py` — Ravi, Smith, Murali & Chong, QCE 2021 (`arXiv:2203.13260`)
+- **Core idea**: Places jobs sequentially onto the machine maximising `U = (+1) * F_hat + (-1) * Q_m / Q_max`; one job at a time per machine, FIFO.
+- **Parameters & Estimates**: `F_hat = estimators.success_probability`, `E = estimators.processing_time`, `Q_m` = queued `E` on `m`, `Q_max` = whole batch run back-to-back on each job's fastest machine (overridable via `max_queue_time`). `policy` supports `only_fid` / `only_wt` baselines.
+- **Paper differences**: Signed `{−1, 0, 1}` utility used because the paper omits regression coefficients and feature normalisation; QoS and calibration-crossover features are `0`.
+
+### `Appel`
+- **Module**: `algorithms/heuristics/appel.py` — Appel, arXiv:2611.27927 (code `github.com/anapaulaappel/QPUScheduler`)
+- **Core idea**: In arrival order, estimates `ESP_hat` on the `{u, cx}` circuit (using VF2 interaction-graph embedding with greedy fallback for SWAP count `S`, `alpha = 0.28`), filters devices with `ESP_hat - margin >= tau` (`0.7`, `margin = 0`), picks earliest expected completion (`E11`), compiles and re-checks Eq. 2, rolling back up to 3 times.
+- **Paper differences**: Jobs where no device meets `tau` fall back to the best-estimate device (recorded in `below_threshold`) instead of being dropped, keeping job totals comparable; runs one job per QPU, FIFO.
+
+### `DRLQ`
+- **Module**: `algorithms/learned/drlq.py` (env in `algorithms/learning/{placement_env,drlq}.py`) — Nguyen, Usman & Buyya, IEEE CLOUD 2024 (`arXiv:2407.02748`, QSimPy)
+- **Core idea**: Rainbow DQN (`(256, 256)` tanh trunk, dueling noisy heads, C51 10 atoms in `[-10, 10]`) placing one FIFO task per step onto a QNode index; invalid-capacity picks reschedule to the back of the queue (`> 10` attempts force earliest-free fitting QNode). One job per QNode.
+- **Parameters & Reward**: Observation `[arrival=0, qubits, layers, kappa]` + per-QNode `[qubits, D1CPS, next_free]` scaled to `[-1, 1]`; `t_exec = layers * shots / D1CPS` (Eq. 2); reward `(1/t)(1 - 0.1*kappa)` on success, `-10(1 + 0.1*kappa)` on fail (Eq. 12).
+- **Checkpoints & Training**: `model_path` directory loads `machines_<N>/model.pt` per cluster size (`experiments/train/drlq.py`, trained with `lr = 1e-3`). As noted in the paper's setup, `1/t` rewards (`0.001–0.05`) are dwarfed by `-10` on the coarse C51 grid, so trained models mainly learn failure avoidance.
+
+### `QFOR`
+- **Module**: `algorithms/learned/qfor.py` (env in `algorithms/learning/qfor.py`) — Nguyen, Usman & Buyya, ACM TQC 2026 (`arXiv:2508.04974`)
+- **Core idea**: Shares `DRLQ`'s placement loop, trained with SB3 PPO on a fidelity-and-time reward `F_score - beta * T / T_bound` (Eq. 17; `beta = 0.5`, `P_fail = -1`).
+- **Parameters & Model**: `F_score = 0.8 * F / F' + 0.1 * complexity + 0.1 * rank` (Eqs. 4–7), `F = prod(1 - eps)` (Eq. 3), `T_exec = shots * critical_path_gate_time` (Eq. 8). Normalised `[0, 1]` state covers task features and per-QNode queue/error/duration stats.
+- **Checkpoint**: `checkpoints/QFOR/model.zip` (`experiments/train/qfor.py`); on validation, improves return over `Greedy` (+3 fidelity points at ~60% longer makespan).
+
+---
+
+## Reference Policies (`algorithms/baselines/baselines.py` & `heuristics/cut_and_shoot.py`)
+
+Simple baselines the reimplemented papers compare against so `experiments/matrix.yaml`'s `analysis.planned_pairs` can test each paper's claims on identical workloads. All take jobs in arrival-then-input order, consider only fitting machines, use `estimators.processing_time`, break ties by input machine order, and (except `ParallelRoundRobin` and `QuCloudPlus`) run one job at a time per machine.
+
+| Policy | Module | Rule |
+| --- | --- | --- |
+| `Greedy` | `baselines/baselines.py` | Earliest-free fitting machine (covers DRLQ Greedy, QFOR FAN, Ravi Only-WT, QuFlex Sequential RR, Qonductor FCFS, Appel shortest queue). |
+| `Random` | `baselines/baselines.py` | Uniformly random fitting machine seeded by `seed` (QCOEM, DRLQ, Appel). |
+| `RoundRobin` | `baselines/baselines.py` | Cyclic machine pointer, skipping machines a job doesn't fit (QCOEM, DRLQ, QFOR, FidelityGNN `w = 0`). |
+| `ParallelRoundRobin` | `baselines/baselines.py` | Next idle machine takes as many queued jobs as fit within 75% of its qubits as one batch (QuFlex). |
+| `BestFidelity` | `baselines/baselines.py` | Highest `estimators.success_probability`, ignoring load (Ravi Only-Fid, FidelityGNN Oracle, NoTaDS / Cut&Shoot whole-on-best-device). |
+| `SEF` | `baselines/baselines.py` | Lowest device-average gate error, regardless of job (QFOR Smallest Error First, Appel raw device fidelity). |
+| `FDF` | `baselines/baselines.py` | Shortest device-average gate duration (QFOR Fastest Duration First). |
+| `QuCloudPlus` | `baselines/baselines.py` | QuCloud+ (Liu & Dou, Alg. 6) as adapted by QGroup/QuFlex: idle machine pairs queue head with candidates by `1 / (qubits * S(\|Δdepth\|))`, within 75% qubits and `<= 0.15` EPST loss. |
+| `Vanilla` | `heuristics/cut_and_shoot.py` | `CutAndShoot` ablation with both cutting and shot splitting disabled (least-loaded fitting machine). |
+| `CutOnly` | `heuristics/cut_and_shoot.py` | `CutAndShoot` ablation with cutting enabled and shot splitting disabled (fragments stay on one least-loaded machine). |
+| `ShotwiseOnly` | `heuristics/cut_and_shoot.py` | `CutAndShoot` ablation with cutting disabled and uniform shot splitting enabled. |

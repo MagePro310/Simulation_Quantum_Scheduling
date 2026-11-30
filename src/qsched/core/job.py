@@ -44,6 +44,15 @@ class SchedulerJobInfo:
     dispatch_order: int | None = None
     depends_on: list[JobInfo | None] | None = None  # Jobs that must complete before this job
 
+    @property
+    def job_info(self) -> JobInfo | None:
+        """Alias for `job_information`, matching `ExecutionResult.job_info`."""
+        return self.job_information
+
+    @job_info.setter
+    def job_info(self, value: JobInfo | None) -> None:
+        self.job_information = value
+
 
 @dataclass
 class ExecutionResult:

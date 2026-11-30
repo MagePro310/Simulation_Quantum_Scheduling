@@ -14,7 +14,32 @@ For the scheduling algorithms themselves see [algorithms.md](algorithms.md).
 2. **Schedule** (`pipeline/schedule/schedule_phase.py`): `PreSchedulePhase` cuts any circuit larger than the biggest machine, then the algorithm assigns machines and order. No circuits run here.
 3. **Execution** (`pipeline/execution/orchestrator.py`): event loop on a virtual clock; dispatches batches, runs them on Aer, reconstructs cut circuits, computes metrics, and draws the Gantt chart.
 
-`SimulationConfig` (`core/simulation_config.py`) is the single source of truth, so new parameters belong there and in `configs/*.yaml` rather than in CLI flags or globals. An algorithm's own constructor arguments go in `scheduling.algorithm_params.<Name>`; `run_pipeline` passes them when the algorithm is given by name. Paper algorithms that need calibration-based estimates share `src/qsched/algorithms/estimators.py` (compiles exactly as the engine does). Learned components (models, gym environments, checkpoint loading) live in `src/qsched/algorithms/learning/`, imported lazily so other algorithms don't load torch. FidelityGNN, SCIM_MILQ_RL, DRLQ and QFOR take a `model_path` (default `checkpoints/<Name>/`, trained checkpoints committed there; each directory's `train_config.json` says how it was made); without one the RL algorithms raise `FileNotFoundError`. The configs and `experiments/matrix.yaml` run FidelityGNN with `algorithm_params.FidelityGNN.predictor: gnn`. Training scripts live in `experiments/train/` (`qfor.py`, `drlq.py` with the Rainbow learner in `learning/rainbow.py`, `fidelity_gnn.py`, `scim_milq_rl.py`; `--smoke` checks each pipeline in seconds; see its README). They draw workloads like the matrix's from `learning/workloads.py` with seeds 10000+ (training) and 20000+ (validation); `check_disjoint` refuses a seed any matrix suite evaluates on. Without an explicit config, `configs/default_batch.yaml` is used.
+### `JobInfo` lifecycle & data flow
+
+A submitted circuit (`JobInfo`, wrapped in `SchedulerJobInfo`) can be split by circuit cutting (`parent_job` / `children_jobs`), by shot distribution (`shot_parent` / `shot_shards`), or both (always **cut first, then split shots**), before being merged back into a single `ExecutionResult` under the original job name:
+
+```mermaid
+flowchart LR
+    R["Root JobInfo (InputPhase)"] -->|"Exceeds max QPU"| PS["PreSchedule Cut (children_jobs)"]
+    R -->|"Fits a QPU"| ALG["Algorithm.execute()"]
+    PS --> ALG
+    ALG -->|"Optional cut"| CUT["Cut Subcircuits (parent_job set)"]
+    ALG -->|"Shot split"| SHARD["Shot Shards (shot_parent set)"]
+    ALG -->|"Whole job"| EXEC["Batch Execution (Aer + Crosstalk)"]
+    CUT -->|"Optional shot split"| SHARD
+    CUT --> EXEC
+    SHARD --> EXEC
+    EXEC -->|"Last shard completes"| SM["Shot Merge (assigned_machine='shot_merge')"]
+    SM -->|"Subcircuit result"| CR["Cut Reconstruction (parent result)"]
+    EXEC -->|"All subcircuits complete"| CR
+```
+
+### Terminology
+
+- **`job_info` vs `job_information`**: `ExecutionResult.job_info` and `SchedulerJobInfo.job_information` (aliased by `SchedulerJobInfo.job_info`) both reference the underlying `JobInfo`.
+- **`workload`**: In `SimulationConfig.workload` and `experiments/`, "workload" means the full set of submitted circuits. Inside `QGroup` and `QuFlex`, it follows Orenstein & Chaudhary's paper notation for a single co-located batch/group of circuits executing together on one QPU.
+
+`SimulationConfig` (`core/simulation_config.py`) is the single source of truth, so new parameters belong there and in `configs/*.yaml` rather than in CLI flags or globals. An algorithm's own constructor arguments go in `scheduling.algorithm_params.<Name>`; `run_pipeline` passes them when the algorithm is given by name. Paper algorithms that need calibration-based estimates share `src/qsched/algorithms/estimators.py` (compiles exactly as the engine does). Schedulers live in `src/qsched/algorithms/{baselines,heuristics,optimizers,learned}/`, while heavy learned components (models, gym environments, checkpoint loading) live in `src/qsched/algorithms/learning/` and are imported lazily so other algorithms don't load torch. FidelityGNN, SCIM_MILQ_RL, DRLQ and QFOR take a `model_path` (default `checkpoints/<Name>/`, trained checkpoints committed there; each directory's `train_config.json` says how it was made); without one the RL algorithms raise `FileNotFoundError`. The configs and `experiments/matrix.yaml` run FidelityGNN with `algorithm_params.FidelityGNN.predictor: gnn`. Training scripts live in `experiments/train/` (`qfor.py`, `drlq.py` with the Rainbow learner in `learning/rainbow.py`, `fidelity_gnn.py`, `scim_milq_rl.py`; `--smoke` checks each pipeline in seconds; see its README). They draw workloads like the matrix's from `learning/workloads.py` with seeds 10000+ (training) and 20000+ (validation); `check_disjoint` refuses a seed any matrix suite evaluates on. Without an explicit config, `configs/default_batch.yaml` is used.
 
 ## Execution model
 
@@ -37,7 +62,7 @@ For the scheduling algorithms themselves see [algorithms.md](algorithms.md).
 
 Each row records `workload_fingerprint` (a hash of the actual jobs and machines), `dependency_versions`, `git_commit`, and `config_json`. `run_comparison` refuses rows from different setups unless called with `allow_incompatible=True` (`--allow-incompatible` in `qsched-compare`). `qsched-batch` exits 1 if any algorithm fails.
 
-To add a CSV column, update both the header list in `create_csv_with_header` and the row in `append_result_row`, and make sure `utils/serialization.py::serialize_result` provides the value.
+To add a CSV column, update both `RESULT_HEADERS` and `build_result_row` in `src/qsched/cli/batch.py`, and make sure `utils/serialization.py::serialize_result` provides the value.
 
 ## Experiment matrix
 

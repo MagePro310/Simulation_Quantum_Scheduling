@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.scim_milq_rl import SCIM_MILQ_RL
+from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
 from qsched.algorithms.learning.scim_env import CUT, INFEASIBLE_TERMINATION, MOVE, SWAP, TERMINATE
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic

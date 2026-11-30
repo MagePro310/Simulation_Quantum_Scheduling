@@ -12,7 +12,6 @@ __pycache__/
 
 # Local agent docs
 AGENTS.md
-CLAUDE.md
 
 # Run outputs (keep a file deliberately with `git add -f`)
 results/

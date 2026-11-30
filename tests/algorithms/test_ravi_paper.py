@@ -3,7 +3,7 @@ fidelity and queue time (Sec. V-C), with the Only-Fid and Only-WT baselines."""
 
 import pytest
 
-from qsched.algorithms.ravi import Ravi
+from qsched.algorithms.heuristics.ravi import Ravi
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic

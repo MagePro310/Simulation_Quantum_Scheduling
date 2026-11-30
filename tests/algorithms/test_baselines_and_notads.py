@@ -3,8 +3,8 @@
 import pytest
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.baselines import Greedy, Random
-from qsched.algorithms.notads import NoTaDS, area, level_time
+from qsched.algorithms.baselines.baselines import Greedy, Random
+from qsched.algorithms.optimizers.notads import NoTaDS, area, level_time
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
@@ -132,7 +132,7 @@ def test_invalid_parameters_are_rejected():
 
 # ---------------------------------------------------------------- the papers' baselines
 
-from qsched.algorithms.baselines import (  # noqa: E402
+from qsched.algorithms.baselines.baselines import (  # noqa: E402
     FDF,
     SEF,
     BestFidelity,
@@ -181,7 +181,7 @@ def test_parallel_round_robin_batches_within_the_utilization_limit():
         assert not any(id(d) in infos for n in batch for d in result[n].depends_on)
 
 
-from qsched.algorithms.baselines import QuCloudPlus  # noqa: E402
+from qsched.algorithms.baselines.baselines import QuCloudPlus  # noqa: E402
 
 
 def test_qucloud_plus_co_locates_only_within_the_epsilon_and_qubit_bounds():
@@ -197,8 +197,8 @@ def test_qucloud_plus_co_locates_only_within_the_epsilon_and_qubit_bounds():
 
 
 def test_qgroup_falls_back_to_fast_schedule_when_the_milp_times_out(monkeypatch):
-    import qsched.algorithms.qgroup as qgroup
-    from qsched.algorithms.qgroup import QGroupJob, QGroupParameters, schedule
+    import qsched.algorithms.optimizers.qgroup as qgroup
+    from qsched.algorithms.optimizers.qgroup import QGroupJob, QGroupParameters, schedule
 
     def no_solution(*args, **kwargs):
         raise qgroup._NoSolutionInTime("time limit")

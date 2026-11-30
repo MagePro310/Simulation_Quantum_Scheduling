@@ -8,7 +8,7 @@ import sys
 import pytest
 
 from qsched.paths import PROJECT_ROOT as ROOT
-from qsched.algorithms.qfor import QFOR
+from qsched.algorithms.learned.qfor import QFOR
 from qsched.algorithms.learning.workloads import (
     TRAIN_SEEDS,
     VALIDATION_SEEDS,

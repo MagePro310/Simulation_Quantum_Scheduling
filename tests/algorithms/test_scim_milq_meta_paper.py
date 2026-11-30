@@ -3,7 +3,7 @@
 import pytest
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.scim_milq_meta import SCIM_MILQ_Meta
+from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 

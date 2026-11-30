@@ -25,7 +25,7 @@ def get_batch_timestamp() -> str:
 
 
 def _worker_task(algo_name: str, config: dict[str, Any]) -> dict[str, Any]:
-    """Execute algorithm pipeline in a separate, isolated OS process with config."""
+    """Execute algorithm pipeline inside the batch worker process with config."""
     from qsched.pipeline.runner import run_pipeline
 
     return run_pipeline(algorithm=algo_name, config=config)
@@ -58,6 +58,8 @@ RESULT_HEADERS = [
     "blocked_jobs",
     "rejected_jobs",
     "cutting_policy",
+    # Auto-detected telemetry from SchedulePhase._capture (not SimulationConfig inputs;
+    # kept for backward-compatible CSV reporting and analysis).
     "optional_cutting",
     "optional_cutting_policy",
     "shot_distribution",

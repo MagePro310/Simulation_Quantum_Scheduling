@@ -155,6 +155,8 @@ class ExecutionConfig:
 class BatchConfig:
     """Configuration for batch simulation runner and automated reporting."""
 
+    # Default subset of 18 core algorithms for quick interactive batches
+    # (all 32 registered algorithms are listed in `qsched-run --list` and `experiments/matrix.yaml`).
     algorithms: list[str] = field(
         default_factory=lambda: ["FFD", "FFD_v2", "Adaptive_FFD", "LPT", "QGroup", "QuFlex", "MILQ", "SCIM_MILQ_Meta", "SCIM_MILQ_RL", "QCOEM", "ResourceAware", "FidelityGNN", "Qonductor", "QOS", "Ravi", "Appel", "DRLQ", "QFOR"]
     )

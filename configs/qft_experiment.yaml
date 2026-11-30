@@ -4,6 +4,8 @@
 # ====================================================================
 
 workload:
+  # Note: plain 'qft' produces a uniform distribution on |0..0>; prefer 'qftentangled'
+  # when comparing circuit fidelity across algorithms.
   benchmark: "qft"
   jobs:
     job1: { qubits: 2, shots: 1024, arrival_time: 0, priority: 1 }

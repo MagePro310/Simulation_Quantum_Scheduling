@@ -5,7 +5,7 @@ import pytest
 import torch
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.fidelity_gnn import FidelityGNN
+from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
 from qsched.algorithms.learning.fidelity_gnn import (
     NUM_FEATURES,
     FidelityGNNModel,

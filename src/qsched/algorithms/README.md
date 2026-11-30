@@ -12,36 +12,40 @@ Shared infrastructure:
 - [`registry.py`](registry.py): `@register_algorithm` (one exact, case-sensitive name per algorithm), `get_algorithm(name)`, `list_algorithms()`.
 - [`common.py`](common.py): sorting, queueing and cluster-capacity helpers.
 - [`estimators.py`](estimators.py): calibration-based estimates shared by the paper algorithms (compiles as the engine does; per-machine processing time and success probability).
-- [`learning/`](learning/): models, gym environments, training loops and checkpoint loading of the learned algorithms (imported lazily, so other algorithms never load torch).
+- [`baselines/`](baselines/): simple packing, list-scheduling, and reference policies (`FFD`, `FFD_v2`, `Adaptive_FFD`, `LPT`, `Greedy`, `Random`, `RoundRobin`, etc.).
+- [`heuristics/`](heuristics/): domain heuristics and utility/shot-splitting schedulers (`Appel`, `CutAndShoot`, `FitCut`, `QOS`, `Ravi`, `ResourceAware`).
+- [`optimizers/`](optimizers/): MILP/ILP, NSGA-II/III, and scatter-search optimizers (`MILQ`, `NoTaDS`, `QCOEM`, `QGroup`, `Qonductor`, `QuFlex`, `SCIM_MILQ_Meta`).
+- [`learned/`](learned/): scheduler wrappers for the ML/RL algorithms (`DRLQ`, `FidelityGNN`, `QFOR`, `SCIM_MILQ_RL`).
+- [`learning/`](learning/): models, gym environments, training loops and checkpoint loading of the learned algorithms (imported lazily by `learned/`, so other algorithms never load torch).
 - [`__init__.py`](__init__.py): imports every algorithm module, which registers it.
 
 One module per algorithm, grouped as in `experiments/matrix.yaml` (`algorithm_groups`):
 
 | Group | Module | Algorithm |
 | --- | --- | --- |
-| baseline | [`ffd.py`](ffd.py) | FFD: First Fit Decreasing bin packing |
-| baseline | [`ffd_v2.py`](ffd_v2.py) | FFD_v2: cut every eligible circuit up front, then FFD |
-| baseline | [`adaptive_ffd.py`](adaptive_ffd.py) | Adaptive_FFD: cut only to fill a bin's slack |
-| baseline | [`lpt.py`](lpt.py) | LPT: longest job first, no multi-programming |
-| reference | [`baselines.py`](baselines.py) | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus |
-| reference | [`cut_and_shoot.py`](cut_and_shoot.py) | Vanilla, CutOnly, ShotwiseOnly (Cut&Shoot's baselines) |
-| tier1 | [`qgroup.py`](qgroup.py) | QGroup: grouping + MILP (Orenstein & Chaudhary, QCE 2024) |
-| tier1 | [`quflex.py`](quflex.py) | QuFlex: QGroup + adaptive cutting (Kulkarni et al., SCI 2025) |
-| tier1 | [`milq.py`](milq.py) | MILQ: time-indexed MILP for makespan (Seitz et al., arXiv:2311.17490) |
-| tier1 | [`scim_milq_meta.py`](scim_milq_meta.py) | SCIM_MILQ_Meta: scatter search (Seitz et al., QCE 2024) |
-| tier1 | [`scim_milq_rl.py`](scim_milq_rl.py) | SCIM_MILQ_RL: PPO agent of SCIM MILQ (needs a checkpoint) |
-| tier1 | [`qcoem.py`](qcoem.py) | QCOEM: NSGA-II/III + AASF selection (Pham et al., arXiv:2607.25358) |
-| tier1 | [`resource_aware.py`](resource_aware.py) | ResourceAware: intact / cut-on-one / cut-across plans (Howe et al., arXiv:2610.30482) |
-| tier1 | [`fidelity_gnn.py`](fidelity_gnn.py) | FidelityGNN: predicted fidelity vs load share (Fulginiti et al., arXiv:2609.09980) |
-| tier1 | [`cut_and_shoot.py`](cut_and_shoot.py) | CutAndShoot: cutting + shot distribution (Bisicchia et al., IEEE TQE 2026) |
-| tier1 | [`notads.py`](notads.py) | NoTaDS: cut + ILP placement (Bhoumik et al., arXiv:2309.06005) |
-| tier1 | [`fitcut.py`](fitcut.py) | FitCut: community-based wire cutting (Kan et al., QCE 2024) |
-| tier2 | [`qonductor.py`](qonductor.py) | Qonductor: NSGA-II fidelity vs JCT (Giortamis et al., SC 2025) |
-| tier2 | [`qos.py`](qos.py) | QOS: estimator, multi-programmer, scheduler (Giortamis et al., OSDI 2025) |
-| tier2 | [`ravi.py`](ravi.py) | Ravi: fidelity vs queue-time utility (Ravi et al., QCE 2021) |
-| tier2 | [`appel.py`](appel.py) | Appel: predicted ESP filter + earliest completion (arXiv:2611.27927) |
-| tier2 | [`drlq.py`](drlq.py) | DRLQ: Rainbow DQN placement (Nguyen et al., IEEE CLOUD 2024; needs a checkpoint) |
-| tier2 | [`qfor.py`](qfor.py) | QFOR: PPO, fidelity vs time reward (Nguyen et al., ACM TQC 2026; needs a checkpoint) |
+| baseline | [`baselines/ffd.py`](baselines/ffd.py) | FFD: First Fit Decreasing bin packing |
+| baseline | [`baselines/ffd_v2.py`](baselines/ffd_v2.py) | FFD_v2: cut every eligible circuit up front, then FFD |
+| baseline | [`baselines/adaptive_ffd.py`](baselines/adaptive_ffd.py) | Adaptive_FFD: cut only to fill a bin's slack |
+| baseline | [`baselines/lpt.py`](baselines/lpt.py) | LPT: longest job first, no multi-programming |
+| reference | [`baselines/baselines.py`](baselines/baselines.py) | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus |
+| reference | [`heuristics/cut_and_shoot.py`](heuristics/cut_and_shoot.py) | Vanilla, CutOnly, ShotwiseOnly (Cut&Shoot's baselines) |
+| tier1 | [`optimizers/qgroup.py`](optimizers/qgroup.py) | QGroup: grouping + MILP (Orenstein & Chaudhary, QCE 2024) |
+| tier1 | [`optimizers/quflex.py`](optimizers/quflex.py) | QuFlex: QGroup + adaptive cutting (Kulkarni et al., SCI 2025) |
+| tier1 | [`optimizers/milq.py`](optimizers/milq.py) | MILQ: time-indexed MILP for makespan (Seitz et al., arXiv:2311.17490) |
+| tier1 | [`optimizers/scim_milq_meta.py`](optimizers/scim_milq_meta.py) | SCIM_MILQ_Meta: scatter search (Seitz et al., QCE 2024) |
+| tier1 | [`learned/scim_milq_rl.py`](learned/scim_milq_rl.py) | SCIM_MILQ_RL: PPO agent of SCIM MILQ (needs a checkpoint) |
+| tier1 | [`optimizers/qcoem.py`](optimizers/qcoem.py) | QCOEM: NSGA-II/III + AASF selection (Pham et al., arXiv:2607.25358) |
+| tier1 | [`heuristics/resource_aware.py`](heuristics/resource_aware.py) | ResourceAware: intact / cut-on-one / cut-across plans (Howe et al., arXiv:2610.30482) |
+| tier1 | [`learned/fidelity_gnn.py`](learned/fidelity_gnn.py) | FidelityGNN: predicted fidelity vs load share (Fulginiti et al., arXiv:2609.09980) |
+| tier1 | [`heuristics/cut_and_shoot.py`](heuristics/cut_and_shoot.py) | CutAndShoot: cutting + shot distribution (Bisicchia et al., IEEE TQE 2026) |
+| tier1 | [`optimizers/notads.py`](optimizers/notads.py) | NoTaDS: cut + ILP placement (Bhoumik et al., arXiv:2309.06005) |
+| tier1 | [`heuristics/fitcut.py`](heuristics/fitcut.py) | FitCut: community-based wire cutting (Kan et al., QCE 2024) |
+| tier2 | [`optimizers/qonductor.py`](optimizers/qonductor.py) | Qonductor: NSGA-II fidelity vs JCT (Giortamis et al., SC 2025) |
+| tier2 | [`heuristics/qos.py`](heuristics/qos.py) | QOS: estimator, multi-programmer, scheduler (Giortamis et al., OSDI 2025) |
+| tier2 | [`heuristics/ravi.py`](heuristics/ravi.py) | Ravi: fidelity vs queue-time utility (Ravi et al., QCE 2021) |
+| tier2 | [`heuristics/appel.py`](heuristics/appel.py) | Appel: predicted ESP filter + earliest completion (arXiv:2611.27927) |
+| tier2 | [`learned/drlq.py`](learned/drlq.py) | DRLQ: Rainbow DQN placement (Nguyen et al., IEEE CLOUD 2024; needs a checkpoint) |
+| tier2 | [`learned/qfor.py`](learned/qfor.py) | QFOR: PPO, fidelity vs time reward (Nguyen et al., ACM TQC 2026; needs a checkpoint) |
 
 Trained checkpoints live in [`checkpoints/`](../../../checkpoints/) at the repository root; see
 [`docs/algorithms.md`](../../../docs/algorithms.md) for each algorithm's modelling choices.
@@ -52,7 +56,7 @@ Trained checkpoints live in [`checkpoints/`](../../../checkpoints/) at the repos
 
 ### Step 1: Implement the Class with `@register_algorithm`
 
-Create `src/qsched/algorithms/my_algo.py`:
+Create a module in the matching subpackage, e.g. `src/qsched/algorithms/heuristics/my_algo.py`:
 
 ```python
 from qsched.algorithms.registry import register_algorithm
@@ -77,12 +81,12 @@ An algorithm that loads something heavy and job-independent (a trained model, it
 library) can do it in an optional `prepare(self, machines)`. The schedule phase calls it
 before timing `execute` and reports its time as `setup_time`, not `schedule_latency`.
 `execute` should still work without it, so call `self.prepare(machines)` there if it has not
-run yet (see `qfor.py`).
+run yet (see `learned/qfor.py`).
 
 ### Step 2: Export in `src/qsched/algorithms/__init__.py`
 
 ```python
-from qsched.algorithms.my_algo import MyAlgo
+from qsched.algorithms.heuristics.my_algo import MyAlgo
 
 __all__ = [..., "MyAlgo"]
 ```

@@ -3,6 +3,12 @@
 Importing this package registers every algorithm with the registry
 (`@register_algorithm` runs at import time), so a new algorithm module must be
 imported here. See README.md in this directory for the algorithm contract.
+
+Modules are organized into category subpackages:
+- `baselines/`: FFD variants, LPT, and reference policies
+- `heuristics/`: domain heuristics and utility/shot-splitting schedulers
+- `optimizers/`: MILP/ILP, NSGA-II/III, and scatter-search optimizers
+- `learned/`: scheduler adapters for ML/RL models (lazy-loading `learning/`)
 """
 
 from qsched.algorithms.common import estimate_job_duration, merge_dependencies
@@ -10,9 +16,8 @@ from qsched.algorithms.interfaces import ScheduleAlgorithmProtocol
 from qsched.algorithms.registry import get_algorithm, list_algorithms, register_algorithm
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 
-from qsched.algorithms.adaptive_ffd import Adaptive_FFD
-from qsched.algorithms.appel import Appel
-from qsched.algorithms.baselines import (
+from qsched.algorithms.baselines.adaptive_ffd import Adaptive_FFD
+from qsched.algorithms.baselines.baselines import (
     FDF,
     SEF,
     BestFidelity,
@@ -22,25 +27,29 @@ from qsched.algorithms.baselines import (
     Random,
     RoundRobin,
 )
-from qsched.algorithms.cut_and_shoot import CutAndShoot, CutOnly, ShotwiseOnly, Vanilla
-from qsched.algorithms.drlq import DRLQ
-from qsched.algorithms.ffd import FFD, FFDBin
-from qsched.algorithms.ffd_v2 import FFD_v2
-from qsched.algorithms.fidelity_gnn import FidelityGNN
-from qsched.algorithms.fitcut import FitCut
-from qsched.algorithms.lpt import LPT, LPTMachine
-from qsched.algorithms.milq import MILQ
-from qsched.algorithms.notads import NoTaDS
-from qsched.algorithms.qcoem import QCOEM
-from qsched.algorithms.qfor import QFOR
-from qsched.algorithms.qgroup import QGroup
-from qsched.algorithms.qonductor import Qonductor
-from qsched.algorithms.qos import QOS
-from qsched.algorithms.quflex import QuFlex
-from qsched.algorithms.ravi import Ravi
-from qsched.algorithms.resource_aware import ResourceAware
-from qsched.algorithms.scim_milq_meta import SCIM_MILQ_Meta
-from qsched.algorithms.scim_milq_rl import SCIM_MILQ_RL
+from qsched.algorithms.baselines.ffd import FFD, FFDBin
+from qsched.algorithms.baselines.ffd_v2 import FFD_v2
+from qsched.algorithms.baselines.lpt import LPT, LPTMachine
+
+from qsched.algorithms.heuristics.appel import Appel
+from qsched.algorithms.heuristics.cut_and_shoot import CutAndShoot, CutOnly, ShotwiseOnly, Vanilla
+from qsched.algorithms.heuristics.fitcut import FitCut
+from qsched.algorithms.heuristics.qos import QOS
+from qsched.algorithms.heuristics.ravi import Ravi
+from qsched.algorithms.heuristics.resource_aware import ResourceAware
+
+from qsched.algorithms.optimizers.milq import MILQ
+from qsched.algorithms.optimizers.notads import NoTaDS
+from qsched.algorithms.optimizers.qcoem import QCOEM
+from qsched.algorithms.optimizers.qgroup import QGroup
+from qsched.algorithms.optimizers.qonductor import Qonductor
+from qsched.algorithms.optimizers.quflex import QuFlex
+from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
+
+from qsched.algorithms.learned.drlq import DRLQ
+from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
+from qsched.algorithms.learned.qfor import QFOR
+from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
 
 __all__ = [
     "ScheduleAlgorithmProtocol",

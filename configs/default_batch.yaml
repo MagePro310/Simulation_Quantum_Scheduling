@@ -5,7 +5,7 @@
 
 # 1. Workload definition (Circuit Jobs)
 workload:
-  benchmark: "ghz"          # Benchmark name: 'ghz', 'qft', 'dj', 'grover', etc.
+  benchmark: "ghz"          # Benchmark family: 'ghz', 'dj', 'qftentangled', 'grover' (prefer 'qftentangled' over plain 'qft' for fidelity comparisons)
   jobs:                     # List of explicit circuit jobs to schedule
     job1: { qubits: 2, shots: 1024, arrival_time: 0, priority: 1 }
     job2: { qubits: 2, shots: 1024, arrival_time: 0, priority: 1 }
@@ -38,6 +38,9 @@ execution:
 
 # 5. Batch Runner & Automated Comparison Configuration
 batch:
+  # Default subset of 18 core algorithms for quick interactive batches.
+  # All 32 registered algorithms (adding CutAndShoot, NoTaDS, FitCut, and the 11 reference
+  # baselines) are listed in `qsched-run --list` and `experiments/matrix.yaml`.
   algorithms:               # List of algorithms to execute in batch mode
     - "FFD"
     - "FFD_v2"

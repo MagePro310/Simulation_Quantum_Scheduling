@@ -3,7 +3,7 @@ C (cut, several QPUs via Alg. 1) scored by Eq. (2); the lowest score wins."""
 
 import pytest
 
-from qsched.algorithms.resource_aware import ResourceAware, _Timeline
+from qsched.algorithms.heuristics.resource_aware import ResourceAware, _Timeline
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.core.job import JobInfo, SchedulerJobInfo

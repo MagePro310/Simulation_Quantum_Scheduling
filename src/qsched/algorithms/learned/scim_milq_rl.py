@@ -33,7 +33,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from qsched.algorithms.estimators import compile_alone, fits, is_calibrated, success_probability
-from qsched.algorithms.scim_milq_meta import SCIM_MILQ_Meta
+from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic

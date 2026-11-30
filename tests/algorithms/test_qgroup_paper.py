@@ -6,7 +6,7 @@ from math import prod
 import numpy as np
 import pytest
 
-from qsched.algorithms.qgroup import QGroup, QGroupJob, QGroupMachine, QGroupSchedule, _workload_segments
+from qsched.algorithms.optimizers.qgroup import QGroup, QGroupJob, QGroupMachine, QGroupSchedule, _workload_segments
 from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
@@ -120,7 +120,7 @@ def test_execution_follows_the_workloads_of_x():
 
 def test_job_spanning_two_workloads_runs_as_two_shards_and_merges():
     """X: 'long' runs in bins 0-1, 's1' joins it in bin 0, 's2' in bin 1."""
-    from qsched.algorithms.qgroup import QGroupAssignment, QGroupPlan
+    from qsched.algorithms.optimizers.qgroup import QGroupAssignment, QGroupPlan
 
     jobs = {
         "long": _job("long", "ghz", 3, shots=2048),

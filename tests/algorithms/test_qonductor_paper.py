@@ -4,7 +4,7 @@ mean error (Eq. 1), then pseudo-weight selection by a user preference (Eq. 2).""
 import numpy as np
 import pytest
 
-from qsched.algorithms.qonductor import Qonductor, _CycleProblem, pseudo_weight_choice
+from qsched.algorithms.optimizers.qonductor import Qonductor, _CycleProblem, pseudo_weight_choice
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic

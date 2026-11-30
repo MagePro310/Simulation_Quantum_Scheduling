@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import pytest
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.qgroup import QGroupAssignment, QGroupJob, QGroupMachine, QGroupPlan
-from qsched.algorithms.quflex import QuFlex, eq6_partition
+from qsched.algorithms.optimizers.qgroup import QGroupAssignment, QGroupJob, QGroupMachine, QGroupPlan
+from qsched.algorithms.optimizers.quflex import QuFlex, eq6_partition
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 

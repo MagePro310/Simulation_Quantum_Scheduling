@@ -3,21 +3,21 @@
 import pytest
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.appel import Appel
-from qsched.algorithms.drlq import DRLQ
-from qsched.algorithms.qfor import QFOR
-from qsched.algorithms.scim_milq_rl import SCIM_MILQ_RL
-from qsched.algorithms.fidelity_gnn import FidelityGNN
-from qsched.algorithms.lpt import LPT
-from qsched.algorithms.milq import MILQ
-from qsched.algorithms.qcoem import QCOEM
-from qsched.algorithms.qonductor import Qonductor
-from qsched.algorithms.qos import QOS
-from qsched.algorithms.ravi import Ravi
-from qsched.algorithms.scim_milq_meta import SCIM_MILQ_Meta
-from qsched.algorithms.resource_aware import ResourceAware
-from qsched.algorithms.qgroup import QGroup, qgroup
-from qsched.algorithms.quflex import QuFlex
+from qsched.algorithms.heuristics.appel import Appel
+from qsched.algorithms.learned.drlq import DRLQ
+from qsched.algorithms.learned.qfor import QFOR
+from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
+from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
+from qsched.algorithms.baselines.lpt import LPT
+from qsched.algorithms.optimizers.milq import MILQ
+from qsched.algorithms.optimizers.qcoem import QCOEM
+from qsched.algorithms.optimizers.qonductor import Qonductor
+from qsched.algorithms.heuristics.qos import QOS
+from qsched.algorithms.heuristics.ravi import Ravi
+from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
+from qsched.algorithms.heuristics.resource_aware import ResourceAware
+from qsched.algorithms.optimizers.qgroup import QGroup, qgroup
+from qsched.algorithms.optimizers.quflex import QuFlex
 from qsched.pipeline.runner import run_pipeline
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic

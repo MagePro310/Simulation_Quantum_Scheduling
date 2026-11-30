@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 import torch
 
-from qsched.algorithms.drlq import DRLQ, d1cps
-from qsched.algorithms.qfor import QFOR
+from qsched.algorithms.learned.drlq import DRLQ, d1cps
+from qsched.algorithms.learned.qfor import QFOR
 from qsched.algorithms.learning.drlq import RainbowNetwork, save_checkpoint
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo

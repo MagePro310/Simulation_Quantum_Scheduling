@@ -52,7 +52,7 @@ from qiskit import QuantumCircuit
 from qiskit_addon_cutting.instructions import CutWire
 
 from qsched.algorithms.common import queue_one_at_a_time
-from qsched.algorithms.baselines import arrival_order
+from qsched.algorithms.baselines.baselines import arrival_order
 from qsched.algorithms.registry import register_algorithm
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded
 from qsched.pipeline.schedule.cutting.cutter_pipeline import cut_wires

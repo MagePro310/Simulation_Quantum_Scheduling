@@ -72,7 +72,11 @@ The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained
 │   │   ├── input/           #   1. benchmark circuits and backends
 │   │   ├── schedule/        #   2. mandatory cutting, then the algorithm (cutting/, shots/ helpers)
 │   │   └── execution/       #   3. event loop, batches on Aer, reconstruction, metrics
-│   ├── algorithms/          # registry, shared estimators, one module per algorithm
+│   ├── algorithms/          # registry, shared estimators, categorized schedulers
+│   │   ├── baselines/       #   FFD variants, LPT, and reference policies
+│   │   ├── heuristics/      #   domain heuristics and utility/shot-splitting schedulers
+│   │   ├── optimizers/      #   MILP/ILP, NSGA-II/III, and scatter-search optimizers
+│   │   ├── learned/         #   scheduler wrappers for ML/RL models
 │   │   └── learning/        #   models and environments of the learned algorithms
 │   ├── analysis/            # comparison report, charts, Gantt chart
 │   ├── utils/               # timing, fidelity, ideal distributions, seeding, provenance
@@ -94,10 +98,11 @@ The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained
   algorithms implements.
 - [src/qsched/algorithms/README.md](src/qsched/algorithms/README.md): adding a new algorithm.
 - [experiments/README.md](experiments/README.md): running the experiment matrix.
+- [CLAUDE.md](CLAUDE.md): concise project cheat-sheet (commands, layout, and invariants).
 
 ## Adding an algorithm
 
-Create `src/qsched/algorithms/my_algorithm.py`:
+Create a module in the appropriate subpackage (for example `src/qsched/algorithms/heuristics/my_algorithm.py`):
 
 ```python
 from qsched.algorithms.registry import register_algorithm

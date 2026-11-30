@@ -128,7 +128,7 @@ def workload_env(seed: int, num_machines: int, max_jobs: int | None = None, max_
                  delta: float = -10.0, alpha: float = 0.1) -> DRLQEnv | None:
     """The DRLQ episode of training or validation workload `seed` (see `workloads.py`) on a
     cluster of exactly `num_machines` machines; None if the mandatory cut rejected every job."""
-    from qsched.algorithms.drlq import DRLQ
+    from qsched.algorithms.learned.drlq import DRLQ
     from qsched.algorithms.learning.workloads import build_workload, load_matrix, sample_config
 
     config = sample_config(seed, load_matrix(), max_jobs=max_jobs, num_machines=num_machines)

@@ -61,7 +61,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 
 from qsched.algorithms.common import queue_one_at_a_time
 from qsched.algorithms.estimators import compile_alone, fits, is_calibrated, representative_circuit, success_probability
-from qsched.algorithms.baselines import arrival_order
+from qsched.algorithms.baselines.baselines import arrival_order
 from qsched.algorithms.registry import register_algorithm
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 from qsched.core.job import SchedulerJobInfo
