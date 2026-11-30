@@ -2,6 +2,7 @@
 
 from source.algorithm.heuristic.adaptive_ffd import Adaptive_FFD
 from source.algorithm.heuristic.appel import Appel
+from source.algorithm.heuristic.baselines import Greedy, Random
 from source.algorithm.heuristic.cut_and_shoot import CutAndShoot
 from source.algorithm.heuristic.drlq import DRLQ
 from source.algorithm.heuristic.ffd import FFD, FFDBin
@@ -9,6 +10,7 @@ from source.algorithm.heuristic.ffd_v2 import FFD_v2
 from source.algorithm.heuristic.fidelity_gnn import FidelityGNN
 from source.algorithm.heuristic.lpt import LPT, LPTMachine
 from source.algorithm.heuristic.milq import MILQ
+from source.algorithm.heuristic.notads import NoTaDS
 from source.algorithm.heuristic.qcoem import QCOEM
 from source.algorithm.heuristic.qfor import QFOR
 from source.algorithm.heuristic.qgroup import QGroup
@@ -42,4 +44,7 @@ __all__ = [
     "DRLQ",
     "QFOR",
     "CutAndShoot",
+    "NoTaDS",
+    "Greedy",
+    "Random",
 ]

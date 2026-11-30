@@ -5,7 +5,7 @@ import time
 from typing import Any, Dict, List
 from source.models.job import JobInfo, SchedulerJobInfo
 from source.flow.schedule.cutting.cut_placement import CutBudgetExceeded, CutPlan
-from source.flow.schedule.cutting.cutter_pipeline import CircuitCutter
+from source.flow.schedule.cutting.cutter_pipeline import CUT_TYPES, CircuitCutter, FitPlan
 
 # Default budget: subexperiments per subcircuit, 6^3 (three cut CNOTs)
 DEFAULT_MAX_SUBEXPERIMENTS = 216
@@ -20,6 +20,12 @@ class SchedulingCutterHelper:
     # Cut budget: a cut needing more subexperiments per subcircuit is refused
     # (CutBudgetExceeded). SchedulePhase sets it from scheduling.max_subexperiments.
     max_subexperiments: int | None = DEFAULT_MAX_SUBEXPERIMENTS
+
+    # Cut type for cuts that only need subcircuits to fit a width (mandatory cuts and
+    # cut_jobs): "gate", "wire" (LO wire cuts) or "auto". Cuts into caller-fixed sizes
+    # (cut_job, estimate_cut) are always gate cuts: a wire cut adds a qubit, so it can't
+    # produce exact sizes. SchedulePhase sets it from scheduling.cut_type.
+    cut_type: str = "gate"
 
     # Wall time spent generating subcircuits and QPD subexperiments since the last reset.
     # SchedulePhase reads it to keep this mechanical cost out of algorithms' latency.
@@ -196,21 +202,86 @@ class SchedulingCutterHelper:
         finally:
             cls._generation_seconds += time.perf_counter() - started
 
+        return cls._wrap_children(s_job, children_jobs)
+
+    @staticmethod
+    def _wrap_children(s_job: SchedulerJobInfo, children_jobs: Dict[str, JobInfo]) -> Dict[str, SchedulerJobInfo]:
         sub_sizes = [c.num_qubits for c in children_jobs.values()]
         print(
             f"  -> Generated {len(children_jobs)} subcircuits: "
-            f"{sub_sizes} qubits (overhead: {job_info.cutting_overhead:g})"
+            f"{sub_sizes} qubits (overhead: {s_job.job_information.cutting_overhead:g})"
         )
-
-        wrapped_sub_jobs: Dict[str, SchedulerJobInfo] = {}
-        for child_name, child_job in children_jobs.items():
-            wrapped_sub_jobs[child_name] = SchedulerJobInfo(
+        return {
+            child_name: SchedulerJobInfo(
                 job_information=child_job,
                 assigned_machine=None,
                 dispatch_order=None,
                 depends_on=list(s_job.depends_on) if s_job.depends_on else None,
             )
-        return wrapped_sub_jobs
+            for child_name, child_job in children_jobs.items()
+        }
+
+    @classmethod
+    def estimate_fit(
+        cls,
+        job: SchedulerJobInfo | JobInfo,
+        max_width: int,
+        cluster_sizes: List[int] | int | None = None,
+    ) -> FitPlan | None:
+        """Cheapest cut of the configured cut_type into subcircuits of <= max_width qubits.
+
+        cluster_sizes are the sizes a gate cut uses (default: calculate_cluster_sizes of
+        max_width). Nothing is generated. None if the job can't be cut so.
+        """
+        job_info = job.job_information if isinstance(job, SchedulerJobInfo) else job
+        if not job_info or not job_info.circuit or not cls.can_cut(job):
+            return None
+        num_qubits = getattr(job_info, "num_qubits", 0) or job_info.circuit.num_qubits
+        sizes = cls._resolve_sizes(num_qubits, cluster_sizes if cluster_sizes is not None else max_width)
+        return cls._cutter.plan_to_fit(job_info, max_width, sizes, cls.cut_type)
+
+    @classmethod
+    def cut_to_fit(
+        cls,
+        job: SchedulerJobInfo | JobInfo,
+        max_width: int,
+        cluster_sizes: List[int] | int | None = None,
+    ) -> Dict[str, SchedulerJobInfo]:
+        """Cut a job so every subcircuit fits max_width qubits, with the configured cut_type.
+
+        With cut_type "gate" this is cut_job(job, cluster_sizes). With "wire" or "auto" the
+        subcircuits' number and sizes come from the cut (a wire cut adds a qubit), each at
+        most max_width.
+
+        Raises:
+            CutBudgetExceeded: If no such cut exists within `max_subexperiments`.
+        """
+        if cls.cut_type not in CUT_TYPES:
+            raise ValueError(f"cut_type must be one of {CUT_TYPES}, got {cls.cut_type!r}.")
+        if cls.cut_type == "gate":
+            return cls.cut_job(job, cluster_sizes=cluster_sizes if cluster_sizes is not None else max_width)
+        s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_information=job)
+        job_info = s_job.job_information
+        if not job_info or not job_info.circuit:
+            raise ValueError(f"Job {getattr(job_info, 'job_name', 'unknown')} has no valid circuit to cut.")
+        num_qubits = job_info.num_qubits or job_info.circuit.num_qubits
+        sizes = cls._resolve_sizes(num_qubits, cluster_sizes if cluster_sizes is not None else max_width)
+        print(
+            f"[Circuit Cutting Tool] Cutting {job_info.job_name} ({num_qubits} qubits) "
+            f"into subcircuits of <= {max_width} qubits ({cls.cut_type} cuts)..."
+        )
+        started = time.perf_counter()
+        try:
+            children_jobs = cls._cutter.cut_to_fit(
+                parent_job=job_info,
+                max_width=max_width,
+                gate_sizes=sizes,
+                cut_type=cls.cut_type,
+                max_subexperiments=cls.max_subexperiments,
+            )
+        finally:
+            cls._generation_seconds += time.perf_counter() - started
+        return cls._wrap_children(s_job, children_jobs)
 
     @classmethod
     def cut_jobs(
@@ -235,7 +306,12 @@ class SchedulingCutterHelper:
         for job_name, s_job in jobs.items():
             if cls.can_cut(s_job, min_qubits=min_qubits):
                 try:
-                    updated_jobs.update(cls.cut_job(s_job, cluster_sizes=target_qubits))
+                    if cls.cut_type == "gate":
+                        updated_jobs.update(cls.cut_job(s_job, cluster_sizes=target_qubits))
+                    else:
+                        num_qubits = s_job.job_information.num_qubits or s_job.job_information.circuit.num_qubits
+                        sizes = cls._resolve_sizes(num_qubits, target_qubits)
+                        updated_jobs.update(cls.cut_to_fit(s_job, max(sizes), cluster_sizes=sizes))
                 except CutBudgetExceeded as reason:
                     print(f"  -> Left uncut: {reason}")
                     updated_jobs[job_name] = s_job  # optional cut over budget: run whole

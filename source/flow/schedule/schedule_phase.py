@@ -23,11 +23,13 @@ class SchedulePhase:
         algorithm: Any = None,
         exceed_cutting_policy: str = "greedy",
         max_subexperiments: int | None = DEFAULT_MAX_SUBEXPERIMENTS,
+        cut_type: str = "gate",
         **kwargs,
     ):
         self.algorithm = algorithm
         self.exceed_cutting_policy = exceed_cutting_policy.lower()
         self.max_subexperiments = max_subexperiments
+        self.cut_type = cut_type.lower()
         self.pre_phase = PreSchedulePhase(exceed_cutting_policy=self.exceed_cutting_policy)
 
     @property
@@ -58,6 +60,7 @@ class SchedulePhase:
         """
         # The cut budget applies to every cut of this run, mandatory or optional
         SchedulingCutterHelper.max_subexperiments = self.max_subexperiments
+        SchedulingCutterHelper.cut_type = self.cut_type
 
         # Step 1: Pre-phase prepares circuits (mandatory exceed cut only)
         SchedulingCutterHelper.reset_generation_time()

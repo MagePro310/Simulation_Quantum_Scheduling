@@ -10,18 +10,20 @@ summarizer for the result tables, and a description of the dataset.
 | `run_experiments.py` | Expands a suite into runs and executes them in parallel, one process per run |
 | `run_one.py` | Runs one algorithm on one config (started by `run_experiments.py`) |
 | `summarize.py` | Means, 95% confidence intervals, Friedman tests and average ranks, overall and per algorithm group |
+| `analyze.py` | Statistical tests and figures for the paper: Nemenyi critical differences, Wilcoxon + Holm, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt charts |
+| `run_full.sh` | Runs a suite end to end on a server: environment check, tests, smoke, the suite with retries, summarize, analyze, archive |
 | `train/` | Training scripts for the four learned algorithms (see `train/README.md`) |
 | `describe_dataset.py` | Regenerates `DATASET.md`: machines, circuit families, scenarios |
 | `DATASET.md` | Generated description of the dataset (do not edit by hand) |
 
 ## The algorithms
 
-`defaults.algorithms` lists 19 algorithms. `algorithm_groups` splits them for the analysis:
+`defaults.algorithms` lists 22 algorithms. `algorithm_groups` splits them for the analysis:
 
 | Group | Algorithms | Why grouped |
 |---|---|---|
-| `baseline` | FFD, FFD_v2, Adaptive_FFD, LPT | This repository's own heuristics |
-| `tier1` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot | Papers that schedule an offline batch on a heterogeneous cluster of independent QPUs |
+| `baseline` | FFD, FFD_v2, Adaptive_FFD, LPT, Greedy, Random | This repository's own heuristics, and the Greedy (earliest-free machine) and Random reference points |
+| `tier1` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS | Papers that schedule an offline batch on a heterogeneous cluster of independent QPUs |
 | `tier2` | Qonductor, QOS, Ravi, Appel, DRLQ, QFOR | Online schedulers of the same cluster model, given the whole batch at t = 0 |
 
 `run_experiments.py` refuses a matrix whose groups don't partition `defaults.algorithms`.
@@ -52,29 +54,32 @@ A **run** is one algorithm scheduling one generated workload on one machine clus
 | S3 many jobs | 24 | Belem, Bogota, Manila | 2-6 | 20% |
 | S4 large circuits | 12 | Belem, Bogota, Manila, Jakarta (7q) | 4-10 | 43% |
 
-Families: `ghz`, `dj`, `qft` (capped at the largest machine), `grover` (capped at 5 qubits).
-QFT and Grover couple every qubit pair, so any cut of them exceeds the cut budget and the
-job would be rejected; the caps keep them runnable. See `DATASET.md` for per-size depth,
+Families: `ghz`, `dj`, `qftentangled` (capped at the largest machine), `grover` (capped at 5 qubits).
+`qftentangled` is QFT applied to a GHZ state. It replaces plain `qft`, whose output on
+|0...0> is exactly uniform, so its fidelity is the same for every algorithm (Hellinger
+fidelity against the uniform distribution: 1.0 for `qft`, about 0.81 for `qftentangled`).
+QFT-type circuits and Grover couple every qubit pair, so any cut of them exceeds the cut
+budget and the job would be rejected; the caps keep them runnable. See `DATASET.md` for per-size depth,
 CX counts and cut costs, and per-backend calibration figures.
 
 ## Suites
 
 | Suite | Experiments | Runs | Where |
 |---|---|---|---|
-| `smoke` | S1, GHZ, 2 seeds | 38 | Laptop, about 3 minutes with 4 workers |
-| `local` | S1-S2 x GHZ, DJ x 5 seeds; kappa and policy samples on S1 | 608 | Laptop |
-| `full` | `rq1_rq2_rq4`, `rq2_crosstalk`, `rq3_scaling`, `rq5_policies` | 22040 | Compute server |
+| `smoke` | S1, GHZ, 2 seeds | 44 | Laptop, about 3 minutes with 4 workers |
+| `local` | S1-S2 x GHZ, DJ x 5 seeds; kappa and policy samples on S1 | 836 | Laptop |
+| `full` | `rq1_rq2_rq4`, `rq2_crosstalk`, `rq3_scaling`, `rq5_policies` | 30800 | Compute server |
 
 `full` in detail:
 
 | Experiment | Paper | Design | Runs |
 |---|---|---|---|
-| `rq1_rq2_rq4` | RQ1, RQ2, RQ4 | S1-S4 x {ghz, dj, qft, grover} x 30 seeds | 9120 |
-| `rq2_crosstalk` | RQ2 | S2 x {ghz, dj} x kappa {1, 2, 3, 5} x 30 seeds | 4560 |
-| `rq3_scaling` | RQ3 | n {4, 8, 16, 32, 64} x clusters {m2, m3, m4, m6} x GHZ x 10 seeds | 3800 |
-| `rq5_policies` | RQ5 | S2 x {ghz, dj} x {strict, backfill} x {greedy, half} x 30 seeds | 4560 |
+| `rq1_rq2_rq4` | RQ1, RQ2, RQ4 | S1-S4 x {ghz, dj, qftentangled, grover} x 30 seeds | 10560 |
+| `rq2_crosstalk` | RQ2 | S2 x {ghz, dj} x kappa {1, 2, 3, 5} x 30 seeds | 5280 |
+| `rq3_scaling` | RQ3 | n {4, 8, 16, 32, 64} x clusters {m2, m3, m4, m6} x GHZ x 10 seeds | 4400 |
+| `rq5_policies` | RQ5 | S2 x {ghz, dj} x {strict, backfill} x {greedy, half} x {gate, wire} cuts x 30 seeds | 10560 |
 
-Each design is run for all 19 algorithms.
+Each design is run for all 22 algorithms.
 
 ## Running on a laptop
 
@@ -86,6 +91,27 @@ python experiments/summarize.py experiments/results/local/runs.csv
 ```
 
 ## Running the full suite on a server
+
+### Quick path: `run_full.sh`
+
+Commit first (the script refuses uncommitted changes to code, matrix or models), then on
+the server:
+
+```bash
+git clone <repo> && cd Simulation_Quantum_Scheduling
+SETUP=1 nohup bash experiments/run_full.sh > run_full.out 2>&1 &   # first time: creates the env
+nohup bash experiments/run_full.sh > run_full.out 2>&1 &           # later runs, or to resume
+```
+
+It checks the environment and the trained models, runs `pytest` and the smoke suite, records
+the hardware in `environment.txt` (Section 6 needs CPU, RAM and OS), runs the suite with one
+retry pass over failed runs, then `summarize.py` and `analyze.py`, and packs the results into
+`experiments/results/full_<timestamp>.tar.gz`. Settings are environment variables (`WORKERS`,
+`EXPERIMENTS`, `TIMEOUT`, `THREADS`, `PACK_JSON`, ...; see the script's header). Each run is
+limited to one OpenMP/BLAS/Rayon thread by default, so parallel runs do not oversubscribe the
+CPU and `schedule_latency` stays comparable; the simulated results are the same either way.
+
+The steps below are what the script does, for running them by hand.
 
 ### 1. Environment
 
@@ -120,7 +146,7 @@ Sizing:
   reconstruction is O(4^n)) and `rq3_scaling` with 64 jobs (QGroup's MILP). Budget 2-3 GB
   per worker.
 - **Time.** Wall time per run, measured on the development laptop (Ryzen 5 5600H, 4
-  runs in parallel, seed 1) for all 19 algorithms:
+  runs in parallel, seed 1) for the first 19 algorithms:
 
   | Case | Typical run | Slowest runs |
   |---|---|---|
@@ -136,10 +162,19 @@ Sizing:
   - Algorithms that cut more often (CutAndShoot, FFD_v2, ResourceAware, Adaptive_FFD)
     add to that.
   - The learned algorithms cost 1.5-4.6 s of model loading per run (`setup_time`).
-  - MILQ uses most of its MILP time limit at 64 jobs (180 s of latency).
+  - MILQ uses most of its MILP time limit at 64 jobs (180 s of latency), and can hit the
+    full 300 s limit on 8 `qftentangled` jobs (S2, seed 1: 300 s; seed 2: 3.5 s).
 
-  Extrapolated from these runs, the whole `full` suite takes roughly 175 core-hours,
-  about 6-7 hours on 30 workers. About a third of that is `rq1_rq2_rq4`'s S4 DJ block.
+  - Greedy and Random run as fast as FFD. NoTaDS cuts every circuit and runs the pieces
+    one at a time, so its runs take 2-3x FFD's (S2 GHZ about 40 s; 64 jobs on m6 187 s,
+    7 s of it ILP latency); it was measured after the table above.
+
+  - Wire cuts (half of `rq5_policies`) make the algorithms that cut every circuit about
+    5x slower to execute (8 subexperiments and overhead 16 per wire against 6 and 9 per
+    CNOT).
+
+  Extrapolated from these runs, the whole `full` suite takes roughly 270-320 core-hours,
+  about 9-11 hours on 30 workers. About a third of that is `rq1_rq2_rq4`'s S4 DJ block.
 - **Timeout.** 1800 s per run (`--timeout` overrides). A run that times out is recorded
   as FAILED with reason `timeout` and is retried on the next invocation.
 
@@ -214,6 +249,29 @@ The groups come from the copy of `matrix.yaml` saved next to `runs.csv`, or from
 
 Averages of time and fidelity only cover succeeded jobs, so read them with `success_rate`.
 
+### 6. Tests and figures
+
+```bash
+python experiments/analyze.py experiments/results/full/runs.csv
+```
+
+writes to `analysis/` next to `runs.csv`. The main experiment is the suite's first experiment
+without `grid` or `vary` (`rq1_rq2_rq4`; `--experiment` overrides). Blocks are workload
+instances (scenario x benchmark x seed).
+
+| Output | Paper | Content |
+|---|---|---|
+| `cd.csv`, `cd/<group>__<metric>.pdf` | RQ1, RQ4 | Friedman p, average ranks and Nemenyi CD per group x benchmark (`all` = pooled) x metric; critical-difference diagrams |
+| `nemenyi.csv` | RQ1 | Pairwise Nemenyi p-values (pooled over benchmarks) |
+| `wilcoxon.csv` | RQ1, RQ2 | Planned pairs (`analysis.planned_pairs` in `matrix.yaml`): Wilcoxon signed-rank, Holm over the pairs of a metric, effect size r, wins/ties/losses; pooled and per benchmark |
+| `spearman.csv` | RQ2 | Fidelity against utilization, crosstalk exposure, cutting overhead, makespan: pooled over runs, and within each workload instance |
+| `pareto.csv`, `pareto_overall.pdf`, `pareto_panels.pdf` | RQ2 | Makespan-fidelity fronts: per-workload normalised overall, and per scenario x benchmark |
+| `factor_effects.csv`, `rank_stability.csv` | RQ2 (kappa), RQ5 | Paired change against the default setting (kappa = 2, strict/greedy) with Wilcoxon p; Kendall tau of the ranking against the default one |
+| `scaling.csv`, `scaling_slopes.csv`, `scaling_<metric>.pdf` | RQ3 | Means per n x cluster, log-log slope of latency in n, heatmaps |
+| `gantt.pdf` | RQ1 | One workload (`analysis.gantt` in `matrix.yaml`) for a few algorithms, redrawn from `json/` |
+
+Every figure is written as PDF (for LaTeX) and PNG.
+
 ## Changing the matrix
 
 Edit `matrix.yaml`; every key maps onto `SimulationConfig` (see `configs/default_batch.yaml`):
@@ -222,6 +280,9 @@ Edit `matrix.yaml`; every key maps onto `SimulationConfig` (see `configs/default
 - `defaults`: algorithms, shots, scheduling (including `algorithm_params`) and execution settings, timeout;
 - `machine_sets`, `scenarios`, `benchmarks` (`max_qubits: fit` caps jobs at the largest
   machine of the cluster);
+- `scheduling.cut_type` (`gate` by default; `wire`, `auto`) can be varied like any other
+  setting, e.g. `vary: {scheduling.cut_type: [gate, wire, auto]}`. It changes mandatory cuts
+  and the algorithms that cut every circuit (FFD_v2, CutAndShoot, NoTaDS) only;
 - `suites`: lists of experiments with `scenarios` (or a `grid` of `num_jobs` x `machines`),
   `benchmarks`, `seeds` (`"1-30"` or a list), optional `vary` (dotted config paths, all
   combinations) and optional `algorithms`.

@@ -27,6 +27,8 @@ The [`source/algorithm/`](.) directory hosts scheduling algorithms for the quant
   - [`fidelity_gnn.py`](heuristic/fidelity_gnn.py): FidelityGNN, Fulginiti et al., arXiv:2609.09980 (GNN-predicted fidelity vs load share, Eq. 3; `predictor="exact"` until a model is trained).
   - [`scim_milq_rl.py`](heuristic/scim_milq_rl.py): SCIM_MILQ_RL, the PPO agent of SCIM MILQ (Cut/Move/Swap/Terminate on an FFD timeslot schedule). Needs a trained policy.
   - [`drlq.py`](heuristic/drlq.py): DRLQ, Nguyen et al., IEEE CLOUD 2024 (Rainbow DQN task placement on the QSimPy env). Needs a trained network.
+  - [`notads.py`](heuristic/notads.py): NoTaDS, Bhoumik et al., arXiv:2309.06005 (cut every circuit, ILP placement on noise score under a per-device time bound).
+  - [`baselines.py`](heuristic/baselines.py): Greedy (earliest-free fitting machine) and Random reference baselines.
   - [`qfor.py`](heuristic/qfor.py): QFOR, Nguyen et al., ACM TQC 2026 (PPO, calibrated fidelity vs time reward). Needs a trained policy.
   - [`learning/`](learning/): models, gym environments and checkpoint loading of the learned algorithms.
   - [`qcoem.py`](heuristic/qcoem.py): QCOEM (NSGA-II/III over task-to-QPU assignments + AASF selection, Pham et al., arXiv:2607.25358).
@@ -98,6 +100,13 @@ cut_jobs = SchedulingCutterHelper.cut_jobs(scheduler_job, target_qubits=max_capa
 if SchedulingCutterHelper.can_cut(job):
     sub_jobs = SchedulingCutterHelper.cut_job(job, cluster_sizes=[slack, remainder])
 ```
+
+`cut_job` and `estimate_cut` always cut two-qubit gates into exactly the sizes given.
+`cut_to_fit(job, max_width)` (and `cut_jobs`) only promise pieces of at most `max_width`
+qubits, and follow `scheduling.cut_type`: `gate`, `wire` (LO wire cuts, qiskit-addon-cutting's
+`find_cuts` + `cut_wires`) or `auto` (the cheaper of both). A wire cut adds a qubit, so use
+these only where any number and size of pieces up to `max_width` is fine; `estimate_fit`
+costs such a cut without generating it.
 
 ---
 

@@ -400,6 +400,11 @@ I.~Fulginiti, A.~Tudisco, S.~Zammuto, P.~Hopf, D.~Volpe, H.~Seidl, G.~Turvani,
   (2026).
 \newblock \href {http://arxiv.org/abs/2609.09980} {\path{arXiv:2609.09980}}.
 
+\bibitem{brenner2023optimal}
+L.~Brenner, C.~Piveteau, D.~Sutter, Optimal wire cutting with classical
+  communication (2023).
+\newblock \href {http://arxiv.org/abs/2302.03366} {\path{arXiv:2302.03366}}.
+
 \bibitem{quetschlich2023mqtbench}
 N.~Quetschlich, L.~Burgholzer, R.~Wille, {MQT Bench}: Benchmarking software and
   design automation tools for quantum computing, Quantum 7 (2023) 1062.

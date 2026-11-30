@@ -259,7 +259,11 @@ class ResourceAware:
         """Subcircuits of the job, its cut count, and the new subcircuits if it was cut here."""
         if not whole:  # already cut by PreSchedulePhase
             info = next(iter(members.values())).job_information
-            overhead = info.parent_job.cutting_overhead if info.parent_job is not None else 0.0
+            parent = info.parent_job
+            context = getattr(parent, "cutting_context", None) if parent is not None else None
+            if context is not None and getattr(context, "num_cuts", 0):
+                return members, context.num_cuts, None   # exact, also for wire cuts (overhead 16)
+            overhead = parent.cutting_overhead if parent is not None else 0.0
             return members, self._cuts_from_overhead(overhead), None
         if not self.allow_cutting or not SchedulingCutterHelper.can_cut(members[unit]):
             return None, 0, None

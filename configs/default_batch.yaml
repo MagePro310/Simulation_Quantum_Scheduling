@@ -24,6 +24,7 @@ machines:
 scheduling:
   cutting_policy: "greedy"  # 'greedy' (max capacity packing) or 'half' (balanced partition)
   max_subexperiments: 216   # Cut budget: max QPD subexperiments per subcircuit (6 per cut CNOT); over budget = skip optional cut / reject oversized job
+  cut_type: "gate"          # mandatory cuts and cut-everything algorithms: 'gate', 'wire' (LO wire cuts) or 'auto' (find_cuts over both)
   algorithm_params:         # constructor arguments per algorithm name
     FidelityGNN: {predictor: gnn}   # trained GNN (models/FidelityGNN/); "exact" = its Eq. 1 labels
 

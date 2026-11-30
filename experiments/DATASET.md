@@ -50,15 +50,15 @@ default budget of 216 subexperiments per subcircuit.
 | dj | 8 | 12 | 7 | 7 | [5, 3]: 3 cuts, 216 subexp (ok) | [7, 1]: 1 cuts, 6 subexp (ok) |
 | dj | 9 | 12 | 8 | 8 | [5, 4]: 4 cuts, 1296 subexp (rejected) | [7, 2]: 2 cuts, 36 subexp (ok) |
 | dj | 10 | 14 | 9 | 9 | [5, 5]: 5 cuts, 7776 subexp (rejected) | [7, 3]: 3 cuts, 216 subexp (ok) |
-| qft | 2 | 5 | 2 | 2 | fits | fits |
-| qft | 3 | 6 | 3 | 3 | fits | fits |
-| qft | 4 | 8 | 6 | 4 | fits | fits |
-| qft | 5 | 10 | 10 | 5 | fits | fits |
-| qft | 6 | 12 | 15 | 6 | [5, 1]: 5 cuts, 7776 subexp (rejected) | fits |
-| qft | 7 | 14 | 21 | 7 | [5, 2]: 10 cuts, ~10^7 subexp (rejected) | fits |
-| qft | 8 | 16 | 28 | 8 | [5, 3]: 15 cuts, ~10^11 subexp (rejected) | [7, 1]: 7 cuts, 279936 subexp (rejected) |
-| qft | 9 | 18 | 36 | 9 | [5, 4]: 20 cuts, ~10^15 subexp (rejected) | [7, 2]: 14 cuts, ~10^10 subexp (rejected) |
-| qft | 10 | 20 | 45 | 10 | [5, 5]: 25 cuts, ~10^19 subexp (rejected) | [7, 3]: 21 cuts, ~10^16 subexp (rejected) |
+| qftentangled | 2 | 7 | 3 | 2 | fits | fits |
+| qftentangled | 3 | 8 | 5 | 3 | fits | fits |
+| qftentangled | 4 | 10 | 9 | 4 | fits | fits |
+| qftentangled | 5 | 12 | 14 | 5 | fits | fits |
+| qftentangled | 6 | 14 | 20 | 6 | [5, 1]: 6 cuts, 46656 subexp (rejected) | fits |
+| qftentangled | 7 | 16 | 27 | 7 | [5, 2]: 11 cuts, ~10^8 subexp (rejected) | fits |
+| qftentangled | 8 | 18 | 35 | 8 | [5, 3]: 16 cuts, ~10^12 subexp (rejected) | [7, 1]: 8 cuts, ~10^6 subexp (rejected) |
+| qftentangled | 9 | 20 | 44 | 9 | [5, 4]: 21 cuts, ~10^16 subexp (rejected) | [7, 2]: 15 cuts, ~10^11 subexp (rejected) |
+| qftentangled | 10 | 22 | 54 | 10 | [5, 5]: 26 cuts, ~10^20 subexp (rejected) | [7, 3]: 22 cuts, ~10^17 subexp (rejected) |
 | grover | 2 | 8 | 1 | 2 | fits | fits |
 | grover | 3 | 17 | 6 | 3 | fits | fits |
 | grover | 4 | 99 | 50 | 4 | fits | fits |

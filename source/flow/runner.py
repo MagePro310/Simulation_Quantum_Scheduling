@@ -74,6 +74,7 @@ def run_pipeline(
         algorithm=algo_instance,
         exceed_cutting_policy=cutting_policy,
         max_subexperiments=resolved_config.scheduling.max_subexperiments,
+        cut_type=resolved_config.scheduling.cut_type,
     )
     schedule_result = schedule_phase.execute(input_job, machines_set, capture_result_schedule)
 

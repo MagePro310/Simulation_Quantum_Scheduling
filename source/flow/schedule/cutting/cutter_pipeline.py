@@ -3,12 +3,21 @@
 import itertools
 import math
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 from qiskit import QuantumCircuit
 from qiskit.quantum_info import PauliList
-from qiskit_addon_cutting import generate_cutting_experiments, partition_problem
+from qiskit_addon_cutting import (
+    DeviceConstraints,
+    OptimizationParameters,
+    cut_wires,
+    expand_observables,
+    find_cuts,
+    generate_cutting_experiments,
+    partition_problem,
+)
 
 from source.flow.schedule.cutting.cut_placement import CutBudgetExceeded, CutPlan, plan_cut
 from source.models.job import JobInfo
@@ -16,6 +25,37 @@ from source.models.job import JobInfo
 
 def _label_name(index: int) -> str:
     return chr(65 + index) if index < 26 else f"P{index}"
+
+
+# Cut types (scheduling.cut_type). "gate": two-qubit gate cuts only, subcircuit sizes
+# fixed by the caller (plan_cut). "wire": LO wire cuts only. "auto": qiskit-addon-cutting's
+# cut finder over LO gate and wire cuts, or the exact gate cut if that is cheaper.
+# Wire cuts are LO (no classical communication between subcircuits): the upstream piece
+# measures the cut qubit, the downstream piece prepares a fresh one (the `Move` QPD,
+# 8 terms, overhead 16 per wire).
+CUT_TYPES = ("gate", "wire", "auto")
+# Seed of find_cuts' search, so a cut is reproducible
+FIND_CUTS_SEED = 0
+
+
+@dataclass(frozen=True)
+class FitPlan:
+    """A cut whose subcircuits each fit `max_width` qubits, and what it costs.
+
+    kind is "gate" (plan_cut on caller sizes) or "lo" (find_cuts, possibly with wire cuts).
+    num_subexperiments is what every subcircuit runs: the product of the QPD terms of all
+    cuts (6 per CNOT, 8 per wire), as generate_cutting_experiments produces them.
+    A wire cut adds a qubit, so the widths of an "lo" plan can sum to more than the circuit's.
+    """
+
+    kind: str
+    overhead: float
+    num_subexperiments: int
+    num_cuts: int
+    num_wire_cuts: int
+    widths: tuple[int, ...]
+    gate_sizes: tuple[int, ...] | None = None
+    cut_circuit: QuantumCircuit | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass
@@ -31,6 +71,8 @@ class CuttingContext:
     partition_labels: list[str]
     overhead: float = 0.0
     sub_results: dict[str, Any] = field(default_factory=dict)
+    num_cuts: int = 0          # cut gates and wires (QPD bases)
+    num_wire_cuts: int = 0
 
 
 class CircuitCutter:
@@ -131,6 +173,131 @@ class CircuitCutter:
         return plan.overhead if plan is not None else 0.0
 
     # -------------------------------------------------------------------------
+    # Cuts that only need every subcircuit to fit a width (gate, wire or both)
+    # -------------------------------------------------------------------------
+
+    def plan_to_fit(
+        self,
+        parent_job: JobInfo,
+        max_width: int,
+        gate_sizes: list[int] | None,
+        cut_type: str,
+    ) -> FitPlan | None:
+        """Cheapest cut into subcircuits of at most `max_width` qubits (None if none found).
+
+        "gate" is the exact gate cut into `gate_sizes`; "wire" asks find_cuts for wire cuts
+        only; "auto" takes the cheaper (fewest subexperiments, then lowest overhead) of the
+        exact gate cut and find_cuts over gate and wire cuts. find_cuts' result is checked:
+        a subcircuit wider than max_width or a library error discards it.
+        """
+        if cut_type not in CUT_TYPES:
+            raise ValueError(f"cut_type must be one of {CUT_TYPES}, got {cut_type!r}.")
+        if parent_job.circuit is None:
+            return None
+        clean_circuit = self._prepare_clean_circuit(parent_job.circuit)
+        candidates: list[FitPlan] = []
+        if cut_type in ("gate", "auto") and gate_sizes and sum(gate_sizes) == clean_circuit.num_qubits:
+            plan = plan_cut(clean_circuit, list(gate_sizes))
+            candidates.append(FitPlan(
+                kind="gate", overhead=plan.overhead, num_subexperiments=plan.num_subexperiments,
+                num_cuts=plan.num_cuts, num_wire_cuts=0, widths=tuple(gate_sizes), gate_sizes=tuple(gate_sizes),
+            ))
+        if cut_type in ("wire", "auto"):
+            plan = self._lo_plan(clean_circuit, max_width, gate_lo=cut_type == "auto")
+            if plan is not None:
+                candidates.append(plan)
+        if not candidates:
+            return None
+        return min(candidates, key=lambda p: (p.num_subexperiments, p.overhead, p.kind != "gate"))
+
+    def cut_to_fit(
+        self,
+        parent_job: JobInfo,
+        max_width: int,
+        gate_sizes: list[int] | None,
+        cut_type: str,
+        max_subexperiments: int | None = None,
+    ) -> dict[str, JobInfo]:
+        """Cut a circuit so every subcircuit fits `max_width` qubits (see plan_to_fit).
+
+        Raises:
+            CutBudgetExceeded: If no such cut exists or it needs more subexperiments than
+                the budget. Checked before any subexperiment is generated.
+        """
+        plan = self.plan_to_fit(parent_job, max_width, gate_sizes, cut_type)
+        if plan is None:
+            raise CutBudgetExceeded(
+                f"no {cut_type} cut of {parent_job.job_name} into subcircuits of <= {max_width} qubits"
+            )
+        if max_subexperiments is not None and plan.num_subexperiments > max_subexperiments:
+            raise CutBudgetExceeded(
+                f"cutting {parent_job.job_name} into subcircuits of <= {max_width} qubits ({cut_type}) needs "
+                f"{plan.num_subexperiments} subexperiments ({plan.num_cuts} cuts, {plan.num_wire_cuts} of them "
+                f"wire cuts) > budget {max_subexperiments}"
+            )
+        if plan.kind == "gate":
+            return self.cut_by_partition_sizes(parent_job, list(plan.gate_sizes), max_subexperiments)
+        return self._cut_lo_plan(parent_job, plan)
+
+    def _lo_plan(self, clean_circuit: QuantumCircuit, max_width: int, gate_lo: bool) -> FitPlan | None:
+        """find_cuts' cut (LO wire cuts, and gate cuts if gate_lo), or None if unusable."""
+        try:
+            cut_circuit, metadata = find_cuts(
+                clean_circuit,
+                OptimizationParameters(seed=FIND_CUTS_SEED, gate_lo=gate_lo, wire_lo=True),
+                DeviceConstraints(qubits_per_subcircuit=max_width),
+            )
+            partitioned = partition_problem(cut_wires(cut_circuit))
+        except Exception:  # the library's search or transforms can fail on some circuits
+            return None
+        widths = tuple(sub.num_qubits for sub in partitioned.subcircuits.values())
+        if len(widths) < 2 or max(widths) > max_width:
+            return None
+        bases = list(partitioned.bases)
+        return FitPlan(
+            kind="lo",
+            overhead=float(math.prod(b.overhead for b in bases)),
+            num_subexperiments=int(math.prod(len(b.maps) for b in bases)),
+            num_cuts=len(bases),
+            num_wire_cuts=sum(1 for inst in cut_circuit.data if inst.operation.name == "cut_wire"),
+            widths=widths,
+            cut_circuit=cut_circuit,
+        )
+
+    def _cut_lo_plan(self, parent_job: JobInfo, plan: FitPlan) -> dict[str, JobInfo]:
+        """Generate the subcircuits of a find_cuts plan, observables expanded to the new wires."""
+        clean_circuit = self._prepare_clean_circuit(parent_job.circuit)
+        observables, all_z_strings = self._build_computational_observables(clean_circuit.num_qubits)
+        expanded = cut_wires(plan.cut_circuit)
+        partitioned = partition_problem(
+            expanded, observables=expand_observables(observables, clean_circuit, expanded),
+        )
+        # Library labels are integers; children are named A, B, ... like gate cuts
+        letters = {label: _label_name(index) for index, label in enumerate(partitioned.subcircuits)}
+        relabelled = SimpleNamespace(
+            subcircuits={letters[k]: v for k, v in partitioned.subcircuits.items()},
+            subobservables={letters[k]: v for k, v in partitioned.subobservables.items()},
+            bases=partitioned.bases,
+        )
+        subexperiments, coefficients = generate_cutting_experiments(
+            relabelled.subcircuits, relabelled.subobservables, num_samples=np.inf,
+        )
+        overhead = self._calculate_overhead(relabelled)
+        parent_job.cutting_overhead = overhead
+        children = self._build_child_jobs(
+            parent_job=parent_job,
+            clean_circuit=clean_circuit,
+            partitioned=relabelled,
+            subexperiments=subexperiments,
+            coefficients=coefficients,
+            partition_labels=list(relabelled.subcircuits),
+            overhead=overhead,
+            all_z_strings=all_z_strings,
+        )
+        parent_job.cutting_context.num_wire_cuts = plan.num_wire_cuts
+        return children
+
+    # -------------------------------------------------------------------------
     # Dedicated Sub-functions (Single Responsibility)
     # -------------------------------------------------------------------------
 
@@ -198,6 +365,7 @@ class CircuitCutter:
             coefficients=coefficients,
             partition_labels=partition_labels,
             overhead=overhead,
+            num_cuts=len(list(getattr(partitioned, "bases", []) or [])),
         )
         parent_job.cutting_context = context
 

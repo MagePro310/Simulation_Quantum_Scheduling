@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# =====================================================================
+# Run the paper's full experiment suite on a compute server, end to end:
+# environment check -> tests -> smoke suite -> full suite (with retries)
+# -> summarize.py -> analyze.py -> one archive to copy back.
+#
+# Usage (from anywhere; the script finds the repository root):
+#
+#   bash experiments/run_full.sh                      # everything, default settings
+#   WORKERS=30 bash experiments/run_full.sh           # set the parallelism
+#   EXPERIMENTS="rq3_scaling rq5_policies" bash experiments/run_full.sh   # a subset
+#   SETUP=1 bash experiments/run_full.sh              # also create the conda env first
+#
+# Run it detached so a dropped SSH session does not stop it:
+#
+#   nohup bash experiments/run_full.sh > run_full.out 2>&1 &
+#   tail -f run_full.out
+#
+# or inside tmux/screen. It is safe to re-run: run_experiments.py skips runs
+# already SUCCESS in runs.csv and retries FAILED ones, so an interrupted run
+# resumes where it stopped.
+#
+# Settings (environment variables):
+#   WORKERS        parallel runs (default: physical cores - 2, at least 1)
+#   CONDA_ENV      conda environment (default: scquan)
+#   SUITE          suite of matrix.yaml (default: full)
+#   OUT            output directory (default: experiments/results/<SUITE>)
+#   EXPERIMENTS    space-separated experiment names (default: all of the suite)
+#   TIMEOUT        seconds per run (default: matrix.yaml's defaults.timeout)
+#   RETRIES        extra passes over FAILED runs (default: 1)
+#   THREADS        threads per run for OpenMP/BLAS/Rayon (default: 1; empty = library
+#                  defaults). One thread keeps 30 parallel runs from oversubscribing the
+#                  CPU and makes schedule_latency comparable across runs; the simulated
+#                  results are identical either way (seeded).
+#   SETUP=1        create the conda env and install requirements before running
+#   SKIP_TESTS=1   skip pytest
+#   SKIP_SMOKE=1   skip the smoke suite
+#   ALLOW_DIRTY=1  run with uncommitted source changes (rows get git_commit "-dirty")
+#   PACK_JSON=1    include json/ (per-batch records, needed for Gantt redraws) in the archive
+# =====================================================================
+
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+CONDA_ENV="${CONDA_ENV:-scquan}"
+SUITE="${SUITE:-full}"
+OUT="${OUT:-experiments/results/$SUITE}"
+EXPERIMENTS="${EXPERIMENTS:-}"
+TIMEOUT="${TIMEOUT:-}"
+RETRIES="${RETRIES:-1}"
+THREADS="${THREADS-1}"
+STAMP="$(date +%Y%m%d_%H%M%S)"
+
+physical_cores() {
+    local n
+    n=$(lscpu -p=Core,Socket 2>/dev/null | grep -v '^#' | sort -u | wc -l)
+    [[ "$n" -gt 0 ]] 2>/dev/null || n=$(nproc 2>/dev/null || echo 2)
+    echo "$n"
+}
+if [[ -z "${WORKERS:-}" ]]; then
+    WORKERS=$(( $(physical_cores) - 2 ))
+    (( WORKERS < 1 )) && WORKERS=1
+fi
+
+mkdir -p "$OUT"
+LOG="$OUT/run_full_$STAMP.log"
+exec > >(tee -a "$LOG") 2>&1
+
+step() { printf '\n==== [%s] %s ====\n' "$(date '+%F %T')" "$*"; }
+die()  { printf '\nERROR: %s\n' "$*"; exit 1; }
+
+# ---------------------------------------------------------------------
+step "Conda environment: $CONDA_ENV"
+CONDA_BASE="$(conda info --base 2>/dev/null || true)"
+for candidate in "$CONDA_BASE" "$HOME/miniconda3" "$HOME/anaconda3" "$HOME/miniforge3" "/opt/conda"; do
+    if [[ -n "$candidate" && -f "$candidate/etc/profile.d/conda.sh" ]]; then
+        # shellcheck disable=SC1091
+        source "$candidate/etc/profile.d/conda.sh"
+        break
+    fi
+done
+command -v conda >/dev/null || die "conda not found; install Miniconda or put conda on PATH"
+set +u    # conda's activate/deactivate hooks reference unset variables
+
+if [[ "${SETUP:-0}" == "1" ]]; then
+    if ! conda env list | awk '{print $1}' | grep -qx "$CONDA_ENV"; then
+        conda create -n "$CONDA_ENV" python=3.12 -y || die "conda create failed"
+    fi
+    conda activate "$CONDA_ENV" || die "cannot activate $CONDA_ENV"
+    pip install -r requirements.txt && pip install -e . || die "pip install failed"
+else
+    conda activate "$CONDA_ENV" || die "cannot activate $CONDA_ENV (run with SETUP=1 to create it)"
+fi
+set -u
+
+python - <<'EOF' || die "Python environment check failed"
+import sys
+assert sys.version_info[:2] == (3, 12), f"Python 3.12 required, found {sys.version.split()[0]}"
+import qiskit, qiskit_aer, qiskit_addon_cutting, mqt.bench, numpy, scipy
+print("python", sys.version.split()[0], "| qiskit", qiskit.__version__, "| aer", qiskit_aer.__version__,
+      "| cutting", qiskit_addon_cutting.__version__, "| numpy", numpy.__version__, "| scipy", scipy.__version__)
+import torch, stable_baselines3, torch_geometric
+print("torch", torch.__version__, "| sb3", stable_baselines3.__version__, "| pyg", torch_geometric.__version__)
+EOF
+
+if [[ -n "$THREADS" ]]; then
+    export OMP_NUM_THREADS="$THREADS" OPENBLAS_NUM_THREADS="$THREADS" MKL_NUM_THREADS="$THREADS" \
+           NUMEXPR_NUM_THREADS="$THREADS" RAYON_NUM_THREADS="$THREADS"
+fi
+
+# ---------------------------------------------------------------------
+step "Repository state"
+COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
+echo "commit $COMMIT"
+if [[ -n "$(git status --porcelain -- source experiments/*.py experiments/matrix.yaml models configs requirements.txt 2>/dev/null)" ]]; then
+    git status --short -- source experiments/*.py experiments/matrix.yaml models configs requirements.txt
+    [[ "${ALLOW_DIRTY:-0}" == "1" ]] || die "uncommitted changes in code, matrix or models: commit them (or ALLOW_DIRTY=1)"
+    echo "WARNING: running with uncommitted changes (ALLOW_DIRTY=1)"
+fi
+for model in models/FidelityGNN/model.pt models/SCIM_MILQ_RL/model.zip models/QFOR/model.zip; do
+    [[ -f "$model" ]] || die "missing trained model $model (see experiments/train/README.md)"
+done
+ls -d models/DRLQ/machines_*/ >/dev/null 2>&1 || die "missing DRLQ models in models/DRLQ/machines_<N>/"
+
+# The hardware the paper's Section 6 must report
+{
+    echo "date: $(date -Is)"
+    echo "host: $(hostname)"
+    echo "commit: $COMMIT"
+    echo "os: $(. /etc/os-release 2>/dev/null && echo "$PRETTY_NAME") / kernel $(uname -r)"
+    echo "cpu: $(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -1)"
+    echo "sockets: $(lscpu 2>/dev/null | sed -n 's/^Socket(s):[[:space:]]*//p') | physical cores: $(physical_cores) | logical CPUs: $(nproc)"
+    echo "memory: $(free -g 2>/dev/null | awk '/^Mem:/ {print $2 " GiB"}')"
+    echo "workers: $WORKERS | threads per run: ${THREADS:-library default} | timeout: ${TIMEOUT:-matrix default}"
+    python -c "import sys; print('python:', sys.version.split()[0])"
+    pip freeze 2>/dev/null | grep -iE '^(qiskit|qiskit-aer|qiskit-ibm-runtime|qiskit-addon-cutting|mqt.bench|numpy|scipy|torch|torch.geometric|torch_geometric|stable.baselines3|gymnasium|highspy|pymoo)=='
+} > "$OUT/environment.txt"
+cat "$OUT/environment.txt"
+
+# Memory sizing (README: budget 2-3 GB per worker for S4 and 64-job runs)
+MEM_GB=$(free -g 2>/dev/null | awk '/^Mem:/ {print $2}')
+if [[ -n "$MEM_GB" ]] && (( MEM_GB < WORKERS * 2 )); then
+    echo "WARNING: ${MEM_GB} GiB RAM for $WORKERS workers (< 2 GiB each); consider WORKERS=$(( MEM_GB / 2 ))"
+fi
+
+# ---------------------------------------------------------------------
+if [[ "${SKIP_TESTS:-0}" != "1" ]]; then
+    step "Test suite"
+    python -m pytest tests -q -x || die "tests failed; fix them before a long run"
+fi
+
+if [[ "${SKIP_SMOKE:-0}" != "1" && "$SUITE" != "smoke" ]]; then
+    step "Smoke suite (pipeline check)"
+    python experiments/run_experiments.py --suite smoke --workers "$WORKERS" \
+        --out "$OUT/smoke_check" || die "smoke suite failed; see $OUT/smoke_check/logs/"
+fi
+
+# ---------------------------------------------------------------------
+ARGS=(--suite "$SUITE" --workers "$WORKERS" --out "$OUT")
+[[ -n "$TIMEOUT" ]] && ARGS+=(--timeout "$TIMEOUT")
+for experiment in $EXPERIMENTS; do ARGS+=(--experiment "$experiment"); done
+
+step "Plan"
+python experiments/run_experiments.py "${ARGS[@]}" --dry-run || die "cannot expand suite $SUITE"
+
+STATUS=1
+for (( attempt = 0; attempt <= RETRIES; attempt++ )); do
+    if (( attempt == 0 )); then step "Running suite $SUITE"; else step "Retry pass $attempt over FAILED runs"; fi
+    python experiments/run_experiments.py "${ARGS[@]}"
+    STATUS=$?
+    (( STATUS == 0 )) && break
+done
+
+# ---------------------------------------------------------------------
+step "Summarize and analyze"
+python experiments/summarize.py "$OUT/runs.csv" > "$OUT/summarize_stdout.txt" || die "summarize.py failed"
+head -5 "$OUT/summarize_stdout.txt"
+python experiments/analyze.py "$OUT/runs.csv" || die "analyze.py failed"
+
+python - "$OUT/runs.csv" <<'EOF'
+import csv, sys
+from collections import Counter
+latest = {}
+with open(sys.argv[1], newline="", encoding="utf-8") as f:
+    for row in csv.DictReader(f):
+        latest[row["run_id"]] = row
+status = Counter(r["process_status"] for r in latest.values())
+print(f"runs: {len(latest)}  " + "  ".join(f"{k}: {v}" for k, v in sorted(status.items())))
+failed = [r for r in latest.values() if r["process_status"] != "SUCCESS"]
+reasons = Counter((r["algorithm"], (r["error_message"] or "")[:40]) for r in failed)
+for (algorithm, reason), count in reasons.most_common(15):
+    print(f"  FAILED {count:5d}  {algorithm:15s} {reason}")
+EOF
+
+# ---------------------------------------------------------------------
+step "Archive"
+ARCHIVE="$(dirname "$OUT")/$(basename "$OUT")_${STAMP}.tar.gz"
+CONTENT=(runs.csv summary.csv ranks.csv group_ranks.csv matrix.yaml environment.txt analysis
+         summarize_stdout.txt "$(basename "$LOG")")
+[[ "${PACK_JSON:-0}" == "1" ]] && CONTENT+=(json)
+EXISTING=()
+for item in "${CONTENT[@]}"; do [[ -e "$OUT/$item" ]] && EXISTING+=("$item"); done
+tar -czf "$ARCHIVE" -C "$OUT" "${EXISTING[@]}" && echo "wrote $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
+echo "copy back with: scp $(hostname):$(realpath "$ARCHIVE") ."
+
+if (( STATUS != 0 )); then
+    echo "Finished with FAILED runs (listed above); re-run this script to retry them."
+    exit 1
+fi
+echo "Finished: all runs succeeded."

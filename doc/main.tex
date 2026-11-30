@@ -89,11 +89,11 @@
             country={Việt Nam}}
 
 \begin{abstract}
-Các nhà cung cấp dịch vụ điện toán lượng tử trên đám mây hiện vận hành nhiều bộ xử lý lượng tử (QPU) có dung lượng qubit nhỏ và mức nhiễu khác nhau. Họ phải phục vụ một lượng lớn mạch lượng tử do người dùng gửi lên. Hai kỹ thuật được kỳ vọng sẽ giúp tăng thông lượng là đa chương trình (multi-programming), tức nhiều mạch cùng chia sẻ một QPU, và cắt mạch (circuit cutting), tức tách một mạch lớn thành các mạch con vừa với phần cứng. Tuy vậy, chúng biến việc lập lịch thành một bài toán đa mục tiêu: rút ngắn thời gian hoàn thành và tăng mức sử dụng tài nguyên thường phải đổi bằng độ trung thực (fidelity) thấp hơn và chi phí lấy mẫu tăng theo hàm mũ. Các giải thuật lập lịch hiện có được đề xuất rời rạc, mỗi công trình dùng một workload, một tập metric và một bộ giả thiết riêng. Vì vậy, đến nay vẫn chưa có câu trả lời thực nghiệm đáng tin cậy cho câu hỏi giải thuật nào phù hợp với điều kiện nào. Bài báo này trình bày một nghiên cứu đánh giá hiệu suất có hệ thống cho bài toán lập lịch \emph{tĩnh}, trong đó một lô job được phân bổ trên một lô máy. Chúng tôi so sánh 19 giải thuật thuộc bốn họ phương pháp (heuristic, tối ưu chính xác, metaheuristic và học tăng cường): bốn heuristic cơ sở (FFD, hai biến thể có cắt mạch và LPT) cùng 15 giải thuật được cài đặt lại từ 14 công trình đã công bố. Các giải thuật này gồm những bộ lập lịch lô trên cụm QPU không đồng nhất, như QGroup, QuFlex, MILQ, SCIM MILQ, QCOEM và Cut\&Shoot, và những bộ lập lịch trực tuyến được nạp cả lô tại thời điểm $0$, như Qonductor, QOS, DRLQ và QFOR. Mọi giải thuật được đánh giá trên cùng một môi trường mô phỏng sự kiện rời rạc có tính tái lập, với các backend mô phỏng nhiễu của IBM, cùng workload và cùng một bộ metric bao phủ thời gian, chất lượng lượng tử, mức sử dụng tài nguyên, chi phí cắt mạch và mức phơi nhiễm nhiễu xuyên kênh. Kết quả trên \todo{số} kịch bản và \todo{số} seed cho thấy \todo{phát hiện chính 1} và \todo{phát hiện chính 2}. Từ các kết quả này, chúng tôi đề xuất một bộ hướng dẫn lựa chọn giải thuật theo đặc trưng workload và mục tiêu vận hành. Mã nguồn và toàn bộ dữ liệu thực nghiệm được công bố công khai.
+Các nhà cung cấp dịch vụ điện toán lượng tử trên đám mây hiện vận hành nhiều bộ xử lý lượng tử (QPU) có dung lượng qubit nhỏ và mức nhiễu khác nhau. Họ phải phục vụ một lượng lớn mạch lượng tử do người dùng gửi lên. Hai kỹ thuật được kỳ vọng sẽ giúp tăng thông lượng là đa chương trình (multi-programming), tức nhiều mạch cùng chia sẻ một QPU, và cắt mạch (circuit cutting), tức tách một mạch lớn thành các mạch con vừa với phần cứng. Tuy vậy, chúng biến việc lập lịch thành một bài toán đa mục tiêu: rút ngắn thời gian hoàn thành và tăng mức sử dụng tài nguyên thường phải đổi bằng độ trung thực (fidelity) thấp hơn và chi phí lấy mẫu tăng theo hàm mũ. Các giải thuật lập lịch hiện có được đề xuất rời rạc, mỗi công trình dùng một workload, một tập metric và một bộ giả thiết riêng. Vì vậy, đến nay vẫn chưa có câu trả lời thực nghiệm đáng tin cậy cho câu hỏi giải thuật nào phù hợp với điều kiện nào. Bài báo này trình bày một nghiên cứu đánh giá hiệu suất có hệ thống cho bài toán lập lịch \emph{tĩnh}, trong đó một lô job được phân bổ trên một lô máy. Chúng tôi so sánh 22 giải thuật thuộc bốn họ phương pháp (heuristic, tối ưu chính xác, metaheuristic và học tăng cường): bốn heuristic cơ sở (FFD, hai biến thể có cắt mạch và LPT), hai mốc tham chiếu (Greedy và Random) cùng 16 giải thuật được cài đặt lại từ 15 công trình đã công bố. Các giải thuật này gồm những bộ lập lịch lô trên cụm QPU không đồng nhất, như QGroup, QuFlex, MILQ, SCIM MILQ, QCOEM, NoTaDS và Cut\&Shoot, và những bộ lập lịch trực tuyến được nạp cả lô tại thời điểm $0$, như Qonductor, QOS, DRLQ và QFOR. Mọi giải thuật được đánh giá trên cùng một môi trường mô phỏng sự kiện rời rạc có tính tái lập, với các backend mô phỏng nhiễu của IBM, cùng workload và cùng một bộ metric bao phủ thời gian, chất lượng lượng tử, mức sử dụng tài nguyên, chi phí cắt mạch và mức phơi nhiễm nhiễu xuyên kênh. Kết quả trên \todo{số} kịch bản và \todo{số} seed cho thấy \todo{phát hiện chính 1} và \todo{phát hiện chính 2}. Từ các kết quả này, chúng tôi đề xuất một bộ hướng dẫn lựa chọn giải thuật theo đặc trưng workload và mục tiêu vận hành. Mã nguồn và toàn bộ dữ liệu thực nghiệm được công bố công khai.
 \end{abstract}
 
 \begin{highlights}
-\item So sánh có hệ thống 19 giải thuật lập lịch tĩnh cho cụm QPU (15 cài đặt lại từ 14 công trình) trên cùng một nền tảng.
+\item So sánh có hệ thống 22 giải thuật lập lịch tĩnh cho cụm QPU (16 cài đặt lại từ 15 công trình) trên cùng một nền tảng.
 \item Bộ 8 metric thống nhất gồm thời gian, fidelity, mức sử dụng và chi phí cắt mạch.
 \item Cắt mạch chủ động làm tăng mức sử dụng nhưng \todo{tác động lên fidelity}.
 \item \todo{Phát hiện về LPT/QGroup so với các biến thể FFD theo makespan}.
@@ -124,13 +124,13 @@ Bài báo này lấp khoảng trống đó bằng một nghiên cứu đánh gi�
   \item \RQ{1} -- \emph{Hiệu năng thời gian:} Các giải thuật khác nhau thế nào về makespan, thời gian quay vòng và thời gian chờ?
   \item \RQ{2} -- \emph{Đánh đổi chất lượng và chi phí:} Đa chương trình và cắt mạch ảnh hưởng thế nào đến fidelity và chi phí lấy mẫu của từng giải thuật?
   \item \RQ{3} -- \emph{Khả năng mở rộng:} Thứ hạng của các giải thuật thay đổi thế nào khi số job, số máy và kích thước mạch tăng? Chi phí ra quyết định của chúng tăng ra sao?
-  \item \RQ{4} -- \emph{Độ nhạy theo workload:} Cấu trúc mạch (GHZ, QFT, DJ, Grover) ảnh hưởng thế nào đến kết luận?
-  \item \RQ{5} -- \emph{Độ nhạy theo chính sách:} Chính sách hàng đợi (\emph{strict} hay \emph{backfill}) và chính sách cắt bắt buộc (\emph{greedy} hay \emph{half}) tác động thế nào đến kết quả?
+  \item \RQ{4} -- \emph{Độ nhạy theo workload:} Cấu trúc mạch (GHZ, QFT trên trạng thái GHZ, DJ, Grover) ảnh hưởng thế nào đến kết luận?
+  \item \RQ{5} -- \emph{Độ nhạy theo chính sách:} Chính sách hàng đợi (\emph{strict} hay \emph{backfill}), chính sách cắt bắt buộc (\emph{greedy} hay \emph{half}) và loại cắt (cắt cổng hay cắt dây) tác động thế nào đến kết quả?
 \end{itemize}
 
 \noindent Các đóng góp chính của bài báo gồm:
 \begin{enumerate}
-  \item \textbf{Một phép đánh giá thực nghiệm có hệ thống} cho 19 giải thuật lập lịch tĩnh thuộc bốn họ phương pháp: heuristic, tối ưu chính xác (DP, MILP), metaheuristic (tìm kiếm phân tán, NSGA-II) và học tăng cường. Trong đó có bốn heuristic cơ sở (\algo{FFD}, \algo{FFD\_v2}, \algo{Adaptive\_FFD}, \algo{LPT}) và 15 giải thuật được cài đặt lại từ 14 công trình, chia thành hai tầng theo mức khớp với bài toán lô trên cụm QPU không đồng nhất (\cref{tab:algos}). Mỗi bản cài đặt ghi rõ các điểm lệch so với bài gốc. Việc so sánh được thực hiện trên \todo{số} kịch bản với \todo{số} seed và có kiểm định thống kê theo từng tầng.
+  \item \textbf{Một phép đánh giá thực nghiệm có hệ thống} cho 22 giải thuật lập lịch tĩnh thuộc bốn họ phương pháp: heuristic, tối ưu chính xác (DP, ILP, MILP), metaheuristic (tìm kiếm phân tán, NSGA-II) và học tăng cường. Trong đó có bốn heuristic cơ sở (\algo{FFD}, \algo{FFD\_v2}, \algo{Adaptive\_FFD}, \algo{LPT}), hai mốc tham chiếu (\algo{Greedy}, \algo{Random}) và 16 giải thuật được cài đặt lại từ 15 công trình, chia thành hai tầng theo mức khớp với bài toán lô trên cụm QPU không đồng nhất (\cref{tab:algos}). Mỗi bản cài đặt ghi rõ các điểm lệch so với bài gốc. Việc so sánh được thực hiện trên \todo{số} kịch bản với \todo{số} seed và có kiểm định thống kê theo từng tầng.
   \item \textbf{Một phương pháp đánh giá công bằng và tái lập được.} Mọi giải thuật dùng chung một môi trường mô phỏng sự kiện rời rạc, cùng workload và cùng bộ metric được định nghĩa hình thức. Mỗi lần chạy được gắn dấu vân tay workload và thông tin môi trường phần mềm.
   \item \textbf{Các phát hiện định lượng} về đánh đổi giữa makespan, mức sử dụng, fidelity và chi phí cắt mạch, cùng các điều kiện mà ở đó thứ hạng giữa các giải thuật đảo chiều.
   \item \textbf{Một bộ hướng dẫn lựa chọn giải thuật} cho người vận hành cụm QPU, dựa trên đặc trưng workload và mục tiêu tối ưu.
@@ -338,7 +338,7 @@ QRLQ~\cite{phan2026qrlq} & arXiv 2026 & O & C & -- & -- & t, \$ & R & AS & $\cir
 Ni và cs.~\cite{ni2026advanced} & Comput. Netw. 2026 & T & M & -- & PT & t, U & H, R & AS & $\circ$ \\
 \midrule
 \multicolumn{10}{@{}l}{\textit{Nhóm D -- Lập lịch kết hợp cắt mạch và thực thi phân tán}} \\
-NoTaDS~\cite{bhoumik2023notads} & arXiv 2023 & T & C & -- & P & F, t & E, H & NS & $\circleddash$ \\
+\textbf{NoTaDS}~\cite{bhoumik2023notads} & arXiv 2023 & T & C & -- & P & F, t & E, H & NS & $\bullet$ \\
 FitCut~\cite{kan2024fitcut} & QCE 2024 & T & C & -- & P & U, t & H & NS & $\circleddash$ \\
 Cut\&Shoot~\cite{bisicchia2024cutshoot} & QCE 2024 & T & C & -- & P, Sh & F, t & H & NS & $\bullet$ \\
 Ferrari và cs.~\cite{ferrari2024execution} & QCE 2024 & T & M & -- & PT & t & H & AS & $\circ$ \\
@@ -348,7 +348,7 @@ Dehaini và cs.~\cite{dehaini2025deadline} & arXiv 2025 & T & C & \checkmark & A
 QuMod~\cite{kulkarni2026qumod} & arXiv 2026 & O & M & \checkmark & A (LO/LOCC) & t, F & E, H & AS & $\circleddash$ \\
 \textbf{Howe và cs.}~\cite{howe2026resource} & arXiv 2026 & T/O & C & $\circ$ & A & t, F & H & NS, HW & $\bullet$ \\
 \midrule
-\textbf{Nghiên cứu này} & -- & T & C & \checkmark & P, A, Sh & t, F, U, $\gamma$ & H, E, M, R & NS & 19 giải thuật \\
+\textbf{Nghiên cứu này} & -- & T & C & \checkmark & P, A, Sh & t, F, U, $\gamma$ & H, E, M, R & NS & 22 giải thuật \\
 \bottomrule
 \end{tabular}
 \end{table*}
@@ -382,7 +382,7 @@ Nghiên cứu này không đề xuất thêm một giải thuật lập lịch m
   \item so sánh nhiều họ giải thuật trên cùng workload, kèm kiểm định thống kê (G1, G4);
   \item cơ chế dấu vân tay thí nghiệm và mã nguồn mở (G5).
 \end{itemize}
-Mọi công trình tương thích với bài toán tĩnh trên cụm QPU độc lập đều có thể cài đặt vào môi trường này qua giao diện giải thuật chung (\cref{sec:algorithms}). Mười bốn công trình như vậy đã được cài đặt lại và đánh giá (đánh dấu $\bullet$ trong \cref{tab:lit}). Các công trình còn đánh dấu $\circleddash$ là hướng mở rộng tự nhiên (\cref{sec:conclusion}): NoTaDS và FitCut cắt mạch như một bước tiền xử lý, còn Dehaini và cộng sự và QuMod cần cắt có trao đổi cổ điển (LOCC) giữa các QPU, điều môi trường hiện chưa mô hình hoá.
+Mọi công trình tương thích với bài toán tĩnh trên cụm QPU độc lập đều có thể cài đặt vào môi trường này qua giao diện giải thuật chung (\cref{sec:algorithms}). Mười lăm công trình như vậy đã được cài đặt lại và đánh giá (đánh dấu $\bullet$ trong \cref{tab:lit}). Các công trình còn đánh dấu $\circleddash$ là hướng mở rộng tự nhiên (\cref{sec:conclusion}). Đóng góp chính của FitCut là thủ tục cắt theo cộng đồng từ dưới lên; trong môi trường này mọi giải thuật dùng chung một thủ tục chọn vị trí cắt (\cref{subsec:cutting}), nên chỉ phần lập lịch của nó có thể được đưa vào, và phần đó không đại diện cho công trình. Dehaini và cộng sự và QuMod cần cắt có trao đổi cổ điển (LOCC) giữa các QPU, điều môi trường hiện chưa mô hình hoá; Dehaini và cộng sự còn cần hạn chót cho từng yêu cầu, điều workload tĩnh của chúng tôi không có.
 
 %% =====================================================================
 \section{Phát biểu bài toán lập lịch tĩnh}
@@ -418,6 +418,8 @@ Phân hoạch kích thước chỉ cố định \emph{số} qubit của mỗi jo
 
 Mỗi job con chạy tất cả $\rho_j=\prod_{g\in\mathcal{G}^{\mathrm{cut}}_j}\rho_g$ thí nghiệm con của phân rã QPD, với $\rho_g=6$ cho CNOT. Với các mạch tương tác dày đặc như QFT hay Grover, mọi cách gán đều cắt nhiều cổng, nên $\rho_j$ và $\gamma_j$ tăng vọt (QFT $6$ qubit chia $(5,1)$ cần $6^5$ thí nghiệm con). Vì vậy môi trường đặt một \emph{ngân sách cắt} $\rho_{\max}$ (mặc định $216=6^3$). Phép cắt chủ động vượt ngân sách bị bỏ qua và job chạy nguyên vẹn. Job vượt dung lượng mọi máy mà không cắt được trong ngân sách bị \emph{từ chối}: nó nhận trạng thái \textsc{Failed} kèm lý do, và được tính vào số job thất bại.
 
+\paragraph{Cắt dây} Ngoài cắt cổng, môi trường hỗ trợ cắt dây không trao đổi cổ điển giữa các mạch con (LO)~\cite{peng2020simulating,brenner2023optimal}: mạch con phía trước đo qubit bị cắt, mạch con phía sau khởi tạo một qubit mới, theo phân rã QPD của thao tác \texttt{Move} trong \texttt{qiskit-addon-cutting}, với $\gamma=16$ và $\rho=8$ thí nghiệm con cho mỗi dây. Vị trí cắt do bộ tìm vết cắt \texttt{find\_cuts} của thư viện chọn, với ràng buộc mỗi mạch con không vượt $Q^\star$ qubit; kết quả được kiểm tra lại, và phép cắt bị coi là không khả thi nếu có mạch con vượt ràng buộc hoặc thư viện báo lỗi. Vì mỗi nhát cắt dây thêm một qubit vào tổng số qubit của các mạch con, cắt dây không cho được phân hoạch kích thước cố định $\boldsymbol{\sigma}_j$; nó chỉ được dùng ở những chỗ chỉ cần mọi mạch con vừa $Q^\star$, tức phép cắt bắt buộc và các giải thuật cắt mọi mạch (\algo{FFD\_v2}, \algo{CutAndShoot}, \algo{NoTaDS}), còn các giải thuật cắt theo kích thước định trước (\algo{Adaptive\_FFD}, \algo{QuFlex}, \algo{SCIM\_MILQ\_Meta}, \algo{ResourceAware}) luôn cắt cổng. Loại cắt là một nhân tố của \RQ{5}; các thí nghiệm khác dùng cắt cổng. Cắt dây có trao đổi cổ điển (LOCC)~\cite{brenner2023optimal}, rẻ hơn nhưng buộc hai mạch con phải chạy theo thứ tự hoặc đồng thời, không được hỗ trợ.
+
 \subsection{Biến quyết định và ràng buộc}
 Một lịch $S$ gồm ba thành phần:
 \begin{enumerate}
@@ -446,7 +448,7 @@ Bài toán có bản chất đa mục tiêu. Các mục tiêu chính gồm: cự
 \label{sec:algorithms}
 %% =====================================================================
 
-Chúng tôi đánh giá 19 giải thuật, chia thành ba nhóm (\cref{tab:algos}). Nhóm \emph{cơ sở} gồm bốn heuristic của chính môi trường: \algo{FFD}, hai biến thể có cắt mạch và \algo{LPT}. \emph{Tầng 1} gồm chín giải thuật từ các công trình giải đúng bài toán của chúng tôi, tức lập lịch một lô job trên cụm QPU độc lập không đồng nhất ($D1=T$, $D2=C$ trong \cref{tab:lit}). \emph{Tầng 2} gồm sáu bộ lập lịch trực tuyến cho cùng mô hình cụm; chúng được nạp cả lô tại thời điểm $0$ theo thứ tự đến. Mỗi giải thuật từ công trình đã công bố được cài đặt lại từ bài báo và, nếu có, từ mã nguồn của tác giả; mọi giá trị bài gốc bỏ ngỏ và mọi điểm lệch được ghi lại trong mã nguồn và tóm tắt dưới đây. Các giải thuật có chung một giao diện: đầu vào là tập job và tập máy, đầu ra là một phép gán máy kèm thứ tự điều phối cho mọi job, có thể đã được thay thế bằng các job con nếu giải thuật quyết định cắt. Trước khi bất kỳ giải thuật nào được gọi, mọi job vượt dung lượng máy lớn nhất đều được cắt bắt buộc theo chính sách đã cấu hình. Nhờ vậy, các giải thuật luôn nhận cùng một đầu vào.
+Chúng tôi đánh giá 22 giải thuật, chia thành ba nhóm (\cref{tab:algos}). Nhóm \emph{cơ sở} gồm bốn heuristic của chính môi trường (\algo{FFD}, hai biến thể có cắt mạch và \algo{LPT}) và hai mốc tham chiếu (\algo{Greedy}, \algo{Random}). \emph{Tầng 1} gồm mười giải thuật từ các công trình giải đúng bài toán của chúng tôi, tức lập lịch một lô job trên cụm QPU độc lập không đồng nhất ($D1=T$, $D2=C$ trong \cref{tab:lit}). \emph{Tầng 2} gồm sáu bộ lập lịch trực tuyến cho cùng mô hình cụm; chúng được nạp cả lô tại thời điểm $0$ theo thứ tự đến. Mỗi giải thuật từ công trình đã công bố được cài đặt lại từ bài báo và, nếu có, từ mã nguồn của tác giả; mọi giá trị bài gốc bỏ ngỏ và mọi điểm lệch được ghi lại trong mã nguồn và tóm tắt dưới đây. Các giải thuật có chung một giao diện: đầu vào là tập job và tập máy, đầu ra là một phép gán máy kèm thứ tự điều phối cho mọi job, có thể đã được thay thế bằng các job con nếu giải thuật quyết định cắt. Trước khi bất kỳ giải thuật nào được gọi, mọi job vượt dung lượng máy lớn nhất đều được cắt bắt buộc theo chính sách đã cấu hình. Nhờ vậy, các giải thuật luôn nhận cùng một đầu vào.
 
 \begin{table*}[t]
 \centering
@@ -462,6 +464,8 @@ Giải thuật & Nhóm & Họ / phương pháp & Cắt chủ động & Ước l�
 \algo{FFD\_v2} & CS & H: đóng thùng & Mọi job gốc & Thời lượng thô & Theo thùng & $O(n\,mR)$ + cắt \\
 \algo{Adaptive\_FFD} & CS & H: đóng thùng & Lấp phần trống, $\gamma\le\gamma_{\max}$ & Thời lượng thô & Theo thùng & $O(n\,mR)$ + cắt \\
 \algo{LPT} & CS & H: lập lịch danh sách & Không & Thời lượng thô & Không & $O(n\log n + nm)$ \\
+\algo{Greedy} & CS & H: máy rảnh sớm nhất & Không & Hiệu chuẩn & Không & $O(nm)$ \\
+\algo{Random} & CS & Chọn ngẫu nhiên & Không & Không & Không & $O(nm)$ \\
 \midrule
 \algo{QGroup}~\cite{orenstein2024qgroup} & T1 & E: DP + MILP & Không & Hiệu chuẩn & Theo workload & $O(n^3)$ + MILP \\
 \algo{QuFlex}~\cite{kulkarni2025quflex} & T1 & E: DP + MILP & Lấp khe trống nếu makespan giảm & Hiệu chuẩn & Theo workload & $O(n)$ lần lập lịch \\
@@ -472,6 +476,7 @@ Giải thuật & Nhóm & Họ / phương pháp & Cắt chủ động & Ước l�
 \algo{ResourceAware}~\cite{howe2026resource} & T1 & H: chấm điểm ba kế hoạch & Kế hoạch B/C & Hiệu chuẩn & Theo khe & $O(nm)$ mỗi kế hoạch \\
 \algo{FidelityGNN}~\cite{fulginiti2026fidelity} & T1 & H: fidelity dự đoán bằng GNN & Không & GNN & Không & $O(nm)$ + suy luận GNN \\
 \algo{CutAndShoot}~\cite{bisicchia2024cutshoot} & T1 & H: cắt + phân phối shot & Mọi job gốc & Không & Theo hàng đợi & $O(nm)$ + cắt \\
+\algo{NoTaDS}~\cite{bhoumik2023notads} & T1 & E: hai ILP & Mọi job gốc, chia đôi & Hiệu chuẩn & Không & 2 ILP, $\le 60$\,s mỗi ILP \\
 \midrule
 \algo{Qonductor}~\cite{giortamis2025qonductor} & T2 & M: NSGA-II & Không & Hiệu chuẩn & Không & $100\times\le 1000$ thế hệ \\
 \algo{QOS}~\cite{giortamis2025qos} & T2 & H: ghép cặp + cân bằng & Không & Hiệu chuẩn & Ghép cặp & $O(n^2 + nm)$ \\
@@ -533,6 +538,9 @@ gán máy, thứ tự điều phối và rào chắn giữa các thùng liên ti
 \subsection{Longest Processing Time first (\algo{LPT})}
 \algo{LPT} áp dụng quy tắc của Graham~\cite{graham1969bounds}. Job được sắp theo thời lượng ước lượng $\hat p_j$ giảm dần, với $\hat p_j$ tỉ lệ với $\mathrm{depth}(C_j)\cdot s_j\cdot r_j$, trong đó $r_j$ là số mạch thí nghiệm con mà job phải chạy ($r_j=6^{k}$ với một mạch con có $k$ nhát cắt CNOT, $r_j=1$ với job không cắt). Ước lượng này được tính trên mạch gốc trước biên dịch và không gồm thời gian chờ giữa các shot: các giải thuật chỉ dùng thông tin có sẵn trước khi biên dịch, còn thời lượng thực do môi trường đánh giá tính theo \cref{eq:duration}. Mỗi job được gán cho máy có thời điểm hoàn thành tích luỹ sớm nhất trong số các máy đủ dung lượng. Theo đúng mô hình $P\|\cmax$, mỗi máy xử lý một job tại một thời điểm: mỗi job phụ thuộc vào job liền trước trên cùng máy, nên lịch của \algo{LPT} là một chuỗi tuần tự trên từng máy. Vì pha thực thi tuân thủ đúng các ràng buộc của lịch, \algo{LPT} không được ghép đa chương trình. Trong nghiên cứu này, nó đóng vai trò mốc so sánh \emph{không ghép}, cho phép đo riêng lợi ích về makespan và cái giá về fidelity của đa chương trình ở các giải thuật còn lại. \algo{LPT} không cắt chủ động.
 
+\subsection{Mốc tham chiếu \algo{Greedy} và \algo{Random}}
+Hai mốc này không đến từ công trình nào; chúng neo phép so sánh. \algo{Greedy} gán mỗi job, theo thứ tự đến, cho máy đủ dung lượng sẽ rảnh sớm nhất, với thời điểm rảnh tăng thêm thời lượng của job trên máy đó theo \cref{eq:duration}. Đây là chính sách ``QNode rảnh sớm nhất'' mà DRLQ và QFOR dùng làm đường cơ sở, nên đặt nó vào cùng thực nghiệm cho phép kiểm chứng các khẳng định đó trên workload của chúng tôi. \algo{Random} gán mỗi job cho một máy đủ dung lượng được chọn đều ngẫu nhiên, với bộ sinh số có seed cố định. Cả hai chạy mỗi máy một job tại một thời điểm theo thứ tự đến, như các giải thuật Tầng 2, và không cắt chủ động. Một giải thuật không vượt được \algo{Random} trên một metric là không khai thác được thông tin gì của workload cho metric đó.
+
 \subsection{\algo{QGroup}}
 \algo{QGroup}~\cite{orenstein2024qgroup} gồm bốn bước:
 \begin{enumerate}
@@ -554,7 +562,7 @@ Chúng tôi cài đặt theo đúng các mô hình của bài báo gốc. Thời
 Các phần shot được xếp vào hàng đợi của từng máy theo thứ tự đến (rồi theo thứ tự trong lô), và các mảnh của cùng một job cha được giữ liền nhau. \algo{CutAndShoot} không đặt ràng buộc phụ thuộc giữa các job, nên bộ điều phối được phép ghép các phần liên tiếp trong hàng đợi vào cùng một lô khi còn đủ dung lượng. So với công cụ gốc có hai khác biệt: (i) vị trí cắt được chọn bằng cùng thủ tục với các giải thuật khác (\cref{subsec:cutting}) thay vì bộ tìm vị trí cắt của PennyLane; (ii) chỉ chính sách chia \emph{fair} được cài đặt, vì các chính sách dựa trên khoảng cách Hellinger hay MISE cần các lần chạy hiệu chuẩn trước, điều không có trong bài toán tĩnh.
 
 \subsection{Các giải thuật Tầng 1 khác}
-Ngoài \algo{QGroup} và \algo{CutAndShoot}, Tầng 1 gồm bảy giải thuật. ``Hiệu chuẩn'' dưới đây nghĩa là ước lượng tính trên mạch đã biên dịch cho từng máy, đúng như môi trường biên dịch khi thực thi, từ dữ liệu hiệu chuẩn của backend: xác suất thành công là tích $(1-\varepsilon)$ trên mọi phép toán, còn thời lượng là thời lượng thực thi theo \cref{eq:duration} trừ khi bài gốc định nghĩa khác.
+Ngoài \algo{QGroup} và \algo{CutAndShoot}, Tầng 1 gồm tám giải thuật. ``Hiệu chuẩn'' dưới đây nghĩa là ước lượng tính trên mạch đã biên dịch cho từng máy, đúng như môi trường biên dịch khi thực thi, từ dữ liệu hiệu chuẩn của backend: xác suất thành công là tích $(1-\varepsilon)$ trên mọi phép toán, còn thời lượng là thời lượng thực thi theo \cref{eq:duration} trừ khi bài gốc định nghĩa khác.
 
 \paragraph{\algo{QuFlex}} Kulkarni và cộng sự~\cite{kulkarni2025quflex} mở rộng \algo{QGroup} bằng cắt mạch thích ứng theo workload. Bước tạo lịch phân nhóm bằng quy hoạch động của \algo{QGroup} với chi phí $d(g)=\infty$ nếu $\sum_{j\in g}q_j>Q$, ngược lại $\max_{j\in g}T_j/\min_{j\in g}T_j-1$, rồi lần lượt đặt cặp (nhóm, máy) có thời điểm hoàn thành cộng makespan MILP nhỏ nhất. Vòng lặp chính duyệt các job theo máy và theo nhóm, thử phép cắt hai phần có ít thí nghiệm con nhất trong ngân sách, và chấp nhận nó nếu số mạch con không vượt số khe trống $N_{\text{slots}}=\sum_m\sum_{g\in S(m)}\lfloor(Q_m-\sum_{j\in g}q_j)/Q_{\max\_\text{sub}}\rfloor$; quá trình lặp đến khi không còn job nào được cắt. Bài không công bố mã nguồn. Điểm lệch: $Q$ của hàm chi phí nhóm là dung lượng máy lớn nhất (các máy của bài gốc đều có từ 127 qubit); điểm chọn máy giữ hạng $-\ln\min\mathrm{EPST}$ của \algo{QGroup} như phần mô tả bằng lời của bài, dù mã giả không có; và một phép cắt chỉ được giữ nếu makespan ước lượng theo mô hình thời gian của môi trường giảm. Điều kiện cuối thể hiện mục tiêu ``cải thiện makespan'' mà bài nêu: chỉ riêng điều kiện khe trống sẽ cắt cả job 2 qubit thành $[1,1]$ với thời gian chạy gấp $9$ lần, và mô hình của \algo{QGroup}, trong đó $d=1{,}8$\,s mỗi lần đổi workload lấn át thời lượng cổng, không thấy chi phí thí nghiệm con của phép cắt.
 
@@ -567,6 +575,8 @@ Ngoài \algo{QGroup} và \algo{CutAndShoot}, Tầng 1 gồm bảy giải thuật
 \paragraph{\algo{ResourceAware}} Howe và cộng sự~\cite{howe2026resource} xét từng job theo thứ tự đến và chọn một trong ba kế hoạch: chạy nguyên vẹn, cắt rồi chạy tuần tự các mạch con trên một QPU, hoặc cắt rồi phân tán chúng lên một tập con của $k$ QPU tốt nhất. Kế hoạch có điểm (Eq.~2 của bài) thấp nhất được chọn; điểm gồm thời gian chờ và thực thi cùng các khoản phạt fidelity, điều phối và chất lượng. Bài không công bố mã hay hằng số, nên mọi trọng số ($1$; $\delta_F=\delta_w=0{,}1$; $\delta_C=0{,}05$\,s/QPU; $k=3$) là lựa chọn của chúng tôi.
 
 \paragraph{\algo{FidelityGNN}} Fulginiti và cộng sự~\cite{fulginiti2026fidelity} gán mỗi job, theo thứ tự đến, cho thiết bị cực đại $w\hat f_{c,d}-(1-w)s_d$, trong đó $s_d$ là tỉ lệ job đã gán cho thiết bị $d$ trong lượt này (Eq.~3) và $w=0{,}7$ là mặc định trong mã nguồn của tác giả. Fidelity $\hat f_{c,d}$ được một mạng nơ-ron đồ thị dự đoán từ DAG cổng của mạch, theo đúng kiến trúc trong bài; mạng được huấn luyện lại cho các backend của chúng tôi (\cref{subsec:learned}). Trên mỗi thiết bị, các job chạy theo fidelity dự đoán giảm dần, mỗi lần một job.
+
+\paragraph{\algo{NoTaDS}} Bhoumik và cộng sự~\cite{bhoumik2023notads} cắt mọi mạch, kể cả mạch vừa một thiết bị, rồi đặt mỗi mạch con lên đúng một thiết bị bằng một ILP: biến $X_{ij}$ chỉ xét các thiết bị đủ qubit, mỗi mạch con được đặt đúng một lần, tổng $\eta_i t_i X_{ij}$ trên mỗi thiết bị không vượt $\tau_j$, và hàm mục tiêu cực tiểu $\sum X_{ij} Q_{ij} A_i$, trong đó $\eta_i$ là số thí nghiệm con, $t_i$ là thời lượng theo mô hình tầng của bài ($t_1=1$ cho tầng chỉ có cổng một qubit, $t_2=10$ cho tầng có cổng hai qubit), $Q_{ij}$ là điểm nhiễu của mạch con trên thiết bị và $A_i$ là diện tích (số qubit nhân độ sâu hai qubit) đã chuẩn hoá. Mỗi thiết bị chạy tuần tự các mạch con của nó. Bài gốc đặt $\tau_j=\tau_{\min}=\max_i \eta_i t_i$ và luôn dùng nhiều thiết bị hơn số mạch con; với một lô nhiều job hơn số máy, giá trị này không khả thi, nên chúng tôi giải trước một ILP cực tiểu $\tau$ chung dưới cùng các ràng buộc, rồi giải ILP của bài với $\tau_j$ bằng giá trị đó. Khi số máy không ít hơn số mạch con, cách này cho đúng $\tau_{\min}$ của bài. Các điểm lệch khác: $Q_{ij}$ là $1-\prod(1-\varepsilon)$ trên mạch đã biên dịch cho thiết bị, đúng đại lượng mà điểm mapomatic của bài đo, thay vì tìm layout bằng mapomatic; mỗi mạch được chia đôi như mã nguồn của tác giả, bằng cắt cổng (thủ tục chung của môi trường, \cref{subsec:cutting}) thay cho cắt dây của bài gốc, và trong cùng ngân sách cắt với các giải thuật khác; ILP được giải bằng HiGHS thay cho CPLEX, giới hạn $60$\,s mỗi ILP.
 
 \subsection{Các giải thuật Tầng 2}
 Sáu giải thuật sau được thiết kế cho job đến liên tục. Chúng tôi nạp toàn bộ lô tại $t=0$ theo thứ tự đến, nên mỗi giải thuật ra quyết định trên cùng đầu vào như Tầng 1. Trừ \algo{QOS}, mỗi QPU chạy một job tại một thời điểm, như trong các bài gốc.
@@ -745,11 +755,11 @@ Backend & Qubit & Kết nối & Lỗi CX TB & Lỗi đo TB \\
 Chúng tôi dùng bốn họ mạch từ MQT Bench có cấu trúc khác nhau:
 \begin{itemize}
   \item GHZ: độ sâu nhỏ, tương tác dạng chuỗi;
-  \item QFT: độ sâu lớn, tương tác toàn phần;
+  \item QFT trên trạng thái GHZ (\texttt{qftentangled}): độ sâu lớn, tương tác toàn phần;
   \item Deutsch--Jozsa (DJ): nông, hướng oracle;
   \item Grover: sâu, có lặp.
 \end{itemize}
-QFT áp lên trạng thái $|0\cdots0\rangle$ cho phân bố đầu ra gần đều, và nhiễu cũng kéo phân bố về gần đều, nên fidelity của QFT luôn xấp xỉ $0{,}99$ bất kể giải thuật. Vì vậy QFT được dùng cho các metric thời gian và chi phí cắt, còn phân tích fidelity dựa trên các họ có đầu ra tập trung. \todo{Cân nhắc thay QFT bằng \texttt{qftentangled} hoặc QPE cho \RQ{2}.}
+Chúng tôi không dùng QFT thuần: áp lên trạng thái $|0\cdots0\rangle$, nó cho phân bố đầu ra đều tuyệt đối, và nhiễu cũng kéo phân bố về phân bố đều, nên fidelity Hellinger của nó bằng $1$ với mọi giải thuật. \texttt{qftentangled} áp QFT lên trạng thái GHZ: cấu trúc tương tác vẫn toàn phần như QFT, nhưng phân bố đầu ra không đều (fidelity Hellinger của phân bố lý tưởng so với phân bố đều chỉ khoảng $0{,}81$ với $3$--$7$ qubit). Thang fidelity của họ này vì vậy hẹp hơn GHZ và DJ (có sàn khoảng $0{,}81$ thay vì $2^{-q}$), nên khi so sánh giữa các họ, chúng tôi dùng thứ hạng thay vì giá trị tuyệt đối.
 Sự khác nhau về số cổng hai qubit giữa các họ trực tiếp quyết định chi phí cắt và mức suy giảm fidelity. Mỗi job yêu cầu $s_j = 1024$ shot. Kích thước mạch được lấy đều trong $[q_{\min}, q_{\max}]$, với các giá trị cho trong \cref{tab:scenarios}.
 
 \subsection{Ma trận kịch bản}
@@ -778,11 +788,11 @@ S4 -- mạch lớn      & 12 & 4 & $[4,10]$ & 43\% \\
   \item \RQ{2}: phân tích $\overline{F}$, $\Gamma$ và mức phơi nhiễm xuyên kênh; xây dựng biên Pareto giữa $\cmax$ và $\overline{F}$; phân tích độ nhạy của $\overline{F}$ và thứ hạng giải thuật theo $\kappa\in\{1,2,3,5\}$ trên S2 với GHZ và DJ.
   \item \RQ{3}: quét $n\in\{4,8,16,32,64\}$ và $m\in\{2,3,4,6\}$ ($m=6$ thêm Lima và Quito) với GHZ, kích thước $[2,6]$ và $10$ seed; đo $\cmax$, $U$ và độ trễ lập lịch.
   \item \RQ{4}: lặp lại \RQ{1}--\RQ{2} trên bốn họ benchmark. Với các họ tương tác dày đặc, kích thước mạch được chọn để không cần cắt bắt buộc; nếu không, tỉ lệ job bị từ chối được báo cáo cùng các metric khác.
-  \item \RQ{5}: thiết kế giai thừa đầy đủ $\{\text{strict},\text{backfill}\}\times\{\text{greedy},\text{half}\}$ trên S2 với GHZ và DJ.
+  \item \RQ{5}: thiết kế giai thừa đầy đủ $\{\text{strict},\text{backfill}\}\times\{\text{greedy},\text{half}\}\times\{\text{cắt cổng},\text{cắt dây}\}$ trên S2 với GHZ và DJ.
 \end{itemize}
 
 \subsection{Phân tích thống kê}
-Vì phân phối của các metric thường không chuẩn, chúng tôi dùng kiểm định phi tham số theo khuyến nghị của Demšar~\cite{demsar2006statistical}. Kiểm định Friedman~\cite{friedman1937ranks} được dùng để so sánh đồng thời các giải thuật trên các khối (kịch bản $\times$ seed), một lần cho cả 19 giải thuật và một lần cho từng nhóm (cơ sở, Tầng 1, Tầng 2; \cref{tab:algos}), vì so sánh trong cùng một tầng mới cho biết công trình nào giải tốt hơn cùng một bài toán. Nếu bác bỏ giả thuyết không, chúng tôi dùng kiểm định hậu nghiệm Nemenyi và biểu diễn kết quả bằng biểu đồ khác biệt tới hạn (critical difference). Với các so sánh cặp có chủ đích, ví dụ \algo{Adaptive\_FFD} so với \algo{FFD}, chúng tôi dùng kiểm định Wilcoxon có dấu hạng~\cite{wilcoxon1945individual} với hiệu chỉnh Holm, kèm cỡ hiệu ứng $r$. Mức ý nghĩa là $\alpha=0.05$.
+Vì phân phối của các metric thường không chuẩn, chúng tôi dùng kiểm định phi tham số theo khuyến nghị của Demšar~\cite{demsar2006statistical}. Kiểm định Friedman~\cite{friedman1937ranks} được dùng để so sánh đồng thời các giải thuật trên các khối (kịch bản $\times$ seed), một lần cho cả 22 giải thuật và một lần cho từng nhóm (cơ sở, Tầng 1, Tầng 2; \cref{tab:algos}), vì so sánh trong cùng một tầng mới cho biết công trình nào giải tốt hơn cùng một bài toán. Nếu bác bỏ giả thuyết không, chúng tôi dùng kiểm định hậu nghiệm Nemenyi và biểu diễn kết quả bằng biểu đồ khác biệt tới hạn (critical difference). Với các so sánh cặp có chủ đích, ví dụ \algo{Adaptive\_FFD} so với \algo{FFD}, chúng tôi dùng kiểm định Wilcoxon có dấu hạng~\cite{wilcoxon1945individual} với hiệu chỉnh Holm, kèm cỡ hiệu ứng $r$. Mức ý nghĩa là $\alpha=0.05$.
 
 \subsection{Môi trường thực nghiệm}
 \label{subsec:setup}
@@ -888,7 +898,7 @@ Giải thuật & $\overline{F}$ & $\Gamma$ & Số job bị cắt \\
 \small
 \begin{tabular}{@{}lcccc@{}}
 \toprule
-Giải thuật & GHZ & QFT & DJ & Grover \\
+Giải thuật & GHZ & QFT-E & DJ & Grover \\
 \midrule
 \algo{FFD}          & \tbd & \tbd & \tbd & \tbd \\
 \algo{FFD\_v2}      & \tbd & \tbd & \tbd & \tbd \\
@@ -916,24 +926,24 @@ $p$-value Friedman  & \tbd & \tbd & \tbd & \tbd \\
 
 \begin{table}[t]
 \centering
-\caption{Thay đổi tương đối của $\cmax$ (\%) khi chuyển từ \emph{strict} sang \emph{backfill}, và từ \emph{greedy} sang \emph{half}.}
+\caption{Thay đổi tương đối của $\cmax$ (\%) khi chuyển từ \emph{strict} sang \emph{backfill}, từ \emph{greedy} sang \emph{half}, và từ cắt cổng sang cắt dây.}
 \label{tab:rq5}
 \small
-\begin{tabular}{@{}lcc@{}}
+\begin{tabular}{@{}lccc@{}}
 \toprule
-Giải thuật & strict$\to$backfill & greedy$\to$half \\
+Giải thuật & strict$\to$backfill & greedy$\to$half & cổng$\to$dây \\
 \midrule
-\algo{FFD}          & \tbd & \tbd \\
-\algo{FFD\_v2}      & \tbd & \tbd \\
-\algo{Adaptive\_FFD}& \tbd & \tbd \\
-\algo{LPT}          & \tbd & \tbd \\
-\algo{QGroup}       & \tbd & \tbd \\
-\algo{CutAndShoot}  & \tbd & \tbd \\
+\algo{FFD}          & \tbd & \tbd & \tbd \\
+\algo{FFD\_v2}      & \tbd & \tbd & \tbd \\
+\algo{Adaptive\_FFD}& \tbd & \tbd & \tbd \\
+\algo{LPT}          & \tbd & \tbd & \tbd \\
+\algo{QGroup}       & \tbd & \tbd & \tbd \\
+\algo{CutAndShoot}  & \tbd & \tbd & \tbd \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\todo{Nhận xét: backfill có lợi nhiều nhất cho những giải thuật nào, chẳng hạn những giải thuật mà rào chắn giữa các thùng gây tắc đầu hàng; chính sách half so với greedy ảnh hưởng thế nào đến $\Gamma$ và $\overline{F}$.}
+\todo{Nhận xét: backfill có lợi nhiều nhất cho những giải thuật nào, chẳng hạn những giải thuật mà rào chắn giữa các thùng gây tắc đầu hàng; chính sách half so với greedy ảnh hưởng thế nào đến $\Gamma$ và $\overline{F}$; cắt dây (LO, $\gamma=16$ mỗi dây) đắt hơn cắt cổng ($\gamma=9$ mỗi CNOT) bao nhiêu với các giải thuật cắt mọi mạch, và có trường hợp nào cắt dây có lợi hay không.}
 
 %% =====================================================================
 \section{Thảo luận}
@@ -959,7 +969,7 @@ Với bài toán đa mục tiêu, một kết quả quan trọng là cấu trúc
 Tình huống & Khuyến nghị \\
 \midrule
 Ưu tiên makespan, độ sâu mạch chênh lệch lớn & \todo{LPT / QGroup?} \\
-Ưu tiên fidelity, mạch sâu (QFT, Grover) & \todo{FFD / Adaptive\_FFD?} \\
+Ưu tiên fidelity, mạch sâu (QFT-E, Grover) & \todo{FFD / Adaptive\_FFD?} \\
 Nhiều job nhỏ, cần mức sử dụng cao & \todo{?} \\
 Cần ra quyết định nhanh, $n$ lớn & \todo{heuristic $O(n\log n)$?} \\
 Nhiều mạch vượt dung lượng máy & \todo{?} \\
@@ -1004,12 +1014,12 @@ Quá trình đánh giá cho thấy ba yếu tố có thể làm sai lệch kết
 \label{sec:conclusion}
 %% =====================================================================
 
-Bài báo đã trình bày một nghiên cứu đánh giá hiệu suất có hệ thống cho 19 giải thuật lập lịch tĩnh trên cụm QPU có đa chương trình và cắt mạch. Mọi giải thuật được đặt trong cùng một môi trường mô phỏng có tính tái lập và cùng một bộ metric bao phủ thời gian, chất lượng lượng tử, mức sử dụng tài nguyên và chi phí cắt. Kết quả cho thấy \todo{tóm tắt 2--3 phát hiện quan trọng nhất}. Từ đó, chúng tôi đưa ra hướng dẫn lựa chọn giải thuật cho từng tình huống vận hành.
+Bài báo đã trình bày một nghiên cứu đánh giá hiệu suất có hệ thống cho 22 giải thuật lập lịch tĩnh trên cụm QPU có đa chương trình và cắt mạch. Mọi giải thuật được đặt trong cùng một môi trường mô phỏng có tính tái lập và cùng một bộ metric bao phủ thời gian, chất lượng lượng tử, mức sử dụng tài nguyên và chi phí cắt. Kết quả cho thấy \todo{tóm tắt 2--3 phát hiện quan trọng nhất}. Từ đó, chúng tôi đưa ra hướng dẫn lựa chọn giải thuật cho từng tình huống vận hành.
 
 Có năm hướng phát triển tiếp theo:
 \begin{enumerate}
   \item mở rộng sang lập lịch trực tuyến (online), với job đến theo một quá trình ngẫu nhiên và có độ ưu tiên;
-  \item bổ sung các công trình còn đánh dấu $\circleddash$ trong \cref{tab:lit}: các bộ lập lịch có cắt tiền xử lý (NoTaDS, FitCut) và có cắt LOCC giữa các QPU (QuMod, Dehaini và cộng sự), sau khi môi trường mô hình hoá được trao đổi cổ điển;
+  \item bổ sung các công trình còn đánh dấu $\circleddash$ trong \cref{tab:lit}: FitCut cùng thủ tục cắt riêng của nó, và các bộ lập lịch có cắt LOCC giữa các QPU (QuMod, Dehaini và cộng sự), sau khi môi trường mô hình hoá được trao đổi cổ điển;
   \item huấn luyện lại các giải thuật học tăng cường với hàm thưởng được chuẩn hoá theo mô hình thời gian của môi trường, để tách ảnh hưởng của thiết kế hàm thưởng khỏi ảnh hưởng của chính phương pháp học (\cref{subsec:learned});
   \item đưa nhiễu xuyên kênh và chất lượng từng qubit vào trực tiếp mục tiêu lập lịch;
   \item xác thực các kết luận trên phần cứng lượng tử thật.

@@ -81,7 +81,9 @@ class PreSchedulePhase:
                     mode=self.exceed_cutting_policy,
                 )
                 try:
-                    sub_jobs = SchedulingCutterHelper.cut_job(job_info, cluster_sizes=cluster_sizes)
+                    # Gate cuts into cluster_sizes, or (scheduling.cut_type wire/auto) any
+                    # cut whose subcircuits fit max_capacity
+                    sub_jobs = SchedulingCutterHelper.cut_to_fit(job_info, max_capacity, cluster_sizes=cluster_sizes)
                 except CutBudgetExceeded as reason:
                     print(f"  -> Rejected: {reason}")
                     self.rejected[job_name] = (job_info, f"uncuttable: {reason}")

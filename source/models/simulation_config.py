@@ -19,6 +19,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CONFIG_PATH = PROJECT_ROOT / "configs" / "default_batch.yaml"
 
 VALID_CUTTING_POLICIES = {"greedy", "half"}
+VALID_CUT_TYPES = {"gate", "wire", "auto"}
 VALID_QUEUE_POLICIES = {"strict", "backfill"}
 
 
@@ -71,12 +72,20 @@ class SchedulingConfig:
     # Cut budget: most subexperiments per subcircuit a cut may need (6 per cut CNOT).
     # Optional cuts over budget are skipped; oversized jobs over budget are rejected.
     max_subexperiments: int = 216
+    # Cut type of mandatory cuts and of algorithms that cut every circuit (cut_jobs):
+    # 'gate' (two-qubit gate cuts), 'wire' (LO wire cuts) or 'auto' (qiskit-addon-cutting's
+    # find_cuts over both, or the exact gate cut if cheaper). Cuts into fixed sizes
+    # (Adaptive_FFD, QuFlex, SCIM_MILQ_Meta, ResourceAware) are always gate cuts.
+    cut_type: str = "gate"
     # Constructor arguments per algorithm name, e.g. {"MILQ": {"time_limit": 300}}.
     # run_pipeline passes them when the algorithm is given by name.
     algorithm_params: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.cutting_policy = self.cutting_policy.lower()
+        self.cut_type = self.cut_type.lower()
+        if self.cut_type not in VALID_CUT_TYPES:
+            raise ValueError(f"Invalid cut_type '{self.cut_type}'. Allowed: {sorted(VALID_CUT_TYPES)}")
         if self.max_subexperiments < 1:
             raise ValueError(f"max_subexperiments must be >= 1, got {self.max_subexperiments}.")
         if self.cutting_policy not in VALID_CUTTING_POLICIES:
@@ -92,6 +101,7 @@ class SchedulingConfig:
         return cls(
             cutting_policy=data.get("cutting_policy", "greedy"),
             max_subexperiments=int(data.get("max_subexperiments", 216)),
+            cut_type=str(data.get("cut_type", "gate")),
             algorithm_params={
                 str(name): dict(params or {})
                 for name, params in (data.get("algorithm_params") or {}).items()
