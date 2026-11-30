@@ -119,7 +119,7 @@ class ExecutionConfig:
     # (250 us on the IBM fake backends), which dominates a shot's time.
     rep_delay: float | None = None
     # Crosstalk error multiplier k for simultaneous neighbouring two-qubit gates
-    # (flow/execution/crosstalk.py); 1.0 turns crosstalk off.
+    # (pipeline/execution/crosstalk.py); 1.0 turns crosstalk off.
     crosstalk_factor: float = DEFAULT_CROSSTALK_FACTOR
 
     def __post_init__(self) -> None:

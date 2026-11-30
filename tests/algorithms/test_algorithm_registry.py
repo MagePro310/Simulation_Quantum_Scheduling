@@ -1,4 +1,4 @@
-"""Unit tests for the centralized algorithm registry and heuristic algorithm discovery."""
+"""Unit tests for the centralized algorithm registry and algorithm discovery."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from qsched.core.machine import MachineCharacteristic
 
 
 def test_registry_lists_all_built_in_algorithms():
-    """Verify registry discovers all 5 core heuristic algorithms."""
+    """Verify registry discovers the core algorithms."""
     algorithms = list_algorithms()
     assert "FFD" in algorithms
     assert "FFD_v2" in algorithms

@@ -114,8 +114,8 @@ fi
 step "Repository state"
 COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 echo "commit $COMMIT"
-if [[ -n "$(git status --porcelain -- source experiments/*.py experiments/matrix.yaml models configs requirements.txt 2>/dev/null)" ]]; then
-    git status --short -- source experiments/*.py experiments/matrix.yaml models configs requirements.txt
+if [[ -n "$(git status --porcelain -- src experiments/*.py experiments/matrix.yaml checkpoints configs requirements.txt 2>/dev/null)" ]]; then
+    git status --short -- src experiments/*.py experiments/matrix.yaml checkpoints configs requirements.txt
     [[ "${ALLOW_DIRTY:-0}" == "1" ]] || die "uncommitted changes in code, matrix or models: commit them (or ALLOW_DIRTY=1)"
     echo "WARNING: running with uncommitted changes (ALLOW_DIRTY=1)"
 fi

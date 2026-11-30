@@ -6,34 +6,45 @@ The [`src/qsched/algorithms/`](.) directory hosts scheduling algorithms for the 
 
 ## 1. Directory Overview
 
-- [`interfaces.py`](interfaces.py): `ScheduleAlgorithmProtocol` defining the `execute(scheduler_job, machines)` interface (PEP 544).
-- [`registry.py`](registry.py): Central registry with `@register_algorithm` (one exact, case-sensitive name per algorithm), `get_algorithm(name)`, and `list_algorithms()`.
-- [`common.py`](common.py): Helper functions for sorting and cluster capacity analysis.
-- `heuristic/`: Built-in implementations:
-  - [`ffd.py`](heuristic/ffd.py): First Fit Decreasing.
-  - [`ffd_v2.py`](heuristic/ffd_v2.py): FFD with pre-sort circuit cutting.
-  - [`adaptive_ffd.py`](heuristic/adaptive_ffd.py): Adaptive FFD (on-the-fly slack cutting).
-  - [`cut_and_shoot.py`](heuristic/cut_and_shoot.py): Cut&Shoot (cut every circuit, then split each fragment's shots across machines).
-  - [`lpt.py`](heuristic/lpt.py): Longest Processing Time first.
-  - [`qgroup.py`](heuristic/qgroup.py): QGroup (Clustering + MILP, IEEE QCE 2024).
-  - [`quflex.py`](heuristic/quflex.py): QuFlex (Kulkarni et al., SCI 2025): QGroup grouping with the Eq. 6 capacity cost, plus Algorithm 1's adaptive cutting of a job whose subcircuits fit the idle qubit slots (Eqs. 7-8); subclass of QGroup.
-  - [`milq.py`](heuristic/milq.py): MILQ (time-indexed MILP for makespan, Seitz et al., arXiv:2311.17490).
-  - [`scim_milq_meta.py`](heuristic/scim_milq_meta.py): SCIM_MILQ_Meta, the scatter search of SCIM MILQ (Seitz et al., QCE 2024, arXiv:2404.03512): cut-choice-seeded FFD population, swap/move and worst-to-best-machine moves, elite plus most-diverse selection.
-  - [`resource_aware.py`](heuristic/resource_aware.py): ResourceAware (per-job intact / cut-on-one-QPU / cut-across-QPUs plan choice, Howe et al., arXiv:2610.30482).
-  - [`qonductor.py`](heuristic/qonductor.py): Qonductor quantum scheduler (NSGA-II fidelity vs JCT, pseudo-weight selection, Giortamis et al., SC 2025).
-  - [`qos.py`](heuristic/qos.py): QOS estimator + compatibility multi-programmer + balanced scheduler (Giortamis et al., OSDI 2025), error mitigator left out.
-  - [`ravi.py`](heuristic/ravi.py): Ravi et al., QCE 2021 (utility = fidelity − normalised queue time; Only-Fid / Only-WT baselines as `policy`).
-  - [`appel.py`](heuristic/appel.py): Appel, arXiv:2611.27927 (training-free predicted post-transpilation ESP, tau filter, earliest completion, compile-and-recheck with rollback).
-  - [`fidelity_gnn.py`](heuristic/fidelity_gnn.py): FidelityGNN, Fulginiti et al., arXiv:2609.09980 (GNN-predicted fidelity vs load share, Eq. 3; `predictor="exact"` until a model is trained).
-  - [`scim_milq_rl.py`](heuristic/scim_milq_rl.py): SCIM_MILQ_RL, the PPO agent of SCIM MILQ (Cut/Move/Swap/Terminate on an FFD timeslot schedule). Needs a trained policy.
-  - [`drlq.py`](heuristic/drlq.py): DRLQ, Nguyen et al., IEEE CLOUD 2024 (Rainbow DQN task placement on the QSimPy env). Needs a trained network.
-  - [`notads.py`](heuristic/notads.py): NoTaDS, Bhoumik et al., arXiv:2309.06005 (cut every circuit, ILP placement on noise score under a per-device time bound).
-  - [`fitcut.py`](heuristic/fitcut.py): FitCut, Kan et al., QCE 2024 (community-based wire cutting of oversized circuits, Weighted Closest-First scheduling).
-  - [`baselines.py`](heuristic/baselines.py): the reference policies the papers compare against: Greedy, Random, RoundRobin, ParallelRoundRobin (QuFlex), BestFidelity (Only-Fid / Oracle), SEF and FDF (QFOR), QuCloudPlus (QuCloud+'s scheduler as QGroup/QuFlex adapt it). Cut&Shoot's own baselines Vanilla, CutOnly and ShotwiseOnly live in `cut_and_shoot.py`.
-  - [`qfor.py`](heuristic/qfor.py): QFOR, Nguyen et al., ACM TQC 2026 (PPO, calibrated fidelity vs time reward). Needs a trained policy.
-  - [`learning/`](learning/): models, gym environments and checkpoint loading of the learned algorithms.
-  - [`qcoem.py`](heuristic/qcoem.py): QCOEM (NSGA-II/III over task-to-QPU assignments + AASF selection, Pham et al., arXiv:2607.25358).
-- [`estimators.py`](estimators.py): Calibration-based estimates shared by paper algorithms (compile as the engine does, per-machine processing time).
+Shared infrastructure:
+
+- [`interfaces.py`](interfaces.py): `ScheduleAlgorithmProtocol`, the `execute(scheduler_job, machines)` interface (PEP 544).
+- [`registry.py`](registry.py): `@register_algorithm` (one exact, case-sensitive name per algorithm), `get_algorithm(name)`, `list_algorithms()`.
+- [`common.py`](common.py): sorting, queueing and cluster-capacity helpers.
+- [`estimators.py`](estimators.py): calibration-based estimates shared by the paper algorithms (compiles as the engine does; per-machine processing time and success probability).
+- [`learning/`](learning/): models, gym environments, training loops and checkpoint loading of the learned algorithms (imported lazily, so other algorithms never load torch).
+- [`__init__.py`](__init__.py): imports every algorithm module, which registers it.
+
+One module per algorithm, grouped as in `experiments/matrix.yaml` (`algorithm_groups`):
+
+| Group | Module | Algorithm |
+| --- | --- | --- |
+| baseline | [`ffd.py`](ffd.py) | FFD: First Fit Decreasing bin packing |
+| baseline | [`ffd_v2.py`](ffd_v2.py) | FFD_v2: cut every eligible circuit up front, then FFD |
+| baseline | [`adaptive_ffd.py`](adaptive_ffd.py) | Adaptive_FFD: cut only to fill a bin's slack |
+| baseline | [`lpt.py`](lpt.py) | LPT: longest job first, no multi-programming |
+| reference | [`baselines.py`](baselines.py) | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus |
+| reference | [`cut_and_shoot.py`](cut_and_shoot.py) | Vanilla, CutOnly, ShotwiseOnly (Cut&Shoot's baselines) |
+| tier1 | [`qgroup.py`](qgroup.py) | QGroup: grouping + MILP (Orenstein & Chaudhary, QCE 2024) |
+| tier1 | [`quflex.py`](quflex.py) | QuFlex: QGroup + adaptive cutting (Kulkarni et al., SCI 2025) |
+| tier1 | [`milq.py`](milq.py) | MILQ: time-indexed MILP for makespan (Seitz et al., arXiv:2311.17490) |
+| tier1 | [`scim_milq_meta.py`](scim_milq_meta.py) | SCIM_MILQ_Meta: scatter search (Seitz et al., QCE 2024) |
+| tier1 | [`scim_milq_rl.py`](scim_milq_rl.py) | SCIM_MILQ_RL: PPO agent of SCIM MILQ (needs a checkpoint) |
+| tier1 | [`qcoem.py`](qcoem.py) | QCOEM: NSGA-II/III + AASF selection (Pham et al., arXiv:2607.25358) |
+| tier1 | [`resource_aware.py`](resource_aware.py) | ResourceAware: intact / cut-on-one / cut-across plans (Howe et al., arXiv:2610.30482) |
+| tier1 | [`fidelity_gnn.py`](fidelity_gnn.py) | FidelityGNN: predicted fidelity vs load share (Fulginiti et al., arXiv:2609.09980) |
+| tier1 | [`cut_and_shoot.py`](cut_and_shoot.py) | CutAndShoot: cutting + shot distribution (Bisicchia et al., IEEE TQE 2026) |
+| tier1 | [`notads.py`](notads.py) | NoTaDS: cut + ILP placement (Bhoumik et al., arXiv:2309.06005) |
+| tier1 | [`fitcut.py`](fitcut.py) | FitCut: community-based wire cutting (Kan et al., QCE 2024) |
+| tier2 | [`qonductor.py`](qonductor.py) | Qonductor: NSGA-II fidelity vs JCT (Giortamis et al., SC 2025) |
+| tier2 | [`qos.py`](qos.py) | QOS: estimator, multi-programmer, scheduler (Giortamis et al., OSDI 2025) |
+| tier2 | [`ravi.py`](ravi.py) | Ravi: fidelity vs queue-time utility (Ravi et al., QCE 2021) |
+| tier2 | [`appel.py`](appel.py) | Appel: predicted ESP filter + earliest completion (arXiv:2611.27927) |
+| tier2 | [`drlq.py`](drlq.py) | DRLQ: Rainbow DQN placement (Nguyen et al., IEEE CLOUD 2024; needs a checkpoint) |
+| tier2 | [`qfor.py`](qfor.py) | QFOR: PPO, fidelity vs time reward (Nguyen et al., ACM TQC 2026; needs a checkpoint) |
+
+Trained checkpoints live in [`checkpoints/`](../../../checkpoints/) at the repository root; see
+[`docs/algorithms.md`](../../../docs/algorithms.md) for each algorithm's modelling choices.
 
 ---
 
@@ -66,7 +77,7 @@ An algorithm that loads something heavy and job-independent (a trained model, it
 library) can do it in an optional `prepare(self, machines)`. The schedule phase calls it
 before timing `execute` and reports its time as `setup_time`, not `schedule_latency`.
 `execute` should still work without it, so call `self.prepare(machines)` there if it has not
-run yet (see `heuristic/qfor.py`).
+run yet (see `qfor.py`).
 
 ### Step 2: Export in `src/qsched/algorithms/__init__.py`
 
@@ -80,7 +91,7 @@ __all__ = [..., "MyAlgo"]
 
 - **Single CLI Run**:
   ```bash
-  python run_simulation.py -a MyAlgo
+  qsched-run -a MyAlgo
   ```
 - **Batch Benchmark**:
   Add `"MyAlgo"` to `batch.algorithms` in your YAML config (for example [`configs/default_batch.yaml`](../../configs/default_batch.yaml)).
@@ -89,7 +100,7 @@ __all__ = [..., "MyAlgo"]
 
 ## 3. Circuit Cutting Helper
 
-Use [`SchedulingCutterHelper`](../flow/schedule/cutting/schedule_cutter_helper.py) within your algorithm for on-demand circuit partitioning:
+Use [`SchedulingCutterHelper`](../pipeline/schedule/cutting/schedule_cutter_helper.py) within your algorithm for on-demand circuit partitioning:
 
 ```python
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
@@ -113,7 +124,7 @@ costs such a cut without generating it.
 
 ## 4. Shot Distribution Helper
 
-Use [`ShotDistributionHelper`](../flow/schedule/shots/shot_split_helper.py) to run one job's shots on several machines. The job is replaced by shard jobs; give each shard its own `assigned_machine` and `dispatch_order`. When every shard succeeds, the engine merges their counts (and, for a cut subcircuit, their QPD results) back under the original job's name, then reconstructs the cut parent as usual.
+Use [`ShotDistributionHelper`](../pipeline/schedule/shots/shot_split_helper.py) to run one job's shots on several machines. The job is replaced by shard jobs; give each shard its own `assigned_machine` and `dispatch_order`. When every shard succeeds, the engine merges their counts (and, for a cut subcircuit, their QPD results) back under the original job's name, then reconstructs the cut parent as usual.
 
 ```python
 from qsched.pipeline.schedule.shots import ShotDistributionHelper

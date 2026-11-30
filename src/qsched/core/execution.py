@@ -50,7 +50,7 @@ class BatchExecutionRecord:
     # it from its individual circuits, since an uncut job runs in only the first of them.
     qubit_time: float | None = None
     # Two-qubit gates per shot, summed over the batch's circuits, and how many of them
-    # overlap a neighbouring two-qubit gate (flow/execution/crosstalk.py)
+    # overlap a neighbouring two-qubit gate (pipeline/execution/crosstalk.py)
     two_qubit_gates: int = 0
     crosstalk_exposed_gates: int = 0
 

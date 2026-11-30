@@ -1,6 +1,6 @@
 # Experiments
 
-Everything needed to produce the paper's results (`doc/main.tex`, Sections 6-7): the
+Everything needed to produce the paper's results (`paper/main.tex`, Sections 6-7): the
 experiment matrix, a runner that executes it with process isolation and resume, a
 summarizer for the result tables, and a description of the dataset.
 
@@ -29,7 +29,7 @@ summarizer for the result tables, and a description of the dataset.
 
 `run_experiments.py` refuses a matrix whose groups don't partition `defaults.algorithms`.
 
-The four learned algorithms need their trained models in `models/`:
+The four learned algorithms need their trained models in `checkpoints/`:
 - FidelityGNN runs with `algorithm_params.FidelityGNN.predictor: gnn`, set in `defaults.scheduling`;
 - SCIM_MILQ_RL, DRLQ and QFOR always need a model.
 
@@ -219,8 +219,8 @@ last attempt of each run.
 
 | Path | Content |
 |---|---|
-| `runs.csv` | One row per run: experiment coordinates (`run_id`, `experiment`, `scenario`, `benchmark`, `factors`, ...) followed by every column of `run_batch.py` |
-| `configs/<run_id>.yaml` | The exact SimulationConfig of the run; rerun one with `python run_simulation.py -a <algo> -c <file>` |
+| `runs.csv` | One row per run: experiment coordinates (`run_id`, `experiment`, `scenario`, `benchmark`, `factors`, ...) followed by every column of `qsched-batch`'s CSV |
+| `configs/<run_id>.yaml` | The exact SimulationConfig of the run; rerun one with `qsched-run -a <algo> -c <file>` |
 | `json/<run_id>.json` | Full serialized result, including per-batch records |
 | `logs/<run_id>.log` | Console output; read it for a FAILED run |
 | `gantt/<run_id>.png` | Only with `--gantt` |

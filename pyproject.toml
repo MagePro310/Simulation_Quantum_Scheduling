@@ -62,5 +62,7 @@ src = ["src", "tests"]
 extend-exclude = ["experiments/results"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I"]
-ignore = ["E501"]  # long docstring lines cite papers; wrap them gradually
+select = ["E", "F"]
+# E501: docstrings cite papers in long lines. E701/E731: compact one-liners used in the
+# algorithms. Import sorting ("I") is not enforced yet.
+ignore = ["E501", "E701", "E731"]

@@ -24,7 +24,7 @@ class QuantumExecutor:
         seed: int,
     ) -> BatchCounts:
         """Run the transpiled composite circuit on the backend's noisy simulator, with
-        conditional crosstalk channels added (flow/execution/crosstalk.py).
+        conditional crosstalk channels added (pipeline/execution/crosstalk.py).
 
         Only the noisy counts are sampled. The ideal reference is exact and computed
         per job from its own circuit (BatchExecutor), so distribution_no_noise is empty.

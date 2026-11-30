@@ -8,7 +8,7 @@ from typing import Any
 from qsched.backends import default_rep_delay
 
 # Error multiplier k for a two-qubit gate running alongside a neighbouring one
-# (flow/execution/crosstalk.py). An assumption: the fake backends have no crosstalk data.
+# (pipeline/execution/crosstalk.py). An assumption: the fake backends have no crosstalk data.
 DEFAULT_CROSSTALK_FACTOR = 2.0
 
 
