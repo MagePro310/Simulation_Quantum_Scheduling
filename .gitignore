@@ -1,11 +1,32 @@
 /.github
 
-# Python bytecode
+# Python
 __pycache__/
 *.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Editor
+.vscode/
 
 # Local agent docs
 AGENTS.md
 CLAUDE.md
+
+# Run outputs (keep a file deliberately with `git add -f`)
+results/
+experiments/results/
+
+# LaTeX build artefacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.spl
+*.synctex.gz
 
 *.pdf
