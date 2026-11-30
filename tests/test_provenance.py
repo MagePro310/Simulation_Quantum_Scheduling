@@ -4,7 +4,7 @@ import csv
 
 import pytest
 
-from run_batch import append_result_row, create_csv_with_header
+from qsched.cli.batch import append_result_row, create_csv_with_header
 from qsched.analysis.report_generator import check_compatibility, run_comparison
 from qsched.pipeline.runner import run_pipeline
 from qsched.core.job import JobInfo

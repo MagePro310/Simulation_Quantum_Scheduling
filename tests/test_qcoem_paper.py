@@ -3,7 +3,6 @@
 
 import numpy as np
 import pytest
-from qiskit import QuantumCircuit
 
 from qsched.algorithms.estimators import compile_alone, critical_path_gate_time, success_probability
 from qsched.algorithms.qcoem import QCOEM, WEIGHT_PRESETS, _AssignmentProblem, aasf

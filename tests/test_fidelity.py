@@ -1,9 +1,5 @@
 """Tests for Hellinger fidelity calculation and execution integration."""
 
-import sys
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 import pytest
 from qiskit import QuantumCircuit
 from qiskit.quantum_info import hellinger_fidelity

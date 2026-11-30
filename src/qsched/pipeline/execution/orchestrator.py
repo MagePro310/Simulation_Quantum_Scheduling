@@ -3,7 +3,6 @@
 import heapq
 import math
 from dataclasses import dataclass
-from pathlib import Path
 
 from qsched.core.execution import BatchCompletion
 from qsched.core.job import ExecutionResult, SchedulerJobInfo

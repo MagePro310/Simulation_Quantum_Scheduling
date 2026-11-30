@@ -3,7 +3,7 @@
 
 Each run (one algorithm on one generated workload) gets its own SimulationConfig
 file and its own process, with a hard timeout. Results go to <out>/runs.csv, one
-row per run: the columns of run_batch.py plus the experiment coordinates.
+row per run: the columns of qsched-batch's CSV plus the experiment coordinates.
 Re-running the same command resumes: runs already in runs.csv with status
 SUCCESS are skipped (FAILED ones are retried unless --no-retry).
 
@@ -32,11 +32,8 @@ from typing import Any
 
 import yaml
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-from run_batch import RESULT_HEADERS, build_result_row  # noqa: E402
+from qsched.cli.batch import RESULT_HEADERS, build_result_row
+from qsched.paths import PROJECT_ROOT
 
 MATRIX = Path(__file__).resolve().parent / "matrix.yaml"
 EXTRA_HEADERS = [
@@ -223,7 +220,7 @@ def _execute(run: dict, out: Path, timeout: int, keep_gantt: bool) -> dict:
     start = datetime.now(timezone.utc).isoformat()
     began = time.monotonic()
     status, error, data = "FAILED", None, None
-    env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT)}
+    env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT / "src")}
     with open(log_path, "w", encoding="utf-8") as log:
         try:
             completed = subprocess.run(

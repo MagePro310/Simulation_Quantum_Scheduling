@@ -1,7 +1,3 @@
-import sys
-from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
 
@@ -503,7 +499,7 @@ def test_estimate_overhead_fast_calculation():
     assert overhead_3_2 > 0.0
 
     # Compare with actual cut_job overhead
-    subcircuits = SchedulingCutterHelper.cut_job(job, [3, 2])
+    SchedulingCutterHelper.cut_job(job, [3, 2])
     assert job.cutting_overhead == overhead_3_2
 
 

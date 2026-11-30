@@ -49,11 +49,9 @@ import sys
 import time
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
+from qsched.paths import CHECKPOINTS_DIR
 
-DEFAULT_OUT = PROJECT_ROOT / "models" / "DRLQ"
+DEFAULT_OUT = CHECKPOINTS_DIR / "DRLQ"
 
 
 def parse_args(argv=None) -> argparse.Namespace:

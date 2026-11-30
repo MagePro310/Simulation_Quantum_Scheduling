@@ -55,7 +55,6 @@ Choices where the paper leaves a value open or assumes a setting this benchmark 
 
 from __future__ import annotations
 
-import math
 
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp

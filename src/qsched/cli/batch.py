@@ -1,5 +1,4 @@
-#!/usr/bin/env python3
-"""Sequential batch runner for quantum scheduling algorithms with process isolation.
+"""qsched-batch: run every algorithm in `batch.algorithms` on one workload, one CSV row each.
 
 Uses SimulationConfig as the Single Source of Truth (SSOT), loading
 all parameters from YAML/JSON and ensuring identical environments across all algorithms.
@@ -16,11 +15,8 @@ from pathlib import Path
 import sys
 from typing import Any
 
-PROJECT_ROOT = Path(__file__).resolve().parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
 from qsched.core.simulation_config import SimulationConfig
+from qsched.paths import PROJECT_ROOT
 
 
 def get_batch_timestamp() -> str:

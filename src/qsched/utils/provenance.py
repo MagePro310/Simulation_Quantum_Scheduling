@@ -6,7 +6,6 @@ from collections.abc import Iterable, Mapping
 import hashlib
 from importlib import metadata
 import json
-from pathlib import Path
 import subprocess
 
 from qsched.core.job import JobInfo

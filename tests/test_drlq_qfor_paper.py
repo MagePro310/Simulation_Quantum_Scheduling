@@ -4,7 +4,6 @@ QNode too small for the task is a rescheduling attempt; DRLQ's Eq. 12 and QFOR's
 import numpy as np
 import pytest
 import torch
-from qiskit import QuantumCircuit
 
 from qsched.algorithms.drlq import DRLQ, d1cps
 from qsched.algorithms.qfor import QFOR

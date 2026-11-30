@@ -1,16 +1,10 @@
-#!/usr/bin/env python3
-"""CLI entry point for running a single quantum scheduling algorithm simulation."""
+"""qsched-run: run one scheduling algorithm through the pipeline."""
 
 from __future__ import annotations
 
 import argparse
 from pathlib import Path
 import sys
-
-# Ensure project root is available in sys.path
-PROJECT_ROOT = Path(__file__).resolve().parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
 from qsched.algorithms.registry import list_algorithms
 from qsched.pipeline.runner import run_pipeline

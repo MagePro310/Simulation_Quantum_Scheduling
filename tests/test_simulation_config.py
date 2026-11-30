@@ -11,7 +11,6 @@ from qsched.core.simulation_config import (
     WorkloadConfig,
     SchedulingConfig,
     ExecutionConfig,
-    BatchConfig,
 )
 from qsched.pipeline.input.input_phase import InputPhase
 from qsched.pipeline.runner import run_pipeline

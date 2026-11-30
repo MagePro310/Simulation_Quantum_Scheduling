@@ -54,8 +54,6 @@ import yaml
 from scipy import stats
 
 HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
 
 from summarize import METRICS, _float, load, load_groups  # noqa: E402
 
@@ -830,7 +828,7 @@ def main() -> int:
     if not args.no_figures and main_rows:
         pareto = run_pareto(main_rows, groups, out)
         _write(out / "pareto.csv", pareto)
-        print(f"pareto.csv, pareto_overall, pareto_panels")
+        print("pareto.csv, pareto_overall, pareto_panels")
 
     vary = vary_experiments(rows, matrix)
     if vary:

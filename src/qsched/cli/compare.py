@@ -1,7 +1,6 @@
-#!/usr/bin/env python3
-"""CLI for comparing quantum scheduling batch simulation results.
+"""qsched-compare: compare batch simulation results.
 
-Reads a timestamped CSV from run_batch.py and generates a comprehensive
+Reads a timestamped CSV from qsched-batch and generates a comprehensive
 Markdown report with PNG comparison charts.
 """
 
@@ -10,11 +9,6 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 import sys
-
-# Ensure project root is available in sys.path
-PROJECT_ROOT = Path(__file__).resolve().parent
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
 
 from qsched.analysis.report_generator import run_comparison
 

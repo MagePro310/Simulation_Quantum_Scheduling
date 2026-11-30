@@ -16,17 +16,13 @@ import sys
 
 import yaml
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-if str(PROJECT_ROOT) not in sys.path:
-    sys.path.insert(0, str(PROJECT_ROOT))
-
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit  # noqa: E402
-from qsched.pipeline.schedule.cutting import plan_cut  # noqa: E402
-from qsched.pipeline.schedule.cutting.schedule_cutter_helper import (  # noqa: E402
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.pipeline.schedule.cutting import plan_cut
+from qsched.pipeline.schedule.cutting.schedule_cutter_helper import (
     DEFAULT_MAX_SUBEXPERIMENTS,
     SchedulingCutterHelper,
 )
-from qsched.backends import default_rep_delay, get_fake_backend  # noqa: E402
+from qsched.backends import default_rep_delay, get_fake_backend
 
 HERE = Path(__file__).resolve().parent
 
@@ -103,7 +99,7 @@ def main() -> int:
         "## Circuit families",
         "",
         "Depth and two-qubit gate count of the loaded circuit; cut columns give the",
-        f"cheapest greedy cut onto a 5- and a 7-qubit machine and whether it fits the",
+        "cheapest greedy cut onto a 5- and a 7-qubit machine and whether it fits the",
         f"default budget of {DEFAULT_MAX_SUBEXPERIMENTS} subexperiments per subcircuit.",
         "",
         "| Family | Qubits | Depth | 2q gates | Measured bits | Cut onto 5 qubits | Cut onto 7 qubits |",
