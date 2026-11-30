@@ -8,6 +8,7 @@ from source.algorithm.heuristic.drlq import DRLQ
 from source.algorithm.heuristic.ffd import FFD, FFDBin
 from source.algorithm.heuristic.ffd_v2 import FFD_v2
 from source.algorithm.heuristic.fidelity_gnn import FidelityGNN
+from source.algorithm.heuristic.fitcut import FitCut
 from source.algorithm.heuristic.lpt import LPT, LPTMachine
 from source.algorithm.heuristic.milq import MILQ
 from source.algorithm.heuristic.notads import NoTaDS
@@ -45,6 +46,7 @@ __all__ = [
     "QFOR",
     "CutAndShoot",
     "NoTaDS",
+    "FitCut",
     "Greedy",
     "Random",
 ]

@@ -18,12 +18,12 @@ summarizer for the result tables, and a description of the dataset.
 
 ## The algorithms
 
-`defaults.algorithms` lists 22 algorithms. `algorithm_groups` splits them for the analysis:
+`defaults.algorithms` lists 23 algorithms. `algorithm_groups` splits them for the analysis:
 
 | Group | Algorithms | Why grouped |
 |---|---|---|
 | `baseline` | FFD, FFD_v2, Adaptive_FFD, LPT, Greedy, Random | This repository's own heuristics, and the Greedy (earliest-free machine) and Random reference points |
-| `tier1` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS | Papers that schedule an offline batch on a heterogeneous cluster of independent QPUs |
+| `tier1` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut | Papers that schedule an offline batch on a heterogeneous cluster of independent QPUs |
 | `tier2` | Qonductor, QOS, Ravi, Appel, DRLQ, QFOR | Online schedulers of the same cluster model, given the whole batch at t = 0 |
 
 `run_experiments.py` refuses a matrix whose groups don't partition `defaults.algorithms`.
@@ -66,20 +66,20 @@ CX counts and cut costs, and per-backend calibration figures.
 
 | Suite | Experiments | Runs | Where |
 |---|---|---|---|
-| `smoke` | S1, GHZ, 2 seeds | 44 | Laptop, about 3 minutes with 4 workers |
-| `local` | S1-S2 x GHZ, DJ x 5 seeds; kappa and policy samples on S1 | 836 | Laptop |
-| `full` | `rq1_rq2_rq4`, `rq2_crosstalk`, `rq3_scaling`, `rq5_policies` | 30800 | Compute server |
+| `smoke` | S1, GHZ, 2 seeds | 46 | Laptop, about 3 minutes with 4 workers |
+| `local` | S1-S2 x GHZ, DJ x 5 seeds; kappa and policy samples on S1 | 874 | Laptop |
+| `full` | `rq1_rq2_rq4`, `rq2_crosstalk`, `rq3_scaling`, `rq5_policies` | 32200 | Compute server |
 
 `full` in detail:
 
 | Experiment | Paper | Design | Runs |
 |---|---|---|---|
-| `rq1_rq2_rq4` | RQ1, RQ2, RQ4 | S1-S4 x {ghz, dj, qftentangled, grover} x 30 seeds | 10560 |
-| `rq2_crosstalk` | RQ2 | S2 x {ghz, dj} x kappa {1, 2, 3, 5} x 30 seeds | 5280 |
-| `rq3_scaling` | RQ3 | n {4, 8, 16, 32, 64} x clusters {m2, m3, m4, m6} x GHZ x 10 seeds | 4400 |
-| `rq5_policies` | RQ5 | S2 x {ghz, dj} x {strict, backfill} x {greedy, half} x {gate, wire} cuts x 30 seeds | 10560 |
+| `rq1_rq2_rq4` | RQ1, RQ2, RQ4 | S1-S4 x {ghz, dj, qftentangled, grover} x 30 seeds | 11040 |
+| `rq2_crosstalk` | RQ2 | S2 x {ghz, dj} x kappa {1, 2, 3, 5} x 30 seeds | 5520 |
+| `rq3_scaling` | RQ3 | n {4, 8, 16, 32, 64} x clusters {m2, m3, m4, m6} x GHZ x 10 seeds | 4600 |
+| `rq5_policies` | RQ5 | S2 x {ghz, dj} x {strict, backfill} x {greedy, half} x {gate, wire} cuts x 30 seeds | 11040 |
 
-Each design is run for all 22 algorithms.
+Each design is run for all 23 algorithms.
 
 ## Running on a laptop
 
@@ -173,8 +173,8 @@ Sizing:
     5x slower to execute (8 subexperiments and overhead 16 per wire against 6 and 9 per
     CNOT).
 
-  Extrapolated from these runs, the whole `full` suite takes roughly 270-320 core-hours,
-  about 9-11 hours on 30 workers. About a third of that is `rq1_rq2_rq4`'s S4 DJ block.
+  Extrapolated from these runs, the whole `full` suite takes roughly 280-340 core-hours,
+  about 10-11 hours on 30 workers. About a third of that is `rq1_rq2_rq4`'s S4 DJ block.
 - **Timeout.** 1800 s per run (`--timeout` overrides). A run that times out is recorded
   as FAILED with reason `timeout` and is retried on the next invocation.
 

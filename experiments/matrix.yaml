@@ -19,7 +19,7 @@
 # Their union must equal defaults.algorithms (run_experiments.py checks it).
 algorithm_groups:
   baseline: [FFD, FFD_v2, Adaptive_FFD, LPT, Greedy, Random]
-  tier1: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS]
+  tier1: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut]
   tier2: [Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
 
 # Settings for analyze.py (statistical tests and figures; no effect on the runs)
@@ -34,6 +34,7 @@ analysis:
     - [DRLQ, Greedy]        # the papers' own baseline (earliest-free QNode)
     - [QFOR, Greedy]
     - [NoTaDS, CutAndShoot] # both cut every circuit: ILP placement vs fair shot split
+    - [FitCut, CutAndShoot] # QCE 2024 cut-and-distribute: wire-cut communities vs gate cuts + shot split
   gantt:                    # the workload drawn in the RQ1 Gantt figure
     scenario: S2
     benchmark: ghz
@@ -42,7 +43,7 @@ analysis:
 
 # Settings shared by every run unless an experiment overrides them
 defaults:
-  algorithms: [FFD, FFD_v2, Adaptive_FFD, LPT, Greedy, Random, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
+  algorithms: [FFD, FFD_v2, Adaptive_FFD, LPT, Greedy, Random, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
   shots: 1024
   scheduling:
     cutting_policy: greedy        # mandatory cut sizing: greedy | half
@@ -91,13 +92,13 @@ benchmarks:
 # --------------------------------------------------------------------
 suites:
 
-  smoke:   # pipeline check: 44 runs, about 2-3 minutes on one core
+  smoke:   # pipeline check: 46 runs, about 2-3 minutes on one core
     - name: smoke
       scenarios: [S1]
       benchmarks: [ghz]
       seeds: "1-2"
 
-  local:   # small-scale results on a laptop: 836 runs
+  local:   # small-scale results on a laptop: 874 runs
     - name: main_small            # RQ1, RQ2, RQ4 on the small scenarios
       scenarios: [S1, S2]
       benchmarks: [ghz, dj]
@@ -117,25 +118,25 @@ suites:
         scheduling.cutting_policy: [greedy, half]
         scheduling.cut_type: [gate, wire]
 
-  full:    # paper results on a compute server: 30800 runs
-    - name: rq1_rq2_rq4           # every scenario x every family: 10560 runs
+  full:    # paper results on a compute server: 32200 runs
+    - name: rq1_rq2_rq4           # every scenario x every family: 11040 runs
       scenarios: [S1, S2, S3, S4]
       benchmarks: [ghz, dj, qftentangled, grover]
       seeds: "1-30"
-    - name: rq2_crosstalk         # kappa sweep: 5280 runs
+    - name: rq2_crosstalk         # kappa sweep: 5520 runs
       scenarios: [S2]
       benchmarks: [ghz, dj]
       seeds: "1-30"
       vary:
         execution.crosstalk_factor: [1.0, 2.0, 3.0, 5.0]
-    - name: rq3_scaling           # n x m grid: 4400 runs
+    - name: rq3_scaling           # n x m grid: 4600 runs
       grid:
         num_jobs: [4, 8, 16, 32, 64]
         machines: [m2, m3, m4, m6]
         qubits: [2, 6]
       benchmarks: [ghz]
       seeds: "1-10"
-    - name: rq5_policies          # strict/backfill x greedy/half x gate/wire cuts: 10560 runs
+    - name: rq5_policies          # strict/backfill x greedy/half x gate/wire cuts: 11040 runs
       scenarios: [S2]
       benchmarks: [ghz, dj]
       seeds: "1-30"

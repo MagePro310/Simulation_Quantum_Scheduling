@@ -284,6 +284,29 @@ class SchedulingCutterHelper:
         return cls._wrap_children(s_job, children_jobs)
 
     @classmethod
+    def cut_marked_wires(
+        cls,
+        job: SchedulerJobInfo | JobInfo,
+        marked_circuit,
+        partition_labels: list | None = None,
+    ) -> Dict[str, SchedulerJobInfo]:
+        """Cut a job at the CutWire markers of `marked_circuit` (see CircuitCutter.cut_marked_wires).
+
+        For algorithms with their own wire-cut placement (FitCut). Respects max_subexperiments.
+        """
+        s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_information=job)
+        job_info = s_job.job_information
+        print(f"[Circuit Cutting Tool] Cutting {job_info.job_name} at the algorithm's wire cuts...")
+        started = time.perf_counter()
+        try:
+            children_jobs = cls._cutter.cut_marked_wires(
+                job_info, marked_circuit, partition_labels, max_subexperiments=cls.max_subexperiments,
+            )
+        finally:
+            cls._generation_seconds += time.perf_counter() - started
+        return cls._wrap_children(s_job, children_jobs)
+
+    @classmethod
     def cut_jobs(
         cls,
         jobs: Dict[str, SchedulerJobInfo],

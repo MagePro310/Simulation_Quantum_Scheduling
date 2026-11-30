@@ -198,6 +198,7 @@
 \citation{fulginiti2026fidelity}
 \citation{bisicchia2024cutshoot}
 \citation{bhoumik2023notads}
+\citation{kan2024fitcut}
 \citation{giortamis2025qonductor}
 \citation{giortamis2025qos}
 \citation{ravi2021adaptive}
@@ -218,6 +219,7 @@
 \newlabel{alg:ffd@cref}{{[algorithm][1][]1}{[1][8][]8}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.1}First Fit Decreasing (\textsf  {FFD})}{8}{subsection.4.1}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.2}\textsf  {FFD\_v2}: cắt chủ động toàn bộ}{8}{subsection.4.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}\textsf  {Adaptive\_FFD}: cắt theo phần trống}{8}{subsection.4.3}\protected@file@percent }
 \citation{graham1969bounds}
 \citation{orenstein2024qgroup}
 \@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Đặc tính của các giải thuật được đánh giá. Nhóm: CS = cơ sở, T1 = Tầng 1 (lô, cụm QPU không đồng nhất), T2 = Tầng 2 (trực tuyến, nạp cả lô). Họ: H = heuristic, E = tối ưu chính xác, M = metaheuristic, R = học tăng cường. $n$: số job, $m$: số máy, $R$: số vòng đóng thùng.}}{9}{table.3}\protected@file@percent }
@@ -226,7 +228,6 @@
 \@writefile{loa}{\contentsline {algocf}{\numberline {2}{\ignorespaces Bước đặt job của \textsf  {Adaptive\_FFD}}}{9}{algocf.2}\protected@file@percent }
 \newlabel{alg:adaptive}{{2}{9}{\algo {Adaptive\_FFD}: cắt theo phần trống}{algocf.2}{}}
 \newlabel{alg:adaptive@cref}{{[algorithm][2][]2}{[1][9][]9}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.3}\textsf  {Adaptive\_FFD}: cắt theo phần trống}{9}{subsection.4.3}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.4}Longest Processing Time first (\textsf  {LPT})}{9}{subsection.4.4}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.5}Mốc tham chiếu \textsf  {Greedy} và \textsf  {Random}}{9}{subsection.4.5}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.6}\textsf  {QGroup}}{9}{subsection.4.6}\protected@file@percent }
@@ -243,6 +244,7 @@
 \citation{pham2026qcoem}
 \citation{howe2026resource}
 \citation{fulginiti2026fidelity}
+\citation{kan2024fitcut}
 \citation{bhoumik2023notads}
 \citation{giortamis2025qonductor}
 \citation{giortamis2025qos}
@@ -253,34 +255,35 @@
 \@writefile{toc}{\contentsline {paragraph}{\textsf  {QCOEM}}{11}{section*.17}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{\textsf  {ResourceAware}}{11}{section*.18}\protected@file@percent }
 \@writefile{toc}{\contentsline {paragraph}{\textsf  {FidelityGNN}}{11}{section*.19}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{\textsf  {NoTaDS}}{11}{section*.20}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\textsf  {FitCut}}{11}{section*.20}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\textsf  {NoTaDS}}{11}{section*.21}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {4.9}Các giải thuật Tầng 2}{11}{subsection.4.9}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{\textsf  {Qonductor}}{11}{section*.21}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{\textsf  {QOS}}{11}{section*.22}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{\textsf  {Ravi}}{11}{section*.23}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{\textsf  {Appel}}{11}{section*.24}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{\textsf  {DRLQ} và \textsf  {QFOR}}{11}{section*.25}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {4.10}Huấn luyện các giải thuật học máy}{11}{subsection.4.10}\protected@file@percent }
-\newlabel{subsec:learned}{{4.10}{11}{Huấn luyện các giải thuật học máy}{subsection.4.10}{}}
-\newlabel{subsec:learned@cref}{{[subsection][10][4]4.10}{[1][11][]11}}
+\@writefile{toc}{\contentsline {paragraph}{\textsf  {Qonductor}}{11}{section*.22}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\textsf  {QOS}}{11}{section*.23}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\textsf  {Ravi}}{11}{section*.24}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{\textsf  {Appel}}{11}{section*.25}\protected@file@percent }
 \citation{quetschlich2023mqtbench}
 \citation{javadi2024qiskit}
+\@writefile{toc}{\contentsline {paragraph}{\textsf  {DRLQ} và \textsf  {QFOR}}{12}{section*.26}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.10}Huấn luyện các giải thuật học máy}{12}{subsection.4.10}\protected@file@percent }
+\newlabel{subsec:learned}{{4.10}{12}{Huấn luyện các giải thuật học máy}{subsection.4.10}{}}
+\newlabel{subsec:learned@cref}{{[subsection][10][4]4.10}{[1][12][]12}}
 \@writefile{toc}{\contentsline {section}{\numberline {5}Phương pháp đánh giá}{12}{section.5}\protected@file@percent }
 \newlabel{sec:methodology}{{5}{12}{Phương pháp đánh giá}{section.5}{}}
 \newlabel{sec:methodology@cref}{{[section][5][]5}{[1][12][]12}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Quy trình đánh giá ba pha}{12}{subsection.5.1}\protected@file@percent }
 \newlabel{subsec:pipeline}{{5.1}{12}{Quy trình đánh giá ba pha}{subsection.5.1}{}}
 \newlabel{subsec:pipeline@cref}{{[subsection][1][5]5.1}{[1][12][]12}}
-\@writefile{toc}{\contentsline {paragraph}{Pha 1 -- Đầu vào}{12}{section*.26}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Pha 2 -- Lập lịch}{12}{section*.27}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Pha 3 -- Thực thi}{12}{section*.28}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Pha 1 -- Đầu vào}{12}{section*.27}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Pha 2 -- Lập lịch}{12}{section*.28}\protected@file@percent }
 \citation{murali2020crosstalk,niu2023multiprogramming}
 \citation{murali2020crosstalk}
 \citation{murali2020crosstalk}
 \@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Quy trình đánh giá ba pha. Pha 2 chỉ ra quyết định (gán máy, thứ tự, cắt) và không chạy mạch nào. Pha 3 thực thi lịch đó trên đồng hồ ảo, nên mọi giải thuật được đo trong cùng điều kiện.}}{13}{figure.1}\protected@file@percent }
 \newlabel{fig:pipeline}{{1}{13}{Quy trình đánh giá ba pha. Pha 2 chỉ ra quyết định (gán máy, thứ tự, cắt) và không chạy mạch nào. Pha 3 thực thi lịch đó trên đồng hồ ảo, nên mọi giải thuật được đo trong cùng điều kiện}{figure.1}{}}
 \newlabel{fig:pipeline@cref}{{[figure][1][]1}{[1][12][]13}}
-\@writefile{toc}{\contentsline {paragraph}{Nhiễu xuyên kênh}{13}{section*.29}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Pha 3 -- Thực thi}{13}{section*.29}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Nhiễu xuyên kênh}{13}{section*.30}\protected@file@percent }
 \newlabel{eq:crosstalk}{{4}{13}{Nhiễu xuyên kênh}{equation.5.4}{}}
 \newlabel{eq:crosstalk@cref}{{[equation][4][]4}{[1][13][]13}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Đảm bảo so sánh công bằng và tái lập}{13}{subsection.5.2}\protected@file@percent }
@@ -288,14 +291,11 @@
 \newlabel{subsec:fairness@cref}{{[subsection][2][5]5.2}{[1][13][]13}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Bộ metric}{14}{subsection.5.3}\protected@file@percent }
 \newlabel{subsec:metrics}{{5.3}{14}{Bộ metric}{subsection.5.3}{}}
-\newlabel{subsec:metrics@cref}{{[subsection][3][5]5.3}{[1][13][]14}}
+\newlabel{subsec:metrics@cref}{{[subsection][3][5]5.3}{[1][14][]14}}
 \newlabel{eq:fidelity}{{5}{14}{Bộ metric}{equation.5.5}{}}
 \newlabel{eq:fidelity@cref}{{[equation][5][]5}{[1][14][]14}}
 \newlabel{eq:util}{{6}{14}{Bộ metric}{equation.5.6}{}}
 \newlabel{eq:util@cref}{{[equation][6][]6}{[1][14][]14}}
-\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Các backend giả lập IBM được sử dụng (ảnh chụp dữ liệu hiệu chuẩn của các thiết bị đã ngừng hoạt động). Lỗi CX và lỗi đo là trung bình trên các cặp qubit và các qubit; mọi máy có thời gian chờ giữa hai shot $250\,\mu $s. \texttt  {FakeLimaV2} và \texttt  {FakeQuitoV2} chỉ dùng trong thí nghiệm mở rộng của \textbf  {RQ3}.}}{14}{table.4}\protected@file@percent }
-\newlabel{tab:backends}{{4}{14}{Các backend giả lập IBM được sử dụng (ảnh chụp dữ liệu hiệu chuẩn của các thiết bị đã ngừng hoạt động). Lỗi CX và lỗi đo là trung bình trên các cặp qubit và các qubit; mọi máy có thời gian chờ giữa hai shot $250\,\mu $s. \texttt {FakeLimaV2} và \texttt {FakeQuitoV2} chỉ dùng trong thí nghiệm mở rộng của \RQ {3}}{table.4}{}}
-\newlabel{tab:backends@cref}{{[table][4][]4}{[1][14][]14}}
 \@writefile{toc}{\contentsline {section}{\numberline {6}Thiết kế thực nghiệm}{14}{section.6}\protected@file@percent }
 \newlabel{sec:setup}{{6}{14}{Thiết kế thực nghiệm}{section.6}{}}
 \newlabel{sec:setup@cref}{{[section][6][]6}{[1][14][]14}}
@@ -304,6 +304,9 @@
 \citation{demsar2006statistical}
 \citation{friedman1937ranks}
 \citation{wilcoxon1945individual}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Các backend giả lập IBM được sử dụng (ảnh chụp dữ liệu hiệu chuẩn của các thiết bị đã ngừng hoạt động). Lỗi CX và lỗi đo là trung bình trên các cặp qubit và các qubit; mọi máy có thời gian chờ giữa hai shot $250\,\mu $s. \texttt  {FakeLimaV2} và \texttt  {FakeQuitoV2} chỉ dùng trong thí nghiệm mở rộng của \textbf  {RQ3}.}}{15}{table.4}\protected@file@percent }
+\newlabel{tab:backends}{{4}{15}{Các backend giả lập IBM được sử dụng (ảnh chụp dữ liệu hiệu chuẩn của các thiết bị đã ngừng hoạt động). Lỗi CX và lỗi đo là trung bình trên các cặp qubit và các qubit; mọi máy có thời gian chờ giữa hai shot $250\,\mu $s. \texttt {FakeLimaV2} và \texttt {FakeQuitoV2} chỉ dùng trong thí nghiệm mở rộng của \RQ {3}}{table.4}{}}
+\newlabel{tab:backends@cref}{{[table][4][]4}{[1][14][]15}}
 \@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Ma trận kịch bản thực nghiệm. Cụm máy: $m=2$ gồm Belem và Bogota, $m=3$ thêm Manila, $m=4$ thêm Jakarta ($7$ qubit). Cột cuối là tỉ lệ kỳ vọng số job lớn hơn máy lớn nhất (phải cắt bắt buộc) khi kích thước được lấy đều; với QFT và Grover, kích thước bị giới hạn nên tỉ lệ này bằng $0$.}}{15}{table.5}\protected@file@percent }
 \newlabel{tab:scenarios}{{5}{15}{Ma trận kịch bản thực nghiệm. Cụm máy: $m=2$ gồm Belem và Bogota, $m=3$ thêm Manila, $m=4$ thêm Jakarta ($7$ qubit). Cột cuối là tỉ lệ kỳ vọng số job lớn hơn máy lớn nhất (phải cắt bắt buộc) khi kích thước được lấy đều; với QFT và Grover, kích thước bị giới hạn nên tỉ lệ này bằng $0$}{table.5}{}}
 \newlabel{tab:scenarios@cref}{{[table][5][]5}{[1][15][]15}}
@@ -316,62 +319,69 @@
 \@writefile{toc}{\contentsline {section}{\numberline {7}Kết quả}{15}{section.7}\protected@file@percent }
 \newlabel{sec:results}{{7}{15}{Kết quả}{section.7}{}}
 \newlabel{sec:results@cref}{{[section][7][]7}{[1][15][]15}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}RQ1: Hiệu năng thời gian}{15}{subsection.7.1}\protected@file@percent }
-\newlabel{subsec:rq1}{{7.1}{15}{RQ1: Hiệu năng thời gian}{subsection.7.1}{}}
-\newlabel{subsec:rq1@cref}{{[subsection][1][7]7.1}{[1][15][]15}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}RQ2: Đánh đổi giữa fidelity và chi phí cắt}{15}{subsection.7.2}\protected@file@percent }
-\newlabel{subsec:rq2}{{7.2}{15}{RQ2: Đánh đổi giữa fidelity và chi phí cắt}{subsection.7.2}{}}
-\newlabel{subsec:rq2@cref}{{[subsection][2][7]7.2}{[1][15][]15}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}RQ3: Khả năng mở rộng}{15}{subsection.7.3}\protected@file@percent }
-\newlabel{subsec:rq3}{{7.3}{15}{RQ3: Khả năng mở rộng}{subsection.7.3}{}}
-\newlabel{subsec:rq3@cref}{{[subsection][3][7]7.3}{[1][15][]15}}
 \@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Metric thời gian (trung bình $\pm $ độ lệch chuẩn trên $R$ seed), chính sách \emph  {strict} và \emph  {greedy}, benchmark GHZ. Giá trị tốt nhất in đậm. Đơn vị: giây ảo.}}{16}{table.6}\protected@file@percent }
 \newlabel{tab:rq1}{{6}{16}{Metric thời gian (trung bình $\pm $ độ lệch chuẩn trên $R$ seed), chính sách \emph {strict} và \emph {greedy}, benchmark GHZ. Giá trị tốt nhất in đậm. Đơn vị: giây ảo}{table.6}{}}
 \newlabel{tab:rq1@cref}{{[table][6][]6}{[1][15][]16}}
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Biểu đồ Gantt minh hoạ trên kịch bản S2. \textcolor {red}{[TODO: Chèn hình từ \texttt  {results/charts/<algo>\_gantt.png} hoặc vẽ lại thành một hình ghép.]}}}{16}{figure.2}\protected@file@percent }
-\newlabel{fig:gantt}{{2}{16}{Biểu đồ Gantt minh hoạ trên kịch bản S2. \todo {Chèn hình từ \texttt {results/charts/<algo>\_gantt.png} hoặc vẽ lại thành một hình ghép.}}{figure.2}{}}
-\newlabel{fig:gantt@cref}{{[figure][2][]2}{[1][15][]16}}
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Biên Pareto giữa makespan và fidelity. \textcolor {red}{[TODO: Hình thật.]}}}{16}{figure.3}\protected@file@percent }
-\newlabel{fig:pareto}{{3}{16}{Biên Pareto giữa makespan và fidelity. \todo {Hình thật.}}{figure.3}{}}
-\newlabel{fig:pareto@cref}{{[figure][3][]3}{[1][15][]16}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.4}RQ4: Độ nhạy theo workload}{16}{subsection.7.4}\protected@file@percent }
-\newlabel{subsec:rq4}{{7.4}{16}{RQ4: Độ nhạy theo workload}{subsection.7.4}{}}
-\newlabel{subsec:rq4@cref}{{[subsection][4][7]7.4}{[1][15][]16}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {7.5}RQ5: Độ nhạy theo chính sách hàng đợi và chính sách cắt}{16}{subsection.7.5}\protected@file@percent }
-\newlabel{subsec:rq5}{{7.5}{16}{RQ5: Độ nhạy theo chính sách hàng đợi và chính sách cắt}{subsection.7.5}{}}
-\newlabel{subsec:rq5@cref}{{[subsection][5][7]7.5}{[1][15][]16}}
 \@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Fidelity $\overline  {F}$ và tổng chi phí cắt $\Gamma $ trên S2.}}{16}{table.7}\protected@file@percent }
 \newlabel{tab:rq2}{{7}{16}{Fidelity $\overline {F}$ và tổng chi phí cắt $\Gamma $ trên S2}{table.7}{}}
-\newlabel{tab:rq2@cref}{{[table][7][]7}{[1][15][]16}}
+\newlabel{tab:rq2@cref}{{[table][7][]7}{[1][16][]16}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}RQ1: Hiệu năng thời gian}{16}{subsection.7.1}\protected@file@percent }
+\newlabel{subsec:rq1}{{7.1}{16}{RQ1: Hiệu năng thời gian}{subsection.7.1}{}}
+\newlabel{subsec:rq1@cref}{{[subsection][1][7]7.1}{[1][15][]16}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}RQ2: Đánh đổi giữa fidelity và chi phí cắt}{16}{subsection.7.2}\protected@file@percent }
+\newlabel{subsec:rq2}{{7.2}{16}{RQ2: Đánh đổi giữa fidelity và chi phí cắt}{subsection.7.2}{}}
+\newlabel{subsec:rq2@cref}{{[subsection][2][7]7.2}{[1][16][]16}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}RQ3: Khả năng mở rộng}{16}{subsection.7.3}\protected@file@percent }
+\newlabel{subsec:rq3}{{7.3}{16}{RQ3: Khả năng mở rộng}{subsection.7.3}{}}
+\newlabel{subsec:rq3@cref}{{[subsection][3][7]7.3}{[1][16][]16}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.4}RQ4: Độ nhạy theo workload}{16}{subsection.7.4}\protected@file@percent }
+\newlabel{subsec:rq4}{{7.4}{16}{RQ4: Độ nhạy theo workload}{subsection.7.4}{}}
+\newlabel{subsec:rq4@cref}{{[subsection][4][7]7.4}{[1][16][]16}}
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Hạng trung bình Friedman (thấp hơn là tốt hơn) theo $C_{\max }$ trên từng họ benchmark.}}{16}{table.8}\protected@file@percent }
+\newlabel{tab:rq4}{{8}{16}{Hạng trung bình Friedman (thấp hơn là tốt hơn) theo $\cmax $ trên từng họ benchmark}{table.8}{}}
+\newlabel{tab:rq4@cref}{{[table][8][]8}{[1][16][]16}}
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Thay đổi tương đối của $C_{\max }$ (\%) khi chuyển từ \emph  {strict} sang \emph  {backfill}, từ \emph  {greedy} sang \emph  {half}, và từ cắt cổng sang cắt dây.}}{16}{table.9}\protected@file@percent }
+\newlabel{tab:rq5}{{9}{16}{Thay đổi tương đối của $\cmax $ (\%) khi chuyển từ \emph {strict} sang \emph {backfill}, từ \emph {greedy} sang \emph {half}, và từ cắt cổng sang cắt dây}{table.9}{}}
+\newlabel{tab:rq5@cref}{{[table][9][]9}{[1][16][]16}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.5}RQ5: Độ nhạy theo chính sách hàng đợi và chính sách cắt}{16}{subsection.7.5}\protected@file@percent }
+\newlabel{subsec:rq5}{{7.5}{16}{RQ5: Độ nhạy theo chính sách hàng đợi và chính sách cắt}{subsection.7.5}{}}
+\newlabel{subsec:rq5@cref}{{[subsection][5][7]7.5}{[1][16][]16}}
 \@writefile{toc}{\contentsline {section}{\numberline {8}Thảo luận}{16}{section.8}\protected@file@percent }
 \newlabel{sec:discussion}{{8}{16}{Thảo luận}{section.8}{}}
 \newlabel{sec:discussion@cref}{{[section][8][]8}{[1][16][]16}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Tổng hợp các phát hiện}{16}{subsection.8.1}\protected@file@percent }
-\citation{pytketqiskit}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Biểu đồ Gantt minh hoạ trên kịch bản S2. \textcolor {red}{[TODO: Chèn hình từ \texttt  {results/charts/<algo>\_gantt.png} hoặc vẽ lại thành một hình ghép.]}}}{17}{figure.2}\protected@file@percent }
+\newlabel{fig:gantt}{{2}{17}{Biểu đồ Gantt minh hoạ trên kịch bản S2. \todo {Chèn hình từ \texttt {results/charts/<algo>\_gantt.png} hoặc vẽ lại thành một hình ghép.}}{figure.2}{}}
+\newlabel{fig:gantt@cref}{{[figure][2][]2}{[1][15][]17}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Biên Pareto giữa makespan và fidelity. \textcolor {red}{[TODO: Hình thật.]}}}{17}{figure.3}\protected@file@percent }
+\newlabel{fig:pareto}{{3}{17}{Biên Pareto giữa makespan và fidelity. \todo {Hình thật.}}{figure.3}{}}
+\newlabel{fig:pareto@cref}{{[figure][3][]3}{[1][16][]17}}
 \@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Khả năng mở rộng theo số job. \textcolor {red}{[TODO: Hình thật.]}}}{17}{figure.4}\protected@file@percent }
 \newlabel{fig:scal}{{4}{17}{Khả năng mở rộng theo số job. \todo {Hình thật.}}{figure.4}{}}
-\newlabel{fig:scal@cref}{{[figure][4][]4}{[1][15][]17}}
-\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Hạng trung bình Friedman (thấp hơn là tốt hơn) theo $C_{\max }$ trên từng họ benchmark.}}{17}{table.8}\protected@file@percent }
-\newlabel{tab:rq4}{{8}{17}{Hạng trung bình Friedman (thấp hơn là tốt hơn) theo $\cmax $ trên từng họ benchmark}{table.8}{}}
-\newlabel{tab:rq4@cref}{{[table][8][]8}{[1][15][]17}}
+\newlabel{fig:scal@cref}{{[figure][4][]4}{[1][16][]17}}
 \@writefile{toc}{\contentsline {subsection}{\numberline {8.2}Không có giải thuật nào trội tuyệt đối}{17}{subsection.8.2}\protected@file@percent }
 \@writefile{toc}{\contentsline {subsection}{\numberline {8.3}Hướng dẫn lựa chọn giải thuật}{17}{subsection.8.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.4}Hàm ý cho nhà cung cấp điện toán lượng tử đám mây}{17}{subsection.8.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {8.5}Bài học về phương pháp đánh giá}{17}{subsection.8.5}\protected@file@percent }
 \@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Biểu đồ khác biệt tới hạn trên toàn bộ kịch bản. \textcolor {red}{[TODO: Hình thật.]}}}{17}{figure.5}\protected@file@percent }
 \newlabel{fig:cd}{{5}{17}{Biểu đồ khác biệt tới hạn trên toàn bộ kịch bản. \todo {Hình thật.}}{figure.5}{}}
-\newlabel{fig:cd@cref}{{[figure][5][]5}{[1][15][]17}}
-\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Thay đổi tương đối của $C_{\max }$ (\%) khi chuyển từ \emph  {strict} sang \emph  {backfill}, từ \emph  {greedy} sang \emph  {half}, và từ cắt cổng sang cắt dây.}}{17}{table.9}\protected@file@percent }
-\newlabel{tab:rq5}{{9}{17}{Thay đổi tương đối của $\cmax $ (\%) khi chuyển từ \emph {strict} sang \emph {backfill}, từ \emph {greedy} sang \emph {half}, và từ cắt cổng sang cắt dây}{table.9}{}}
-\newlabel{tab:rq5@cref}{{[table][9][]9}{[1][15][]17}}
-\@writefile{toc}{\contentsline {section}{\numberline {9}Các mối đe doạ đến tính hợp lệ}{17}{section.9}\protected@file@percent }
-\newlabel{sec:threats}{{9}{17}{Các mối đe doạ đến tính hợp lệ}{section.9}{}}
-\newlabel{sec:threats@cref}{{[section][9][]9}{[1][17][]17}}
-\@writefile{toc}{\contentsline {paragraph}{Tính hợp lệ nội tại (internal validity)}{17}{section*.30}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Tính hợp lệ bên ngoài (external validity)}{17}{section*.31}\protected@file@percent }
+\newlabel{fig:cd@cref}{{[figure][5][]5}{[1][16][]17}}
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Hướng dẫn lựa chọn giải thuật theo tình huống. \textcolor {red}{[TODO: Hoàn thiện theo kết quả.]}}}{17}{table.10}\protected@file@percent }
+\newlabel{tab:guide}{{10}{17}{Hướng dẫn lựa chọn giải thuật theo tình huống. \todo {Hoàn thiện theo kết quả.}}{table.10}{}}
+\newlabel{tab:guide@cref}{{[table][10][]10}{[1][17][]17}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.4}Hàm ý cho nhà cung cấp điện toán lượng tử đám mây}{17}{subsection.8.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.5}Bài học về phương pháp đánh giá}{17}{subsection.8.5}\protected@file@percent }
+\citation{pytketqiskit}
 \bibstyle{elsarticle-num}
 \bibdata{refs}
 \bibcite{preskill2018nisq}{{1}{}{{}}{{}}}
+\@writefile{toc}{\contentsline {section}{\numberline {9}Các mối đe doạ đến tính hợp lệ}{18}{section.9}\protected@file@percent }
+\newlabel{sec:threats}{{9}{18}{Các mối đe doạ đến tính hợp lệ}{section.9}{}}
+\newlabel{sec:threats@cref}{{[section][9][]9}{[1][17][]18}}
+\@writefile{toc}{\contentsline {paragraph}{Tính hợp lệ nội tại (internal validity)}{18}{section*.31}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Tính hợp lệ bên ngoài (external validity)}{18}{section*.32}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Tính hợp lệ cấu trúc (construct validity)}{18}{section*.33}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {10}Kết luận và hướng phát triển}{18}{section.10}\protected@file@percent }
+\newlabel{sec:conclusion}{{10}{18}{Kết luận và hướng phát triển}{section.10}{}}
+\newlabel{sec:conclusion@cref}{{[section][10][]10}{[1][18][]18}}
 \bibcite{ravi2021adaptive}{{2}{}{{}}{{}}}
 \bibcite{das2019multiprogramming}{{3}{}{{}}{{}}}
 \bibcite{liu2021qucloud}{{4}{}{{}}{{}}}
@@ -379,13 +389,6 @@
 \bibcite{tannu2019notall}{{6}{}{{}}{{}}}
 \bibcite{murali2020crosstalk}{{7}{}{{}}{{}}}
 \bibcite{peng2020simulating}{{8}{}{{}}{{}}}
-\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Hướng dẫn lựa chọn giải thuật theo tình huống. \textcolor {red}{[TODO: Hoàn thiện theo kết quả.]}}}{18}{table.10}\protected@file@percent }
-\newlabel{tab:guide}{{10}{18}{Hướng dẫn lựa chọn giải thuật theo tình huống. \todo {Hoàn thiện theo kết quả.}}{table.10}{}}
-\newlabel{tab:guide@cref}{{[table][10][]10}{[1][17][]18}}
-\@writefile{toc}{\contentsline {paragraph}{Tính hợp lệ cấu trúc (construct validity)}{18}{section*.32}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {10}Kết luận và hướng phát triển}{18}{section.10}\protected@file@percent }
-\newlabel{sec:conclusion}{{10}{18}{Kết luận và hướng phát triển}{section.10}{}}
-\newlabel{sec:conclusion@cref}{{[section][10][]10}{[1][18][]18}}
 \bibcite{mitarai2021virtual}{{9}{}{{}}{{}}}
 \bibcite{tang2021cutqc}{{10}{}{{}}{{}}}
 \bibcite{piveteau2024knitting}{{11}{}{{}}{{}}}

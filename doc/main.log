@@ -1,4 +1,4 @@
-This is LuaHBTeX, Version 1.17.0 (TeX Live 2023/Debian)  (format=lualatex 2026.4.30)  1 DEC 2026 02:17
+This is LuaHBTeX, Version 1.17.0 (TeX Live 2023/Debian)  (format=lualatex 2026.4.30)  1 DEC 2026 02:41
  restricted system commands enabled.
 **main.tex
 (./main.tex
@@ -1463,7 +1463,7 @@ Package hyperref Warning: Token not allowed in a PDF string (Unicode):
 {/home/trieu/.texlive2023/texmf-var/fonts/map/pdftex/updmap/pdftex.map}
 
 ]
-Underfull \vbox (badness 5696) has occurred while \output is active []
+Underfull \vbox (badness 2221) has occurred while \output is active []
 
 
 Overfull \hbox (1.66667pt too wide) has occurred while \output is active
@@ -1495,35 +1495,35 @@ Underfull \hbox (badness 6125) in paragraph at lines 224--225
 
 [4] [5] [6] [7]
 Underfull \hbox (badness 1331) in paragraph at lines 451--452
-[]\TU/TeXGyreTermes(0)/m/n/10 Chúng tôi đánh giá 22 giải thuật, chia th
+[]\TU/TeXGyreTermes(0)/m/n/10 Chúng tôi đánh giá 23 giải thuật, chia th
 ành ba nhóm
  []
 
 LaTeX Font Info:    Font shape `TU/lmss/m/it' in size <10> not available
-(Font)              Font shape `TU/lmss/m/sl' tried instead on input line 491.
+(Font)              Font shape `TU/lmss/m/sl' tried instead on input line 492.
 [8] [9] [10] [11] [12] [13] [14]
-Underfull \hbox (badness 6204) in paragraph at lines 791--792
+Underfull \hbox (badness 6204) in paragraph at lines 794--795
 []\TU/TeXGyreTermes(0)/b/n/10 RQ5\TU/TeXGyreTermes(0)/m/n/10 : thiết kế giai
  thừa đầy đủ $\OMS/txsy/m/n/10 f[]\OML/txmi/m/it/10 ; []\OMS/txsy/m/n/1
 0 g 
  []
 
 [15] [16]
-Underfull \hbox (badness 2762) in paragraph at lines 971--971
+Underfull \hbox (badness 2762) in paragraph at lines 974--974
 []|\TU/TeXGyreTermes(0)/m/n/9 Ưu tiên makespan, độ sâu mạch
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 972--973
+Underfull \hbox (badness 10000) in paragraph at lines 975--976
 []|[]\TU/TeXGyreTermes(0)/m/n/9 [TODO: FFD /
  []
 
 
-Underfull \hbox (badness 10000) in paragraph at lines 974--975
+Underfull \hbox (badness 10000) in paragraph at lines 977--978
 []|[]\TU/TeXGyreTermes(0)/m/n/9 [TODO: heuristic
  []
 
-[17] (./main.bbl
+[17] (./main.bbl [18]
 Underfull \hbox (badness 1895) in paragraph at lines 23--28
 \TU/TeXGyreTermes(0)/m/n/8 International Symposium on Microarchitecture (MICRO),
  2019, pp.
@@ -1535,7 +1535,7 @@ Underfull \hbox (badness 2126) in paragraph at lines 44--50
 ted equal: A
  []
 
-[18]
+
 Underfull \hbox (badness 1275) in paragraph at lines 86--90
 \TU/TeXGyreTermes(0)/m/n/8 Worst-case performance bounds for simple one-dimensio
 nal packing
@@ -1601,9 +1601,6 @@ t (2024).
  []
 
 
-Underfull \vbox (badness 10000) has occurred while \output is active []
-
-
 Underfull \hbox (badness 3884) in paragraph at lines 184--187
 \TU/TeXGyreTermes(0)/m/n/8 Quantum cloud computing: A review, open problems, and
  future
@@ -1644,6 +1641,9 @@ Underfull \hbox (badness 1097) in paragraph at lines 242--245
  []
 
 
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+ [19]
 Underfull \hbox (badness 2922) in paragraph at lines 253--256
 \TU/TeXGyreTermes(0)/m/n/8 orchestration with evolutionary multi-objective optim
 ization (2026).
@@ -1674,9 +1674,6 @@ ss function
  []
 
 
-Underfull \vbox (badness 10000) has occurred while \output is active []
-
- [19]
 Underfull \hbox (badness 1789) in paragraph at lines 285--291
 \TU/TeXGyreTermes(0)/m/n/8 of the IEEE International Conference on Quantum Compu
 ting and
@@ -1719,6 +1716,9 @@ ement, in:
  []
 
 
+Underfull \vbox (badness 10000) has occurred while \output is active []
+
+
 Underfull \hbox (badness 10000) in paragraph at lines 376--380
 \TU/TeXGyreTermes(0)/m/n/8 model for aerbackend), [][]$\TU/lmtt/m/n/8 https://do
 cs.quantinuum.com/tket/
@@ -1736,11 +1736,7 @@ Underfull \hbox (badness 1067) in paragraph at lines 397--402
 Volpe, H. Seidl,
  []
 
-
-Underfull \vbox (badness 10000) has occurred while \output is active []
-
-) [20]
-(./main.aux)
+) [20] (./main.aux)
  ***********
 LaTeX2e <2023-11-01> patch level 1
 L3 programming layer <2024-01-22>
@@ -1750,16 +1746,16 @@ Package rerunfilecheck Info: File `main.out' has not changed.
 )
 
 Here is how much of LuaTeX's memory you used:
- 35168 strings out of 476553
- 195340,1977958 words of node,token memory allocated
+ 35169 strings out of 476553
+ 195332,1977958 words of node,token memory allocated
  1049 words of node memory still in use:
    7 hlist, 2 vlist, 2 rule, 5 glue, 4 kern, 1 glyph, 102 attribute, 82 glue_spe
 c, 53 attribute_list, 2 write, 16 pdf_action nodes
-   avail lists: 2:4417,3:1145,4:548,5:1208,6:235,7:18228,8:62,9:2049,10:25,11:56
-
+   avail lists: 1:1,2:4280,3:1125,4:655,5:1190,6:240,7:18456,8:62,9:2093,10:25,1
+1:62
  56038 multiletter control sequences out of 65536+600000
  184 fonts using 15236503 bytes
- 84i,18n,85p,2899b,1140s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 84i,18n,85p,2907b,1114s stack positions out of 10000i,1000n,20000p,200000b,200000s
 </usr/share/texmf/fonts/opentype/public/lm/lmsans9-regular.otf></usr/share/texmf
 /fonts/opentype/public/lm/lmmono9-regular.otf></usr/share/texmf/fonts/opentype/p
 ublic/tex-gyre/texgyretermes-bolditalic.otf></usr/share/texmf/fonts/opentype/pub
@@ -1780,10 +1776,10 @@ st/fonts/type1/public/txfonts/rtxr.pfb></usr/share/texlive/texmf-dist/fonts/type
 nts/txsy.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/txfonts/txsyc.pfb
 ></usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></usr/share/tex
 live/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
-Output written on main.pdf (21 pages, 313277 bytes).
+Output written on main.pdf (21 pages, 314408 bytes).
 
-PDF statistics: 971 PDF objects out of 1000 (max. 8388607)
- 894 compressed objects within 9 object streams
- 272 named destinations out of 1000 (max. 131072)
+PDF statistics: 974 PDF objects out of 1000 (max. 8388607)
+ 897 compressed objects within 9 object streams
+ 273 named destinations out of 1000 (max. 131072)
  480 words of extra memory for PDF output out of 10000 (max. 100000000)
 

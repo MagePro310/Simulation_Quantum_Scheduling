@@ -9,15 +9,19 @@ from typing import Any
 import numpy as np
 from qiskit import QuantumCircuit
 from qiskit.quantum_info import PauliList
+from collections import Counter
+
+from qiskit.circuit import Qubit
 from qiskit_addon_cutting import (
     DeviceConstraints,
     OptimizationParameters,
-    cut_wires,
     expand_observables,
     find_cuts,
     generate_cutting_experiments,
     partition_problem,
 )
+from qiskit_addon_cutting.instructions import Move
+from qiskit_addon_cutting.qpd import TwoQubitQPDGate
 
 from source.flow.schedule.cutting.cut_placement import CutBudgetExceeded, CutPlan, plan_cut
 from source.models.job import JobInfo
@@ -25,6 +29,44 @@ from source.models.job import JobInfo
 
 def _label_name(index: int) -> str:
     return chr(65 + index) if index < 26 else f"P{index}"
+
+
+def cut_wires(circuit: QuantumCircuit) -> QuantumCircuit:
+    """qiskit-addon-cutting's cut_wires, with the per-qubit cut count fixed.
+
+    Same output as the library's (a CutWire becomes a Move QPD gate onto a fresh qubit
+    placed right after the cut one; a qubit's wire segments are consecutive and the
+    original Qubit object holds the last one, so expand_observables works unchanged).
+    The library (0.10) counts cuts per qubit with itertools.groupby on an unsorted list,
+    so cuts on one qubit that are not adjacent in the circuit are undercounted: too few
+    qubits are allocated and the result is wrong or raises "Index out of range".
+    """
+    counts = Counter(
+        circuit.find_bit(instruction.qubits[0]).index
+        for instruction in circuit.data
+        if instruction.operation.name == "cut_wire"
+    )
+    expanded = QuantumCircuit()
+    mapping: list[int] = []
+    for qubit in circuit.qubits:
+        index = circuit.find_bit(qubit).index
+        mapping.append(expanded.num_qubits)
+        expanded.add_bits([Qubit() for _ in range(counts.get(index, 0))])
+        expanded.add_bits([qubit])
+    for qreg in circuit.qregs:
+        expanded.add_register(qreg)
+    expanded.add_bits(circuit.clbits)
+    for creg in circuit.cregs:
+        expanded.add_register(creg)
+    for instruction in circuit.data:
+        indices = [circuit.find_bit(q).index for q in instruction.qubits]
+        if instruction.operation.name == "cut_wire":
+            start = mapping[indices[0]]
+            expanded.append(TwoQubitQPDGate.from_instruction(Move()), [expanded.qubits[start], expanded.qubits[start + 1]])
+            mapping[indices[0]] += 1
+        else:
+            expanded.append(instruction.operation, [expanded.qubits[mapping[i]] for i in indices], instruction.clbits)
+    return expanded
 
 
 # Cut types (scheduling.cut_type). "gate": two-qubit gate cuts only, subcircuit sizes
@@ -237,7 +279,32 @@ class CircuitCutter:
             )
         if plan.kind == "gate":
             return self.cut_by_partition_sizes(parent_job, list(plan.gate_sizes), max_subexperiments)
-        return self._cut_lo_plan(parent_job, plan)
+        return self._cut_marked_circuit(parent_job, plan.cut_circuit, plan.num_wire_cuts)
+
+    def cut_marked_wires(
+        self,
+        parent_job: JobInfo,
+        marked_circuit: QuantumCircuit,
+        partition_labels: list | None = None,
+        max_subexperiments: int | None = None,
+    ) -> dict[str, JobInfo]:
+        """Cut at the `CutWire` markers a caller placed in the parent's clean circuit (LO wire cuts).
+
+        marked_circuit is the parent circuit without final measurements, with CutWire
+        instructions inserted. partition_labels gives, for every qubit of
+        cut_wires(marked_circuit), its subcircuit; None groups qubits by connectivity.
+
+        Raises:
+            CutBudgetExceeded: If the cut needs more subexperiments than the budget (8 per wire).
+        """
+        wires = sum(1 for inst in marked_circuit.data if inst.operation.name == "cut_wire")
+        terms = 8 ** wires
+        if max_subexperiments is not None and terms > max_subexperiments:
+            raise CutBudgetExceeded(
+                f"cutting {parent_job.job_name} at {wires} wires needs {terms} subexperiments "
+                f"> budget {max_subexperiments}"
+            )
+        return self._cut_marked_circuit(parent_job, marked_circuit, wires, partition_labels)
 
     def _lo_plan(self, clean_circuit: QuantumCircuit, max_width: int, gate_lo: bool) -> FitPlan | None:
         """find_cuts' cut (LO wire cuts, and gate cuts if gate_lo), or None if unusable."""
@@ -264,13 +331,22 @@ class CircuitCutter:
             cut_circuit=cut_circuit,
         )
 
-    def _cut_lo_plan(self, parent_job: JobInfo, plan: FitPlan) -> dict[str, JobInfo]:
-        """Generate the subcircuits of a find_cuts plan, observables expanded to the new wires."""
+    def _cut_marked_circuit(
+        self,
+        parent_job: JobInfo,
+        cut_circuit: QuantumCircuit,
+        num_wire_cuts: int,
+        partition_labels: list | None = None,
+    ) -> dict[str, JobInfo]:
+        """Generate the subcircuits of a circuit carrying cut markers (CutWire, TwoQubitQPDGate),
+        observables expanded to the new wires."""
         clean_circuit = self._prepare_clean_circuit(parent_job.circuit)
         observables, all_z_strings = self._build_computational_observables(clean_circuit.num_qubits)
-        expanded = cut_wires(plan.cut_circuit)
+        expanded = cut_wires(cut_circuit)
         partitioned = partition_problem(
-            expanded, observables=expand_observables(observables, clean_circuit, expanded),
+            expanded,
+            partition_labels=partition_labels,
+            observables=expand_observables(observables, clean_circuit, expanded),
         )
         # Library labels are integers; children are named A, B, ... like gate cuts
         letters = {label: _label_name(index) for index, label in enumerate(partitioned.subcircuits)}
@@ -294,7 +370,7 @@ class CircuitCutter:
             overhead=overhead,
             all_z_strings=all_z_strings,
         )
-        parent_job.cutting_context.num_wire_cuts = plan.num_wire_cuts
+        parent_job.cutting_context.num_wire_cuts = num_wire_cuts
         return children
 
     # -------------------------------------------------------------------------
