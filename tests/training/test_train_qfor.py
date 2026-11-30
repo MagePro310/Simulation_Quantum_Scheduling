@@ -4,10 +4,10 @@ training never touches an evaluation seed."""
 import json
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
 
+from qsched.paths import PROJECT_ROOT as ROOT
 from qsched.algorithms.qfor import QFOR
 from qsched.algorithms.learning.workloads import (
     TRAIN_SEEDS,
@@ -19,7 +19,6 @@ from qsched.algorithms.learning.workloads import (
     sample_config,
 )
 
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_training_and_validation_seeds_avoid_every_evaluation_seed():

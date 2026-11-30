@@ -4,13 +4,12 @@ validation rollout as execute() runs it, and a smoke run whose policy the algori
 import json
 import subprocess
 import sys
-from pathlib import Path
 
+from qsched.paths import PROJECT_ROOT as ROOT
 from qsched.algorithms.scim_milq_rl import SCIM_MILQ_RL
 from qsched.algorithms.learning.scim_env import TERMINATE, rollout, workload_env
 from qsched.algorithms.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, build_workload, load_matrix, sample_config
 
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_workload_env_respects_the_action_space():

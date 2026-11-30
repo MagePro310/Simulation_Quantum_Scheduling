@@ -4,17 +4,16 @@ training script: smoke mode trains a network the DRLQ algorithm loads."""
 import json
 import subprocess
 import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
 
+from qsched.paths import PROJECT_ROOT as ROOT
 from qsched.algorithms.drlq import DRLQ
 from qsched.algorithms.learning.rainbow import NStepBuffer, PrioritizedReplay, RainbowConfig, RainbowLearner
 from qsched.algorithms.learning.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
 
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def _learner(**overrides) -> RainbowLearner:
