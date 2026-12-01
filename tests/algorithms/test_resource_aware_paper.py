@@ -2,27 +2,11 @@
 C (cut, several QPUs via Alg. 1) scored by Eq. (2); the lowest score wins."""
 
 import pytest
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
+from helpers import belem_jakarta, scheduler_job
 from qsched.algorithms.heuristics.resource_aware import ResourceAware, _Timeline
-from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
-
-
-def _job(name, qubits, benchmark="ghz"):
-    circuit = load_benchmark_circuit(benchmark, qubits)
-    return SchedulerJobInfo(job_info=JobInfo(
-        job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=1024, arrival_time=0.0,
-    ))
-
-
-def _cluster():
-    return {
-        "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
-        "jakarta": MachineCharacteristic(name="jakarta", quantum_machine=FakeJakartaV2(), capacity=7),
-    }
 
 
 def test_timeline_joins_a_slot_without_lengthening_it_else_opens_a_new_one():
@@ -37,7 +21,7 @@ def test_timeline_joins_a_slot_without_lengthening_it_else_opens_a_new_one():
 
 def test_a_lone_job_on_a_free_cluster_runs_intact():
     algorithm = ResourceAware()
-    result = algorithm.execute({"g": _job("g", 3)}, _cluster())
+    result = algorithm.execute({"g": scheduler_job("g", 3)}, belem_jakarta())
     assert algorithm.plans == {"g": "A"}
     assert set(result) == {"g"}
     info = result["g"].job_info
@@ -45,28 +29,28 @@ def test_a_lone_job_on_a_free_cluster_runs_intact():
 
 
 def test_job_cut_by_preschedule_takes_plan_b_or_c_with_all_its_subcircuits():
-    parent = _job("big", 6)
+    parent = scheduler_job("big", 6)
     children = SchedulingCutterHelper.cut_job(parent, cluster_sizes=[3, 3])
     algorithm = ResourceAware()
-    result = algorithm.execute(children, _cluster())
+    result = algorithm.execute(children, belem_jakarta())
     assert algorithm.plans["big"] in {"B", "C"}
     assert set(result) == set(children)
-    assert all(job.assigned_machine in _cluster() for job in result.values())
+    assert all(job.assigned_machine in belem_jakarta() for job in result.values())
 
 
 def test_large_coordination_penalty_rules_out_plan_c():
-    parent = _job("big", 6)
+    parent = scheduler_job("big", 6)
     children = SchedulingCutterHelper.cut_job(parent, cluster_sizes=[3, 3])
     algorithm = ResourceAware(delta_C=100.0)
-    algorithm.execute(children, _cluster())
+    algorithm.execute(children, belem_jakarta())
     assert algorithm.plans["big"] == "B"
 
 
 def test_cutting_a_fitting_job_replaces_it_with_its_subcircuits():
     """With no penalty for cutting and a busy cluster, splitting a job is worth it."""
-    jobs = {f"j{i}": _job(f"j{i}", 5) for i in range(4)}
+    jobs = {f"j{i}": scheduler_job(f"j{i}", 5) for i in range(4)}
     algorithm = ResourceAware(delta_F=0.0, delta_w=0.0, delta_C=0.0, w_Q=0.0)
-    result = algorithm.execute(jobs, _cluster())
+    result = algorithm.execute(jobs, belem_jakarta())
     cut = [name for name, plan in algorithm.plans.items() if plan != "A"]
     assert cut
     for name in cut:
@@ -75,10 +59,10 @@ def test_cutting_a_fitting_job_replaces_it_with_its_subcircuits():
 
 
 def test_assignment_spreads_subcircuits_over_the_subset():
-    parent = _job("big", 6)
+    parent = scheduler_job("big", 6)
     children = SchedulingCutterHelper.cut_job(parent, cluster_sizes=[3, 3])
     algorithm = ResourceAware()
-    algorithm._machines = _cluster()
+    algorithm._machines = belem_jakarta()
     algorithm._estimate_cache = {}
     algorithm._errors = {"belem": (0.0, 0.0), "jakarta": (0.0, 0.0)}
     placement = algorithm._assign(children, ["belem", "jakarta"])

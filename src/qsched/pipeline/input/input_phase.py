@@ -15,7 +15,7 @@ from qsched.backends import get_fake_backend
 from qsched.core.job import DEFAULT_SHOTS, JobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
-from qsched.core.simulation_config import SimulationConfig
+from qsched.core.simulation_config import JobSpec, SimulationConfig
 from qsched.log import get_logger
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
@@ -25,7 +25,7 @@ DEFAULT_ARRIVAL_TIME = 0.0
 DEFAULT_PRIORITY = 1
 
 
-def parse_job_spec(job_spec: Any) -> tuple[int, int, float, int]:
+def parse_job_spec(job_spec: JobSpec) -> tuple[int, int, float, int]:
     """Read (qubits, shots, arrival_time, priority) from one entry of `workload.jobs`.
 
     Three forms are accepted:
@@ -69,7 +69,7 @@ class InputPhase:
         capture_result_schedule.name_machines = list(machines)
 
         logger.info("Created circuit jobs: " + "".join(
-            f"[{job_name}: {job.circuit.num_qubits} qubits] " for job_name, job in jobs.items()
+            f"[{job_name}: {job.require_circuit().num_qubits} qubits] " for job_name, job in jobs.items()
         ))
         logger.info("Created quantum machines: " + "".join(
             f"[{machine_name}: {machine.capacity} qubits] " for machine_name, machine in machines.items()
@@ -144,4 +144,4 @@ def _average_qubits(jobs: dict[str, JobInfo]) -> float:
     """Mean circuit width of the workload (0.0 when it is empty)."""
     if not jobs:
         return 0.0
-    return sum(job.circuit.num_qubits for job in jobs.values()) / len(jobs)
+    return sum(job.require_circuit().num_qubits for job in jobs.values()) / len(jobs)

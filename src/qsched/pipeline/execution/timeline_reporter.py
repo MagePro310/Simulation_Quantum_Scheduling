@@ -4,9 +4,14 @@ Decouples console reporting from the discrete-event simulation engine, keeping
 orchestrator and batch executors focused purely on scheduling logic.
 """
 
-from typing import Any
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
 
 from qsched.core.job import ExecutionResult, JobStatus
+
+if TYPE_CHECKING:  # orchestrator imports this module
+    from qsched.pipeline.execution.orchestrator import MachineState
 
 
 class ConsoleTimelineReporter:
@@ -20,7 +25,7 @@ class ConsoleTimelineReporter:
         self,
         now: float,
         results: dict[str, ExecutionResult],
-        machine_states: dict[str, Any],
+        machine_states: dict[str, MachineState],
     ) -> None:
         """Print current execution timeline status card."""
         if not any(r.status in {JobStatus.PENDING, JobStatus.RUNNING} for r in results.values()):
@@ -51,10 +56,10 @@ class ConsoleTimelineReporter:
         self,
         job_name: str,
         execution_time: float,
-        fidelity: Any,
+        fidelity: float | None,
     ) -> None:
         """Print job completion notice with duration and fidelity."""
-        fid_str = f"{fidelity:.4f}" if isinstance(fidelity, (int, float)) else "subcircuit"
+        fid_str = f"{fidelity:.4f}" if fidelity is not None else "subcircuit"
         print(f"│ Complete : {job_name:<15} (duration: {execution_time:.3f}s, fidelity: {fid_str})")
 
 
@@ -69,7 +74,7 @@ class SilentTimelineReporter:
         self,
         now: float,
         results: dict[str, ExecutionResult],
-        machine_states: dict[str, Any],
+        machine_states: dict[str, MachineState],
     ) -> None:
         """Print nothing."""
         pass
@@ -88,7 +93,7 @@ class SilentTimelineReporter:
         self,
         job_name: str,
         execution_time: float,
-        fidelity: Any,
+        fidelity: float | None,
     ) -> None:
         """Print nothing."""
         pass

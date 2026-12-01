@@ -8,11 +8,10 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Iterable
-from typing import Any
 
 from qiskit.primitives.containers import BitArray, DataBin, PrimitiveResult, PubResult
 
-from qsched.core.job import ExecutionResult, JobInfo, JobStatus
+from qsched.core.job import Counts, ExecutionResult, JobInfo, JobStatus
 from qsched.utils.fidelity import (
     compute_hellinger_fidelity,
     compute_total_variation_distance,
@@ -22,7 +21,7 @@ SHOT_MERGE_MACHINE = "shot_merge"
 _QPD_FIELDS = ("observable_measurements", "qpd_measurements")
 
 
-def merge_counts(*distributions: dict[str, int] | None) -> dict[str, int]:
+def merge_counts(*distributions: Counts | None) -> Counts:
     """Add measurement count dictionaries."""
     total: Counter = Counter()
     for distribution in distributions:
@@ -31,7 +30,7 @@ def merge_counts(*distributions: dict[str, int] | None) -> dict[str, int]:
     return dict(total)
 
 
-def merge_primitive_results(results: Iterable[Any | None]) -> Any | None:
+def merge_primitive_results(results: Iterable[PrimitiveResult | None]) -> PrimitiveResult | None:
     """Concatenate the shots of QPD subexperiment results pub by pub.
 
     Every input must come from the same subexperiments, so they have the same number

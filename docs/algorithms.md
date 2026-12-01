@@ -7,7 +7,7 @@ Every algorithm the simulator ships, grouped by role, with the modelling choices
 
 ## Algorithm contract
 
-An algorithm is a class decorated with `@register_algorithm("Name")` (one exact, case-sensitive name; there are no aliases) whose `execute(scheduler_job, machines)` returns a `dict[str, SchedulerJobInfo]`. See `src/qsched/algorithms/README.md` for a template. The rules that aren't obvious:
+An algorithm is a class decorated with `@register_algorithm("Name")` (one exact, case-sensitive name; there are no aliases) whose `execute(scheduler_job, machines)` returns a `dict[str, SchedulerJobInfo]`; `machines` is a `dict[str, MachineCharacteristic]`. The pipeline types an algorithm as the `SchedulingAlgorithm` Protocol (`algorithms/registry.py`), which any class with that `execute` satisfies. See `src/qsched/algorithms/README.md` for a template. The rules that aren't obvious:
 
 - **Import it in `src/qsched/algorithms/__init__.py`.** Registration happens at import time, so an unimported algorithm doesn't exist.
 - **Set `assigned_machine` on every returned job.** An unassigned job never enters a queue, and the run ends with `RuntimeError: Cannot make progress`. Set `dispatch_order` too; it sorts each machine's queue.

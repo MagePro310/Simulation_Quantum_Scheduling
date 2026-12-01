@@ -15,13 +15,14 @@ and dependencies the algorithm gave it.
 
 import heapq
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
-from typing import Any
+from pathlib import Path
 
-from qsched.core.execution import BatchCompletion
-from qsched.core.job import DEFAULT_SHOTS, ExecutionResult, JobStatus, SchedulerJobInfo
+from qsched.core.execution import BatchCompletion, PreparedBatch
+from qsched.core.job import DEFAULT_SHOTS, ExecutionResult, JobInfo, JobStatus, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qsched.core.schedule_result import ExecutionSummary
+from qsched.core.schedule_result import ExecutionSummary, ResultOfSchedule
 from qsched.log import get_logger
 from qsched.paths import CHARTS_DIR
 from qsched.pipeline.execution.batch_executor import BatchExecutor
@@ -40,6 +41,12 @@ logger = get_logger(__name__)
 
 DEFAULT_CHART_DIR = CHARTS_DIR
 
+# Shapes the loop passes around
+Schedule = dict[str, SchedulerJobInfo]   # job name -> the algorithm's decisions
+Results = dict[str, ExecutionResult]     # job name -> outcome so far
+Machines = dict[str, MachineCharacteristic]
+Events = list[tuple[float, int, BatchCompletion]]  # min-heap of (end time, batch id, completion)
+
 
 @dataclass
 class MachineState:
@@ -48,7 +55,7 @@ class MachineState:
     queue: list[str]  # Jobs assigned to it, in dispatch order
     active: list[str] = field(default_factory=list)  # Jobs in the running batch
     busy: bool = False  # A batch is running
-    prepared: Any = None  # Last compiled batch, reused when the same jobs run again
+    prepared: PreparedBatch | None = None  # Last compiled batch, reused when the same jobs run again
 
 
 class ExecutionPhase:
@@ -90,8 +97,8 @@ class ExecutionPhase:
         queue_policy: str = "strict",
         seed: int = 0,
         gantt_output_path: str | None = None,
-        capture_result_schedule=None,
-        rejected_jobs: dict | None = None,
+        capture_result_schedule: ResultOfSchedule | None = None,
+        rejected_jobs: dict[str, tuple[JobInfo, str]] | None = None,
     ) -> dict[str, ExecutionResult]:
         """Simulate the schedule and return one result per job (plus cut parents and merged shards).
 
@@ -101,7 +108,7 @@ class ExecutionPhase:
         machine_states = self._initialize_machines(machines, scheduler_job)
         results = self._initialize_results(scheduler_job)
         results.update(self._rejected_results(rejected_jobs or {}))
-        events = []  # min-heap of (end time, batch_id, BatchCompletion) for running batches
+        events: Events = []  # batches running, by end time
         now = 0.0
         queue_policy = queue_policy.lower()
         self.reporter.print_start()
@@ -145,7 +152,8 @@ class ExecutionPhase:
         return results
 
     def _dispatch_and_execute(
-        self, now, machines, scheduler_job, results, machine_states, events, queue_policy, seed
+        self, now: float, machines: Machines, scheduler_job: Schedule, results: Results,
+        machine_states: dict[str, MachineState], events: Events, queue_policy: str, seed: int,
     ) -> bool:
         """Dispatch ready jobs and execute batches on available machines."""
         for machine_name, state in machine_states.items():
@@ -183,7 +191,9 @@ class ExecutionPhase:
 
         return False
 
-    def _complete_finished_batches(self, now, events, machine_states, results, seed) -> None:
+    def _complete_finished_batches(
+        self, now: float, events: Events, machine_states: dict[str, MachineState], results: Results, seed: int
+    ) -> None:
         """Hand every batch that ended by `now` to the reconstruction handler and free its machine.
 
         The handler stores each job's counts, merges finished shot shards and
@@ -201,7 +211,7 @@ class ExecutionPhase:
             state.busy = False
             self._report_completions(completion.batch_record.job_ids, results, reported)
 
-    def _report_completions(self, job_ids, results, reported: set[str]) -> None:
+    def _report_completions(self, job_ids: Iterable[str], results: Results, reported: set[str]) -> None:
         """Print a timeline line for each job of these batches that succeeded.
 
         A shard is reported as its merged job (once, however many shards end together).
@@ -221,12 +231,12 @@ class ExecutionPhase:
                 continue
             reported.add(job_name)
             result = results[job_name]
-            self.reporter.print_completion(job_name, result.execution_time, result.fidelity)
+            self.reporter.print_completion(job_name, result.execution_time or 0.0, result.fidelity)
 
     # ========== Initialization ==========
 
     @staticmethod
-    def _validate_shot_shards(scheduler_job) -> None:
+    def _validate_shot_shards(scheduler_job: Schedule) -> None:
         """Require that a split job is replaced by all of its shards and never runs itself."""
         for job_name, job in scheduler_job.items():
             info = job.job_info
@@ -243,10 +253,10 @@ class ExecutionPhase:
                         f"Shot shards {missing} of job {shot_parent.job_name!r} are missing from the schedule."
                     )
 
-    def _initialize_machines(self, machines, scheduler_job) -> dict[str, MachineState]:
+    def _initialize_machines(self, machines: Machines, scheduler_job: Schedule) -> dict[str, MachineState]:
         """Create machine states with job queues sorted by dispatch order."""
         self._validate_shot_shards(scheduler_job)
-        queues = {name: [] for name in machines}
+        queues: dict[str, list[str]] = {name: [] for name in machines}
         for job_name, job in scheduler_job.items():
             if job.assigned_machine in queues:
                 queues[job.assigned_machine].append(job_name)
@@ -256,7 +266,7 @@ class ExecutionPhase:
 
         return {name: MachineState(queue) for name, queue in queues.items()}
 
-    def _initialize_results(self, scheduler_job) -> dict[str, ExecutionResult]:
+    def _initialize_results(self, scheduler_job: Schedule) -> Results:
         """Create initial execution results for all scheduled jobs."""
         return {
             name: ExecutionResult(
@@ -271,7 +281,7 @@ class ExecutionPhase:
         }
 
     @staticmethod
-    def _rejected_results(rejected_jobs: dict) -> dict[str, ExecutionResult]:
+    def _rejected_results(rejected_jobs: dict[str, tuple[JobInfo, str]]) -> Results:
         """A FAILED result for each job the schedule phase could not cut within budget."""
         return {
             name: ExecutionResult(
@@ -289,7 +299,9 @@ class ExecutionPhase:
 
     # ========== Timeline & Progress ==========
 
-    def _next_event_time(self, now, events, scheduler_job, results, queue_policy) -> float:
+    def _next_event_time(
+        self, now: float, events: Events, scheduler_job: Schedule, results: Results, queue_policy: str
+    ) -> float:
         """Calculate next event time from completed batches or pending job arrivals."""
         next_times = [timestamp for timestamp, _, _ in events]
         next_times.extend(
@@ -309,15 +321,18 @@ class ExecutionPhase:
         earliest = min(next_times)
         return max(t for t in next_times if t - earliest <= 4 * max(math.ulp(earliest), math.ulp(t)))
 
-    def _has_unfinished_jobs(self, results) -> bool:
+    def _has_unfinished_jobs(self, results: Results) -> bool:
         """Check if any jobs are pending or running."""
         return any(r.status in {JobStatus.PENDING, JobStatus.RUNNING} for r in results.values())
 
-    def _all_jobs_done(self, results) -> bool:
+    def _all_jobs_done(self, results: Results) -> bool:
         """Check if all jobs are in a terminal state."""
         return all(r.status in {JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.BLOCKED} for r in results.values())
 
-    def _generate_gantt_safely(self, capture_result_schedule, gantt_output_path, results, machines) -> None:
+    def _generate_gantt_safely(
+        self, capture_result_schedule: ResultOfSchedule | None, gantt_output_path: str | Path | None,
+        results: Results, machines: Machines,
+    ) -> None:
         """Generate Gantt chart visualization safely without interrupting execution flow."""
         algo_name = (capture_result_schedule.name_schedule or "Schedule") if capture_result_schedule else "Schedule"
         if not gantt_output_path:

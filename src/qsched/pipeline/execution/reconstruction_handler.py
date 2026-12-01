@@ -1,5 +1,7 @@
 """Reconstruction handler: update job results, merge shot shards, and reconstruct cut circuits."""
 
+from typing import TYPE_CHECKING, cast
+
 from qsched.core.execution import BatchCompletion
 from qsched.core.job import DEFAULT_SHOTS, ExecutionResult, JobInfo, JobStatus
 from qsched.log import get_logger
@@ -18,6 +20,9 @@ from qsched.utils.fidelity import (
 )
 
 logger = get_logger(__name__)
+
+if TYPE_CHECKING:
+    from qsched.pipeline.schedule.cutting.cutter_pipeline import CuttingContext
 
 # assigned_machine of a cut parent's result: it ran on no machine of its own
 CUT_RECONSTRUCTION_MACHINE = "cut_reconstruction"
@@ -52,7 +57,7 @@ class ReconstructionHandler:
         for job_name in record.job_ids:
             result = results[job_name]
             result.end_time = record.end_time
-            result.execution_time += record.end_time - record.start_time
+            result.execution_time = (result.execution_time or 0.0) + record.end_time - record.start_time
 
             if completion.error:
                 result.status = JobStatus.FAILED
@@ -60,6 +65,7 @@ class ReconstructionHandler:
                 continue
 
             # Accumulate measurement counts and, for cut subcircuits, the QPD results
+            assert completion.job_counts is not None  # set for every batch that ran
             counts = completion.job_counts[job_name]
             result.distribution_no_noise = merge_counts(result.distribution_no_noise, counts.distribution_no_noise)
             result.distribution_with_noise = merge_counts(result.distribution_with_noise, counts.distribution_with_noise)
@@ -102,11 +108,12 @@ class ReconstructionHandler:
 
         # A cut subcircuit: record its QPD results, then reconstruct once all are in
         parent_job = info.parent_job
-        ctx = getattr(parent_job, "cutting_context", None) if parent_job else None
-        if ctx is None:
+        if parent_job is None or parent_job.cutting_context is None:
             return
+        ctx = parent_job.cutting_context
 
         if result.sub_result is not None:
+            assert info.partition_label is not None  # every subcircuit has its label
             ctx.sub_results[info.partition_label] = result.sub_result
 
         child_results = [
@@ -118,7 +125,7 @@ class ReconstructionHandler:
             and all(r.status == JobStatus.SUCCEEDED for r in child_results)
             and all(label in ctx.sub_results for label in ctx.subcircuits.keys())
         )
-        if all_done and not getattr(ctx, "reconstructed", False):
+        if all_done and not ctx.reconstructed:
             ctx.reconstructed = True
             self.reconstruct_parent_job(parent_job, results, seed=seed)
 
@@ -130,6 +137,7 @@ class ReconstructionHandler:
     ) -> None:
         """Merge a logical job's shards into one result when all of them have succeeded."""
         logical_name = logical_job.job_name
+        assert logical_name is not None  # every pipeline job is named
         if logical_name in results:
             return
 
@@ -153,8 +161,10 @@ class ReconstructionHandler:
         shots = parent_job.shots or DEFAULT_SHOTS
 
         try:
+            # A cut parent always has its context; only tests that stub the reconstructor
+            # pass a parent without one, so it is handed over unchecked.
             uncut_counts, recon_counts, fidelity, tvd, _ = CircuitReconstructor.reconstruct_distribution(
-                ctx, shots=shots, seed=seed
+                cast("CuttingContext", ctx), shots=shots, seed=seed
             )
 
             # Store in parent execution result
@@ -217,6 +227,7 @@ class ReconstructionHandler:
 
         for logical_job in logical_jobs.values():
             logical_name = logical_job.job_name
+            assert logical_name is not None
             if logical_name in results:
                 continue
 

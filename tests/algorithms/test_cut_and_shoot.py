@@ -6,6 +6,7 @@ import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
 from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2, FakeJakartaV2
 
+from helpers import ghz_alg_job
 from qsched.algorithms.heuristics.cut_and_shoot import CutAndShoot
 from qsched.algorithms.registry import get_algorithm, list_algorithms
 from qsched.core.job import JobInfo
@@ -14,11 +15,6 @@ from qsched.core.schedule_result import ResultOfSchedule
 from qsched.core.simulation_config import ExecutionConfig, SimulationConfig, WorkloadConfig
 from qsched.pipeline.runner import run_pipeline
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
-
-
-def _ghz(name: str, qubits: int, shots: int = 1024) -> JobInfo:
-    circuit = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=qubits)
-    return JobInfo(job_name=name, circuit=circuit, num_qubits=qubits, shots=shots, arrival_time=0)
 
 
 def _two_machines():
@@ -40,7 +36,7 @@ def test_registered_under_one_name():
 
 
 def test_every_fragment_is_split_fairly_over_all_machines():
-    jobs = {"a": _ghz("a", 3), "b": _ghz("b", 7)}
+    jobs = {"a": ghz_alg_job("a", 3), "b": ghz_alg_job("b", 7)}
     scheduled, capture = _schedule(CutAndShoot(), jobs, _two_machines())
 
     assert capture.shot_distribution is True
@@ -59,7 +55,7 @@ def test_every_fragment_is_split_fairly_over_all_machines():
 
 
 def test_dispatch_order_is_fifo_per_machine():
-    jobs = {"first": _ghz("first", 3), "second": _ghz("second", 3)}
+    jobs = {"first": ghz_alg_job("first", 3), "second": ghz_alg_job("second", 3)}
     scheduled, _ = _schedule(CutAndShoot(), jobs, _two_machines())
 
     for machine in ("belem", "bogota"):
@@ -77,7 +73,7 @@ def test_fragment_only_goes_to_machines_that_fit_it():
         "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
         "jakarta": MachineCharacteristic(name="jakarta", quantum_machine=FakeJakartaV2(), capacity=7),
     }
-    jobs = {"wide": _ghz("wide", 6), "narrow": _ghz("narrow", 3)}
+    jobs = {"wide": ghz_alg_job("wide", 6), "narrow": ghz_alg_job("narrow", 3)}
     scheduled, _ = _schedule(CutAndShoot(cut_all=False), jobs, machines)
 
     assert scheduled["wide"].assigned_machine == "jakarta"  # 6 qubits fit only jakarta: not split
@@ -91,13 +87,13 @@ def test_fragment_only_goes_to_machines_that_fit_it():
 )
 def test_fragment_shot_policies(policy, expected):
     scheduled, _ = _schedule(
-        CutAndShoot(fragment_shot_policy=policy, shot_wise=False), {"j": _ghz("j", 4)}, _two_machines()
+        CutAndShoot(fragment_shot_policy=policy, shot_wise=False), {"j": ghz_alg_job("j", 4)}, _two_machines()
     )
     assert sorted(s.job_info.shots for s in scheduled.values()) == expected
 
 
 def test_without_shot_wise_jobs_run_whole_on_least_loaded_machine():
-    jobs = {"a": _ghz("a", 2), "b": _ghz("b", 2)}
+    jobs = {"a": ghz_alg_job("a", 2), "b": ghz_alg_job("b", 2)}
     scheduled, capture = _schedule(CutAndShoot(cut_all=False, shot_wise=False), jobs, _two_machines())
 
     assert capture.shot_distribution is False
@@ -167,11 +163,11 @@ def test_two_qubit_policies_mix_in_an_even_share_so_gate_free_fragments_still_ru
 
 def test_ablations_switch_off_cutting_and_shot_splitting():
     machines = _two_machines()
-    vanilla = _schedule(Vanilla(), {"j": _ghz("j", 4)}, machines)[0]
+    vanilla = _schedule(Vanilla(), {"j": ghz_alg_job("j", 4)}, machines)[0]
     assert list(vanilla) == ["j"]                                   # whole, one machine
-    shotwise = _schedule(ShotwiseOnly(), {"j": _ghz("j", 4)}, machines)[0]
+    shotwise = _schedule(ShotwiseOnly(), {"j": ghz_alg_job("j", 4)}, machines)[0]
     assert all(j.job_info.parent_job is None for j in shotwise.values())
     assert {j.assigned_machine for j in shotwise.values()} == set(machines)   # shots split
-    cut_only = _schedule(CutOnly(), {"j": _ghz("j", 4)}, machines)[0]
+    cut_only = _schedule(CutOnly(), {"j": ghz_alg_job("j", 4)}, machines)[0]
     assert all(j.job_info.parent_job is not None for j in cut_only.values())
     assert len({j.assigned_machine for j in cut_only.values()}) == 1          # fragments together

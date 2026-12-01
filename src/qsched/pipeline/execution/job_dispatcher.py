@@ -38,7 +38,7 @@ class JobDispatcher:
         """
         policy_name = (policy or "strict").lower()
         active_jobs = [name for name in active if results[name].status == JobStatus.RUNNING]
-        used_qubits = sum(scheduler_job[name].job_info.circuit.num_qubits for name in active_jobs)
+        used_qubits = sum(scheduler_job[name].job_info.require_circuit().num_qubits for name in active_jobs)
 
         return cls._select(
             now, scheduler_job, results, queue, active_jobs, used_qubits, capacity,
@@ -76,7 +76,7 @@ class JobDispatcher:
                     break
                 continue
 
-            qubits_needed = scheduler_job[job_name].job_info.circuit.num_qubits
+            qubits_needed = scheduler_job[job_name].job_info.require_circuit().num_qubits
             if used_qubits + qubits_needed > capacity:
                 if stop_at_blocked:
                     break

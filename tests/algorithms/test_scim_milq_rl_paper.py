@@ -5,10 +5,10 @@ import numpy as np
 import pytest
 from qiskit import QuantumCircuit
 
+from helpers import abstract_machines
 from qsched.algorithms.learned.ml.scim_env import CUT, INFEASIBLE_TERMINATION, MOVE, SWAP, TERMINATE
 from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
 from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
 
 
 def _jobs():
@@ -25,15 +25,8 @@ def _jobs():
     return jobs
 
 
-def _machines():
-    return {
-        f"m{i}": MachineCharacteristic(name=f"m{i}", quantum_machine=None, capacity=c, rep_delay=0.0)
-        for i, c in enumerate([5, 4])
-    }
-
-
 def _env(**kwargs):
-    return SCIM_MILQ_RL(max_jobs=8, max_slots=16, **kwargs).make_env(_jobs(), _machines())
+    return SCIM_MILQ_RL(max_jobs=8, max_slots=16, **kwargs).make_env(_jobs(), abstract_machines(5, 4))
 
 
 def _index(env, name):
@@ -94,12 +87,12 @@ def policy_path(tmp_path_factory):
 def test_rollout_returns_a_feasible_schedule_deterministically(policy_path):
     def run():
         algorithm = SCIM_MILQ_RL(model_path=str(policy_path), max_jobs=8, max_slots=16, max_steps=20)
-        result = algorithm.execute(_jobs(), _machines())
+        result = algorithm.execute(_jobs(), abstract_machines(5, 4))
         return algorithm, result
 
     algorithm, first = run()
     _, second = run()
-    machines = _machines()
+    machines = abstract_machines(5, 4)
     assert all(job.assigned_machine in machines for job in first.values())
     for machine in machines:
         orders = {}
@@ -115,9 +108,9 @@ def test_rollout_returns_a_feasible_schedule_deterministically(policy_path):
 
 def test_policy_for_another_action_space_is_rejected(policy_path):
     with pytest.raises(ValueError, match="max_jobs"):
-        SCIM_MILQ_RL(model_path=str(policy_path), max_jobs=9, max_slots=16).execute(_jobs(), _machines())
+        SCIM_MILQ_RL(model_path=str(policy_path), max_jobs=9, max_slots=16).execute(_jobs(), abstract_machines(5, 4))
 
 
 def test_missing_policy_says_so(tmp_path):
     with pytest.raises(FileNotFoundError, match="no trained policy"):
-        SCIM_MILQ_RL(model_path=str(tmp_path / "none.zip")).execute(_jobs(), _machines())
+        SCIM_MILQ_RL(model_path=str(tmp_path / "none.zip")).execute(_jobs(), abstract_machines(5, 4))

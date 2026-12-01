@@ -9,6 +9,7 @@ from collections.abc import Iterable, Mapping
 from importlib import metadata
 
 from qsched.core.job import JobInfo
+from qsched.core.machine import MachineCharacteristic
 from qsched.paths import PROJECT_ROOT
 
 TRACKED_PACKAGES = (
@@ -26,7 +27,7 @@ TRACKED_PACKAGES = (
 def workload_fingerprint(
     jobs: dict[str, JobInfo],
     benchmark: str,
-    machine_names: Iterable[str],
+    machine_names: Mapping[str, MachineCharacteristic] | Iterable[str],
 ) -> str:
     """Hash the actual jobs and machines; machine order counts because it affects first fit.
 
@@ -34,11 +35,7 @@ def workload_fingerprint(
     crosstalk_factor are hashed too: they set every shot's time and the noise, so runs
     with different values don't compare.
     """
-    rep_delays = (
-        {name: getattr(m, "rep_delay", None) for name, m in machine_names.items()}
-        if isinstance(machine_names, Mapping) else None
-    )
-    payload = {
+    payload: dict[str, object] = {
         "benchmark": benchmark,
         "jobs": {
             name: [job.num_qubits, job.shots, job.arrival_time, job.priority]
@@ -46,11 +43,9 @@ def workload_fingerprint(
         },
         "machines": list(machine_names),
     }
-    if rep_delays is not None:
-        payload["rep_delays"] = rep_delays
-        payload["crosstalk_factors"] = {
-            name: getattr(m, "crosstalk_factor", None) for name, m in machine_names.items()
-        }
+    if isinstance(machine_names, Mapping):
+        payload["rep_delays"] = {name: m.rep_delay for name, m in machine_names.items()}
+        payload["crosstalk_factors"] = {name: m.crosstalk_factor for name, m in machine_names.items()}
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()[:16]
 

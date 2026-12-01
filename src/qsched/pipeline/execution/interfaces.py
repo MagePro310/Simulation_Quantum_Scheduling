@@ -4,9 +4,17 @@ This module defines the architectural contracts for all pluggable execution comp
 allowing custom dispatchers, layout strategies, and reporters to be injected freely.
 """
 
-from typing import Any, Protocol
+from __future__ import annotations
 
-from qsched.core.job import ExecutionResult, SchedulerJobInfo
+from typing import TYPE_CHECKING, Protocol
+
+from qiskit.providers import BackendV2
+
+from qsched.core.job import ExecutionResult, JobInfo, SchedulerJobInfo
+from qsched.pipeline.execution.circuit_composer import InitialLayout
+
+if TYPE_CHECKING:  # orchestrator imports this module
+    from qsched.pipeline.execution.orchestrator import MachineState
 
 
 class JobDispatcherProtocol(Protocol):
@@ -43,9 +51,9 @@ class LayoutStrategy(Protocol):
 
     def get_initial_layout(
         self,
-        backend: Any,
-        jobs: dict[str, Any],
-    ) -> list[int] | dict[Any, int] | None:
+        backend: BackendV2,
+        jobs: dict[str, JobInfo],
+    ) -> InitialLayout:
         """Calculate and return physical qubit mapping or None for default Qiskit heuristic.
 
         Called for every batch on both execution paths. Layout indices refer to the
@@ -61,8 +69,8 @@ class DefaultLayoutStrategy:
 
     def get_initial_layout(
         self,
-        backend: Any,
-        jobs: dict[str, Any],
+        backend: BackendV2,
+        jobs: dict[str, JobInfo],
     ) -> None:
         """Return None to delegate layout selection to Qiskit's pass manager."""
         return None
@@ -79,7 +87,7 @@ class TimelineReporterProtocol(Protocol):
         self,
         now: float,
         results: dict[str, ExecutionResult],
-        machine_states: dict[str, Any],
+        machine_states: dict[str, MachineState],
     ) -> None:
         """Print current timeline status card."""
         ...
@@ -98,7 +106,7 @@ class TimelineReporterProtocol(Protocol):
         self,
         job_name: str,
         execution_time: float,
-        fidelity: Any,
+        fidelity: float | None,
     ) -> None:
         """Print completed job summary."""
         ...

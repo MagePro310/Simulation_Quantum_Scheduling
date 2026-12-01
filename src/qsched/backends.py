@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
-
 import qiskit_ibm_runtime.fake_provider as fake_provider
+from qiskit.providers import BackendV2
 
 
-def get_fake_backend(name_or_backend: str | Any) -> Any:
+def get_fake_backend(name_or_backend: str | BackendV2 | type[BackendV2]) -> BackendV2:
     """Retrieve or instantiate an IBM fake backend.
 
     Args:
@@ -35,7 +34,7 @@ def get_fake_backend(name_or_backend: str | Any) -> Any:
     return cls()
 
 
-def default_rep_delay(backend: Any) -> float:
+def default_rep_delay(backend: BackendV2) -> float:
     """Return the backend's default wait between shots, in seconds (0.0 if it has none).
 
     IBM devices with dynamic repetition rate (all the fake backends used here) start

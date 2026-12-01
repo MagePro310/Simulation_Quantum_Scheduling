@@ -72,11 +72,13 @@ def _cutting_overhead(result: ExecutionResult) -> float:
 
 def _turnaround(result: ExecutionResult) -> float:
     """Completion time minus arrival time."""
+    assert result.end_time is not None  # only finished results are averaged
     return result.end_time - (result.job_info.arrival_time or 0)
 
 
 def _waiting(result: ExecutionResult) -> float:
     """Turnaround minus the time the job was actually running (never negative)."""
+    assert result.start_time is not None and result.end_time is not None
     running = result.execution_time if result.execution_time is not None else result.end_time - result.start_time
     return max(0.0, _turnaround(result) - running)
 

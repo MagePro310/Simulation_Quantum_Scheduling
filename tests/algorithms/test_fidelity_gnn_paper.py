@@ -6,6 +6,7 @@ import torch
 from qiskit import QuantumCircuit
 from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
+from helpers import abstract_machines
 from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
 from qsched.algorithms.learned.ml.fidelity_gnn import (
     NUM_FEATURES,
@@ -30,13 +31,6 @@ def _jobs(n, qubits=2):
     return jobs
 
 
-def _machines(*capacities):
-    return {
-        f"m{i}": MachineCharacteristic(name=f"m{i}", quantum_machine=None, capacity=c, rep_delay=0.0)
-        for i, c in enumerate(capacities)
-    }
-
-
 def _with_predictions(monkeypatch, table):
     """Replace the predictor by fixed f_hat(job, machine) values."""
     monkeypatch.setattr(
@@ -50,7 +44,7 @@ def test_weight_zero_is_round_robin_skipping_machines_too_small():
     jobs["wide"] = _jobs(1, qubits=4)["j0"]
     jobs["wide"].job_info.job_name = "wide"
     algorithm = FidelityGNN(fidelity_weight=0.0)
-    algorithm.execute(jobs, _machines(5, 3, 5))
+    algorithm.execute(jobs, abstract_machines(5, 3, 5))
     # j0..j3 cycle m0, m1, m2, m0; 'wide' (4 qubits) skips m1 and lands on m2
     assert [algorithm.assignment[f"j{i}"] for i in range(4)] == ["m0", "m1", "m2", "m0"]
     assert algorithm.assignment["wide"] == "m2"
@@ -60,7 +54,7 @@ def test_weight_one_is_the_fidelity_argmax(monkeypatch):
     table = {f"j{i}": {"m0": 0.5, "m1": 0.9 - 0.01 * i} for i in range(5)}
     _with_predictions(monkeypatch, table)
     algorithm = FidelityGNN(fidelity_weight=1.0)
-    algorithm.execute(_jobs(5), _machines(5, 5))
+    algorithm.execute(_jobs(5), abstract_machines(5, 5))
     assert set(algorithm.assignment.values()) == {"m1"}
 
 
@@ -69,7 +63,7 @@ def test_load_share_spreads_jobs_by_the_exchange_rate(monkeypatch):
     table = {f"j{i}": {"m0": 0.8, "m1": 0.6} for i in range(100)}
     _with_predictions(monkeypatch, table)
     algorithm = FidelityGNN(fidelity_weight=0.5)
-    algorithm.execute(_jobs(100), _machines(5, 5))
+    algorithm.execute(_jobs(100), abstract_machines(5, 5))
     share = sum(m == "m0" for m in algorithm.assignment.values()) / 100
     assert share == pytest.approx(0.6, abs=0.02)
 
@@ -77,7 +71,7 @@ def test_load_share_spreads_jobs_by_the_exchange_rate(monkeypatch):
 def test_jobs_on_a_device_run_in_descending_predicted_fidelity(monkeypatch):
     table = {"j0": {"m0": 0.6}, "j1": {"m0": 0.9}, "j2": {"m0": 0.7}}
     _with_predictions(monkeypatch, table)
-    result = FidelityGNN(fidelity_weight=1.0).execute(_jobs(3), _machines(5))
+    result = FidelityGNN(fidelity_weight=1.0).execute(_jobs(3), abstract_machines(5))
     order = sorted(result, key=lambda n: result[n].dispatch_order)
     assert order == ["j1", "j2", "j0"]
     assert result["j1"].job_info in result["j2"].depends_on
@@ -124,7 +118,7 @@ def test_checkpoint_round_trip_predicts_per_device(tmp_path):
 def test_gnn_predictor_without_a_model_says_how_to_proceed(tmp_path):
     algorithm = FidelityGNN(predictor="gnn", model_path=str(tmp_path / "missing.pt"))
     with pytest.raises(FileNotFoundError, match="predictor = 'exact'"):
-        algorithm.execute(_jobs(1), _machines(5))
+        algorithm.execute(_jobs(1), abstract_machines(5))
 
 
 @pytest.mark.parametrize("kwargs", [{"fidelity_weight": 1.5}, {"predictor": "oracle"}])

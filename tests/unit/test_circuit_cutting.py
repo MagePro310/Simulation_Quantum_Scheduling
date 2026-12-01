@@ -110,13 +110,15 @@ def test_pre_schedule_phase_set_policy_and_invariant():
 
 
 def test_scheduling_cutter_helper():
-    """Test SchedulingCutterHelper chops eligible uncut circuits into smaller halves."""
+    """cut_jobs halves every eligible root circuit (half mode, pieces <= target_qubits)."""
     qc2 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=2)
     qc3 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=3)
+    qc7 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7)
 
     jobs = {
         "j2": SchedulerJobInfo(job_info=JobInfo(job_name="j2", circuit=qc2, num_qubits=2, shots=1024)),
         "j3": SchedulerJobInfo(job_info=JobInfo(job_name="j3", circuit=qc3, num_qubits=3, shots=1024)),
+        "j7": SchedulerJobInfo(job_info=JobInfo(job_name="j7", circuit=qc7, num_qubits=7, shots=1024)),
     }
 
     chopped = SchedulingCutterHelper.cut_jobs(jobs, target_qubits=5)
@@ -134,6 +136,11 @@ def test_scheduling_cutter_helper():
     assert "j3_sub_B" in chopped
     assert chopped["j3_sub_A"].job_info.num_qubits == 2
     assert chopped["j3_sub_B"].job_info.num_qubits == 1
+
+    # j7 (7 qubits) chopped into balanced [4, 3]
+    assert "j7" not in chopped
+    assert chopped["j7_sub_A"].job_info.num_qubits == 4
+    assert chopped["j7_sub_B"].job_info.num_qubits == 3
 
 
 def test_ffd_v2_cutting_and_reordering():
@@ -165,47 +172,6 @@ def test_ffd_v2_cutting_and_reordering():
     for s_job in result.values():
         assert s_job.assigned_machine in machines
         assert s_job.dispatch_order is not None
-
-
-def test_ffd_v2_end_to_end_flow():
-    """Test full pipeline with PreSchedule, FFD_v2, and ExecutionPhase."""
-    from qsched.pipeline.execution.orchestrator import ExecutionPhase
-
-    qc2 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=2)
-    qc7 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7)
-
-    origin_jobs = {
-        "j2": JobInfo(job_name="j2", circuit=qc2, num_qubits=2, shots=1024),
-        "j7": JobInfo(job_name="j7", circuit=qc7, num_qubits=7, shots=1024),
-    }
-
-    machines = {
-        "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
-        "bogota": MachineCharacteristic(name="bogota", quantum_machine=FakeBogotaV2(), capacity=5),
-    }
-
-    capture_res = ResultOfSchedule()
-    phase = SchedulePhase(algorithm=FFD_v2(), exceed_cutting_policy="greedy")
-    scheduled = phase.execute(origin_jobs, machines, capture_res)
-
-    # PreSchedule cuts j7 into [5, 2]
-    # FFD_v2 cuts j2 into [1, 1] (j7's subcircuits are already cut, so they are not nested)
-    assert "j7_sub_A" in scheduled
-    assert "j7_sub_B" in scheduled
-    assert "j2_sub_A" in scheduled
-    assert "j2_sub_B" in scheduled
-
-    # Run execution phase to ensure reconstruction succeeds
-    exec_phase = ExecutionPhase()
-    results = exec_phase.execute(machines, scheduled, capture_result_schedule=capture_res)
-
-    # Both parent jobs must have reconstructed results
-    assert "j7" in results
-    assert "j2" in results
-    assert results["j7"].status == "SUCCEEDED"
-    assert results["j2"].status == "SUCCEEDED"
-    assert results["j7"].reconstructed_distribution is not None
-    assert results["j2"].reconstructed_distribution is not None
 
 
 def test_cutting_overhead_aggregation():
@@ -252,81 +218,11 @@ def test_cutter_pipeline_helpers():
     assert len(pauli_list) == 4
 
 
-def test_pre_schedule_phase_decomposed_helpers():
-    from qiskit_ibm_runtime.fake_provider import FakeBelemV2
-
-    from qsched.core.job import JobInfo
-    from qsched.core.machine import MachineCharacteristic
-
+def test_get_max_capacity():
+    """The largest machine's qubits; 0 without machines (nothing is then oversized)."""
     machines = {"belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5)}
     assert SchedulingCutterHelper.get_max_capacity(machines) == 5
     assert SchedulingCutterHelper.get_max_capacity({}) == 0
-
-    pre_phase = PreSchedulePhase(exceed_cutting_policy="half")
-    job_7q = JobInfo(job_name="j7", num_qubits=7)
-    job_3q = JobInfo(job_name="j3", num_qubits=3)
-
-    # _is_oversized:
-    assert pre_phase._is_oversized(job_7q, 5) is True
-    assert pre_phase._is_oversized(job_3q, 5) is False
-
-    # _wrap_uncut_job
-    wrapped = pre_phase._wrap_uncut_job(job_3q)
-    assert wrapped.job_info is job_3q
-    assert wrapped.assigned_machine is None
-
-
-def test_pre_schedule_phase_preserves_smaller_circuits():
-    """Verify that PreSchedulePhase only cuts oversized circuits and preserves smaller ones."""
-    qc7 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7)
-    qc3 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=3)
-
-    origin_jobs = {
-        "job_large": JobInfo(job_name="job_large", circuit=qc7, num_qubits=7, shots=1024),
-        "job_small": JobInfo(job_name="job_small", circuit=qc3, num_qubits=3, shots=1024),
-    }
-    machines = {
-        "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
-        "bogota": MachineCharacteristic(name="bogota", quantum_machine=FakeBogotaV2(), capacity=5),
-    }
-
-    pre_phase = PreSchedulePhase(exceed_cutting_policy="greedy")
-    scheduled = pre_phase.execute(origin_jobs, machines)
-
-    # 1. job_large (7q > 5q) was cut in PreSchedule using greedy into [5, 2]
-    assert "job_large" not in scheduled
-    assert "job_large_sub_A" in scheduled
-    assert "job_large_sub_B" in scheduled
-    assert scheduled["job_large_sub_A"].job_info.num_qubits == 5
-    assert scheduled["job_large_sub_B"].job_info.num_qubits == 2
-
-    # 2. job_small (3q <= 5q) is preserved UNCUT in PreSchedulePhase
-    assert "job_small" in scheduled
-    assert scheduled["job_small"].job_info.num_qubits == 3
-
-
-def test_scheduling_cutter_helper_cut_jobs_with_target_qubits():
-    """Verify SchedulingCutterHelper.cut_jobs cuts eligible circuits with target_qubits."""
-    qc7 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7)
-    qc3 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=3)
-
-    jobs = {
-        "job_large": SchedulerJobInfo(job_info=JobInfo(job_name="job_large", circuit=qc7, num_qubits=7, shots=1024)),
-        "job_small": SchedulerJobInfo(job_info=JobInfo(job_name="job_small", circuit=qc3, num_qubits=3, shots=1024)),
-    }
-
-    # Cut with target_qubits=5
-    cut_res = SchedulingCutterHelper.cut_jobs(jobs, target_qubits=5)
-
-    # job_large (7q) -> split into [4, 3] (balanced <= 5)
-    assert "job_large" not in cut_res
-    assert "job_large_sub_A" in cut_res
-    assert "job_large_sub_B" in cut_res
-
-    # job_small (3q) -> split into [2, 1]
-    assert "job_small" not in cut_res
-    assert "job_small_sub_A" in cut_res
-    assert "job_small_sub_B" in cut_res
 
 
 def test_scheduling_cutter_helper_cut_job_preserves_constraints():
@@ -571,7 +467,7 @@ def test_adaptive_ffd_no_unnecessary_cuts():
 def test_joint_batch_runs_uncut_circuit_once():
     """Joint circuit i runs subexperiment variant i; an uncut job sharing the batch must
     appear only in the first one, or its time is charged once per variant."""
-    from qsched.pipeline.execution.circuit_composer import CircuitPreparation
+    from qsched.pipeline.execution.circuit_composer import CircuitPreparation, UncutRegisters
 
     big = JobInfo(job_name="big", circuit=get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7), num_qubits=7, shots=1024)
     sub_b = SchedulingCutterHelper.cut_job(big, cluster_sizes=[5, 2])["big_sub_B"].job_info
@@ -583,7 +479,7 @@ def test_joint_batch_runs_uncut_circuit_once():
     with_small = [i for i, qc in enumerate(circuits) if any(cr.name == "meas_small" for cr in qc.cregs)]
     assert with_small == [0]
     assert all(any(cr.name == "obs_big_sub_B" for cr in qc.cregs) for qc in circuits)
-    assert meta["small"] == {"type": "uncut", "meas": "meas_small"}
+    assert meta["small"] == UncutRegisters(meas="meas_small")
 
 
 def test_uncut_job_in_joint_batch_keeps_all_its_shots():

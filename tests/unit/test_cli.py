@@ -1,0 +1,86 @@
+"""The console scripts, run in-process: qsched-run, qsched-batch and qsched-compare."""
+
+import csv
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+import yaml
+
+from qsched.cli import batch, compare, simulate
+from qsched.log import set_level
+from qsched.paths import DEFAULT_CONFIG_PATH
+
+
+@pytest.fixture(autouse=True)
+def restore_log_level():
+    """--quiet lowers the package logger for the whole process; undo it after each test."""
+    yield
+    set_level("INFO")
+
+
+def _main(monkeypatch, module, *argv) -> int:
+    monkeypatch.setattr(sys, "argv", [module.__name__, *argv])
+    return module.main()
+
+
+def _batch_config(tmp_path, algorithms) -> str:
+    config = yaml.safe_load(DEFAULT_CONFIG_PATH.read_text())
+    config["batch"].update(algorithms=algorithms, output_dir=str(tmp_path), auto_compare=True)
+    path = tmp_path / "batch.yaml"
+    path.write_text(yaml.safe_dump(config))
+    return str(path)
+
+
+def test_run_lists_the_registered_algorithms(monkeypatch, capsys):
+    assert _main(monkeypatch, simulate, "--list") == 0
+    out = capsys.readouterr().out
+    assert "  - FFD" in out and "  - QGroup" in out
+
+
+def test_run_writes_the_json_result_and_quiet_hides_only_progress(monkeypatch, capsys, tmp_path):
+    out_json, chart = tmp_path / "ffd.json", str(tmp_path / "ffd.png")
+    assert _main(monkeypatch, simulate, "-a", "FFD", "--json-output", str(out_json), "--gantt-output", chart) == 0
+    normal = capsys.readouterr().out
+    assert json.loads(out_json.read_text())["name_schedule"] == "FFD"
+
+    assert _main(monkeypatch, simulate, "-a", "FFD", "--quiet", "--gantt-output", chart) == 0
+    quiet = capsys.readouterr().out
+    assert "Created circuit jobs" in normal and "Created circuit jobs" not in quiet
+    assert "[Circuit Cutting Tool]" in normal and "[Circuit Cutting Tool]" not in quiet
+    assert "Virtual Makespan" in quiet  # the result report is still printed
+
+
+def test_run_reports_an_unknown_algorithm(monkeypatch, capsys):
+    assert _main(monkeypatch, simulate, "-a", "NoSuchAlgorithm") == 1
+
+
+def test_batch_writes_a_row_per_algorithm_and_compare_rebuilds_the_report(monkeypatch, tmp_path):
+    # The worker runs in a thread: forking a test process that may hold torch's threads is unsafe
+    monkeypatch.setattr(batch, "ProcessPoolExecutor", ThreadPoolExecutor)
+    assert _main(monkeypatch, batch, "--config", _batch_config(tmp_path, ["FFD", "LPT"]), "--quiet") == 0
+
+    [csv_path] = tmp_path.glob("*.csv")
+    with csv_path.open(newline="", encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [row["algorithm"] for row in rows] == ["FFD", "LPT"]
+    assert all(row["process_status"] == "SUCCESS" for row in rows)
+    assert all(float(row["makespan"]) > 0 for row in rows)
+    [analysis] = tmp_path.glob("analysis_*")
+    assert (analysis / "comparison_report.md").is_file()
+
+    assert _main(monkeypatch, compare, str(csv_path), "--quiet") == 0
+
+
+def test_batch_exits_1_when_an_algorithm_fails(monkeypatch, tmp_path):
+    monkeypatch.setattr(batch, "ProcessPoolExecutor", ThreadPoolExecutor)
+    assert _main(monkeypatch, batch, "--config", _batch_config(tmp_path, ["FFD", "NoSuchAlgorithm"]), "--quiet") == 1
+    [csv_path] = tmp_path.glob("*.csv")
+    with csv_path.open(newline="", encoding="utf-8") as handle:
+        statuses = {row["algorithm"]: row["process_status"] for row in csv.DictReader(handle)}
+    assert statuses == {"FFD": "SUCCESS", "NoSuchAlgorithm": "FAILED"}
+
+
+def test_compare_fails_cleanly_on_a_missing_file(monkeypatch, tmp_path):
+    assert _main(monkeypatch, compare, str(tmp_path / "missing.csv")) == 1

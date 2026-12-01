@@ -3,9 +3,9 @@
 import pytest
 from qiskit import QuantumCircuit
 
+from helpers import abstract_machines
 from qsched.algorithms.optimizers.milq import MILQ
 from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
 from qsched.core.simulation_config import SchedulingConfig, SimulationConfig, WorkloadConfig
 from qsched.pipeline.runner import run_pipeline
 
@@ -22,16 +22,9 @@ def _jobs(*specs: tuple[str, int, int]) -> dict[str, SchedulerJobInfo]:
     return jobs
 
 
-def _machines(*capacities: int) -> dict[str, MachineCharacteristic]:
-    return {
-        f"m{i}": MachineCharacteristic(name=f"m{i}", quantum_machine=None, capacity=capacity, rep_delay=0.0)
-        for i, capacity in enumerate(capacities)
-    }
-
-
 def test_jobs_sharing_a_timestep_fit_the_machine_and_run_as_one_batch():
     algorithm = MILQ(timesteps=8, time_limit=30)
-    result = algorithm.execute(_jobs(("a", 3, 10), ("b", 2, 10), ("c", 3, 10), ("d", 2, 10)), _machines(5))
+    result = algorithm.execute(_jobs(("a", 3, 10), ("b", 2, 10), ("c", 3, 10), ("d", 2, 10)), abstract_machines(5))
     solution = algorithm.last_solution
 
     for t in range(solution["timesteps"]):
@@ -51,20 +44,20 @@ def test_jobs_sharing_a_timestep_fit_the_machine_and_run_as_one_batch():
 def test_optimal_makespan_packs_two_equal_jobs_side_by_side():
     """Two 2-qubit jobs on one 5-qubit QPU: running them together halves the makespan."""
     algorithm = MILQ(timesteps=8, time_limit=30)
-    result = algorithm.execute(_jobs(("a", 2, 10), ("b", 2, 10)), _machines(5))
+    result = algorithm.execute(_jobs(("a", 2, 10), ("b", 2, 10)), abstract_machines(5))
     assert algorithm.solver_status["model_status"] == "Optimal"
     assert algorithm.last_solution["start"]["a"] == algorithm.last_solution["start"]["b"]
     assert result["a"].dispatch_order == result["b"].dispatch_order
 
 
 def test_job_too_wide_for_a_machine_goes_to_one_it_fits():
-    result = MILQ(timesteps=8, time_limit=30).execute(_jobs(("wide", 5, 1), ("long", 2, 50)), _machines(2, 5))
+    result = MILQ(timesteps=8, time_limit=30).execute(_jobs(("wide", 5, 1), ("long", 2, 50)), abstract_machines(2, 5))
     assert result["wide"].assigned_machine == "m1"
 
 
 def test_job_that_fits_no_machine_is_an_error():
     with pytest.raises(ValueError, match="fits no machine"):
-        MILQ().execute(_jobs(("huge", 6, 1)), _machines(5))
+        MILQ().execute(_jobs(("huge", 6, 1)), abstract_machines(5))
 
 
 def test_algorithm_params_from_config_reach_the_constructor(monkeypatch):

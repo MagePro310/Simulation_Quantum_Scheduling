@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
 
 from qiskit import QuantumCircuit
+from qiskit.primitives.containers import PrimitiveResult
 
-from qsched.core.job import JobStatus
+from qsched.core.job import Counts, JobStatus
 
 
 @dataclass
@@ -26,9 +26,9 @@ class PreparedBatch:
 class BatchCounts:
     """Measurement outcome counts for ideal and noisy simulations."""
 
-    distribution_no_noise: dict[str, int]
-    distribution_with_noise: dict[str, int]
-    sub_result: Any | None = None  # QPD PrimitiveResult for a cut subcircuit
+    distribution_no_noise: Counts
+    distribution_with_noise: Counts
+    sub_result: PrimitiveResult | None = None  # QPD PrimitiveResult for a cut subcircuit
     # Crosstalk exposure of the batch circuit (set on a batch's merged counts only)
     crosstalk_exposed_gates: int = 0
     two_qubit_gates: int = 0

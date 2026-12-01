@@ -23,6 +23,7 @@ from dataclasses import dataclass
 
 import numpy as np
 from qiskit import QuantumCircuit
+from qiskit.circuit import Instruction
 from qiskit_addon_cutting.qpd import QPDBasis
 
 # Above this many assignments, local search replaces enumeration
@@ -53,7 +54,7 @@ class CutPlan:
 _GATE_COST_CACHE: dict[tuple, tuple[float, int]] = {}
 
 
-def _gate_cost(operation) -> tuple[float, int]:
+def _gate_cost(operation: Instruction) -> tuple[float, int]:
     """(QPD sampling overhead, number of QPD terms) for cutting one two-qubit gate."""
     key = (operation.name, tuple(float(p) for p in operation.params))
     if key not in _GATE_COST_CACHE:
@@ -75,7 +76,7 @@ def _two_qubit_gates(circuit: QuantumCircuit) -> list[tuple[int, int, float, int
     return gates
 
 
-def _weights(num_qubits: int, gates) -> np.ndarray:
+def _weights(num_qubits: int, gates: list[tuple[int, int, float, int]]) -> np.ndarray:
     weights = np.zeros((num_qubits, num_qubits))
     for a, b, overhead, _ in gates:
         weights[a, b] += math.log(overhead)

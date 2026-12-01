@@ -110,7 +110,7 @@ def build_result_row(
     status: str,
     error_message: str | None,
     result_data: dict[str, Any] | None,
-) -> dict[str, Any]:
+) -> dict[str, object]:
     """One CSV row (keys in RESULT_HEADERS order) from a serialized pipeline result."""
     data = result_data or {}
     exec_summary = data.get("execution_summary") or {}

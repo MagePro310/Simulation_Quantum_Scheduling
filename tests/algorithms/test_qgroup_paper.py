@@ -7,26 +7,14 @@ import numpy as np
 import pytest
 from qiskit_ibm_runtime.fake_provider import FakeBelemV2
 
+from helpers import cluster, scheduler_job
 from qsched.algorithms.optimizers.qgroup import QGroup, QGroupJob, QGroupMachine, QGroupSchedule, _workload_segments
-from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
-
-
-def _job(name: str, benchmark: str, qubits: int, shots: int = 1024) -> SchedulerJobInfo:
-    circuit = load_benchmark_circuit(benchmark, qubits)
-    return SchedulerJobInfo(job_info=JobInfo(
-        job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=shots, arrival_time=0,
-    ))
-
-
-def _belem() -> dict[str, MachineCharacteristic]:
-    return {"belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5)}
 
 
 def _bound(jobs, machines) -> QGroup:
@@ -36,8 +24,8 @@ def _bound(jobs, machines) -> QGroup:
 
 
 def test_runtime_adds_up_calibrated_gate_durations():
-    jobs = {"ghz": _job("ghz", "ghz", 3), "grover": _job("grover", "grover", 3)}
-    machines = _belem()
+    jobs = {"ghz": scheduler_job("ghz", 3, "ghz", arrival_time=0), "grover": scheduler_job("grover", 3, "grover", arrival_time=0)}
+    machines = cluster(belem=FakeBelemV2)
     algorithm = _bound(jobs, machines)
     machine = QGroupMachine(id="belem", qubits=5, type_key="belem")
     ghz = algorithm._runtime_callback(QGroupJob("ghz", 3, 1024), machine)
@@ -46,13 +34,13 @@ def test_runtime_adds_up_calibrated_gate_durations():
 
 
 def test_cut_subcircuit_runtime_counts_every_subexperiment():
-    parent = _job("big", "ghz", 7).job_info
+    parent = scheduler_job("big", 7, "ghz", arrival_time=0).job_info
     fragments = SchedulingCutterHelper.cut_job(parent, cluster_sizes=[5, 2])
-    machines = _belem()
+    machines = cluster(belem=FakeBelemV2)
     algorithm = _bound(fragments, machines)
     machine = QGroupMachine(id="belem", qubits=5, type_key="belem")
     info = fragments["big_sub_B"].job_info
-    single = {"one": _job("one", "ghz", 2)}
+    single = {"one": scheduler_job("one", 2, "ghz", arrival_time=0)}
     single["one"].job_info.circuit = info.subexperiments[0]
     one_circuit = _bound(single, machines)._runtime_callback(QGroupJob("one", 2, 1024), machine)
     assert algorithm._runtime_callback(QGroupJob("big_sub_B", 2, 1024), machine) == pytest.approx(
@@ -61,8 +49,8 @@ def test_cut_subcircuit_runtime_counts_every_subexperiment():
 
 
 def test_epst_is_the_product_of_operation_success_probabilities():
-    jobs = {"a": _job("a", "ghz", 3)}
-    machines = _belem()
+    jobs = {"a": scheduler_job("a", 3, "ghz", arrival_time=0)}
+    machines = cluster(belem=FakeBelemV2)
     algorithm = _bound(jobs, machines)
     epst = algorithm._workload_epst("belem", frozenset({"a"}))["a"]
 
@@ -86,11 +74,11 @@ def test_workload_segments_follow_changes_of_the_running_set():
 
 def test_execution_follows_the_workloads_of_x():
     jobs = {
-        "long": _job("long", "ghz", 3, shots=2048),
-        "s1": _job("s1", "ghz", 2, shots=1024),
-        "s2": _job("s2", "ghz", 2, shots=1024),
+        "long": scheduler_job("long", 3, "ghz", shots=2048, arrival_time=0),
+        "s1": scheduler_job("s1", 2, "ghz", shots=1024, arrival_time=0),
+        "s2": scheduler_job("s2", 2, "ghz", shots=1024, arrival_time=0),
     }
-    machines = _belem()
+    machines = cluster(belem=FakeBelemV2)
     capture = ResultOfSchedule()
     origin = {name: job.job_info for name, job in jobs.items()}
     scheduled = SchedulePhase(algorithm=QGroup()).execute(origin, machines, capture)
@@ -123,11 +111,11 @@ def test_job_spanning_two_workloads_runs_as_two_shards_and_merges():
     from qsched.algorithms.optimizers.qgroup import QGroupAssignment, QGroupPlan
 
     jobs = {
-        "long": _job("long", "ghz", 3, shots=2048),
-        "s1": _job("s1", "ghz", 2, shots=1024),
-        "s2": _job("s2", "ghz", 2, shots=1024),
+        "long": scheduler_job("long", 3, "ghz", shots=2048, arrival_time=0),
+        "s1": scheduler_job("s1", 2, "ghz", shots=1024, arrival_time=0),
+        "s2": scheduler_job("s2", 2, "ghz", shots=1024, arrival_time=0),
     }
-    machines = _belem()
+    machines = cluster(belem=FakeBelemV2)
     X = np.array([[1, 1], [1, 0], [0, 1]], dtype=np.int8)
     qjobs = tuple(QGroupJob(n, jobs[n].job_info.num_qubits, jobs[n].job_info.shots) for n in jobs)
     sched = QGroupSchedule(qjobs, 1024, (2, 1, 1), X, X, X[0], X[0], 1.0, True, "test")
@@ -154,12 +142,12 @@ def test_heterogeneous_cluster_with_a_job_wider_than_some_machines():
     from qiskit_ibm_runtime.fake_provider import FakeJakartaV2
 
     machines = {
-        **_belem(),
+        **cluster(belem=FakeBelemV2),
         "jakarta": MachineCharacteristic(name="jakarta", quantum_machine=FakeJakartaV2(), capacity=7),
     }
     origin = {
-        "wide": _job("wide", "ghz", 7).job_info,
-        "small": _job("small", "ghz", 2).job_info,
+        "wide": scheduler_job("wide", 7, "ghz", arrival_time=0).job_info,
+        "small": scheduler_job("small", 2, "ghz", arrival_time=0).job_info,
     }
     scheduled = SchedulePhase(algorithm=QGroup()).execute(origin, machines, ResultOfSchedule())
     assert scheduled["wide"].assigned_machine == "jakarta"

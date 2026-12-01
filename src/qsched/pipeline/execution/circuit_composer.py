@@ -8,21 +8,44 @@ Provides two distinct circuit composition strategies:
    alongside uncut circuits, aligning multi-variant runs onto unified quantum registers.
 """
 
-from typing import Any
+from dataclasses import dataclass
 
-from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister
-from qiskit.transpiler import PassManager, generate_preset_pass_manager
+from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister, Qubit
+from qiskit.transpiler import Layout, PassManager, generate_preset_pass_manager
 
 from qsched.core.execution import PreparedBatch
 from qsched.core.job import JobInfo
 from qsched.core.machine import MachineCharacteristic
+
+# What a LayoutStrategy may return: physical qubits in virtual-qubit order, a virtual
+# qubit -> physical qubit map, a Qiskit Layout, or None to let the transpiler choose
+type InitialLayout = list[int] | dict[Qubit, int] | Layout | None
+
+
+@dataclass(frozen=True)
+class SubcircuitRegisters:
+    """Where one cut subcircuit's bits sit in the joint circuits of a batch."""
+
+    obs: str  # Observable register name
+    qpd: str | None  # QPD register name (None when the variant has no QPD bits)
+    num_variants: int  # Subexperiments of this subcircuit (its pubs in the result)
+
+
+@dataclass(frozen=True)
+class UncutRegisters:
+    """Where one uncut circuit's measurements sit in joint circuit 0 of a batch."""
+
+    meas: str  # Measurement register name
+
+
+type RegisterMeta = SubcircuitRegisters | UncutRegisters
 
 
 def build_pass_manager(
     machine: MachineCharacteristic,
     *,
     seed: int,
-    initial_layout: Any = None,
+    initial_layout: InitialLayout = None,
 ) -> PassManager:
     """The one compilation used by both batch paths.
 
@@ -31,15 +54,13 @@ def build_pass_manager(
     duration is read from the same schedule on both paths. `initial_layout` comes
     from the execution phase's LayoutStrategy (None lets Qiskit choose).
     """
-    options: dict[str, Any] = {
-        "optimization_level": 1,
-        "backend": machine.quantum_machine,
-        "seed_transpiler": seed,
-        "scheduling_method": "alap",
-    }
-    if initial_layout is not None:
-        options["initial_layout"] = initial_layout
-    return generate_preset_pass_manager(**options)
+    return generate_preset_pass_manager(
+        optimization_level=1,
+        backend=machine.quantum_machine,
+        seed_transpiler=seed,
+        scheduling_method="alap",
+        initial_layout=initial_layout,
+    )
 
 
 class CircuitPreparation:
@@ -55,7 +76,7 @@ class CircuitPreparation:
         jobs: dict[str, JobInfo],
         *,
         seed: int,
-        initial_layout: Any = None,
+        initial_layout: InitialLayout = None,
     ) -> PreparedBatch:
         """Compose independent circuits onto disjoint qubit ranges and transpile for backend.
 
@@ -68,8 +89,8 @@ class CircuitPreparation:
         Returns:
             PreparedBatch container with merged circuit, transpiled circuit, and bit mappings.
         """
-        total_qubits = sum(job.circuit.num_qubits for job in jobs.values())
-        total_clbits = sum(job.circuit.num_clbits for job in jobs.values())
+        total_qubits = sum(job.require_circuit().num_qubits for job in jobs.values())
+        total_clbits = sum(job.require_circuit().num_clbits for job in jobs.values())
         merged_circuit, classical_bits = self._compose_circuits(jobs, total_qubits, total_clbits)
 
         # Transpile composite circuit for target backend
@@ -104,16 +125,17 @@ class CircuitPreparation:
         qubit_offset = clbit_offset = 0
 
         for job_id, job in jobs.items():
-            bit_indices = tuple(range(clbit_offset, clbit_offset + job.circuit.num_clbits))
+            circuit = job.require_circuit()
+            bit_indices = tuple(range(clbit_offset, clbit_offset + circuit.num_clbits))
             merged_circuit.compose(
-                job.circuit,
-                qubits=range(qubit_offset, qubit_offset + job.circuit.num_qubits),
+                circuit,
+                qubits=range(qubit_offset, qubit_offset + circuit.num_qubits),
                 clbits=bit_indices,
                 inplace=True,
             )
             classical_bits[job_id] = bit_indices
-            qubit_offset += job.circuit.num_qubits
-            clbit_offset += job.circuit.num_clbits
+            qubit_offset += circuit.num_qubits
+            clbit_offset += circuit.num_clbits
 
         return merged_circuit, classical_bits
 
@@ -124,7 +146,7 @@ class CircuitPreparation:
     @staticmethod
     def compose_joint_cutting_batch(
         jobs: dict[str, JobInfo],
-    ) -> tuple[list[QuantumCircuit], dict[str, dict[str, Any]]]:
+    ) -> tuple[list[QuantumCircuit], dict[str, RegisterMeta]]:
         """Compose cut subcircuits and uncut circuits into a list of joint quantum circuits.
 
         Handles heterogeneous batches where some jobs are cut subexperiments (with QPD & obs registers)
@@ -141,30 +163,30 @@ class CircuitPreparation:
         Returns:
             Tuple of:
             - joint_circuits: List of composed QuantumCircuit objects ready for transpilation.
-            - reg_meta: Mapping from job_name to register metadata for result demultiplexing:
-                - for subcircuit: {'type': 'subcircuit', 'obs': obs_reg_name, 'qpd': qpd_reg_name, 'len': n_subexpts}
-                - for uncut: {'type': 'uncut', 'meas': meas_reg_name}
+            - reg_meta: job name -> its registers, for result demultiplexing
+              (SubcircuitRegisters or UncutRegisters).
         """
-        sub_jobs = {k: v for k, v in jobs.items() if getattr(v, "subexperiments", None) is not None}
-        uncut_jobs = {k: v for k, v in jobs.items() if getattr(v, "subexperiments", None) is None}
+        variants = {k: v.subexperiments for k, v in jobs.items() if v.subexperiments is not None}
+        uncut_jobs = {k: v for k, v in jobs.items() if v.subexperiments is None}
 
         # Subcircuits may have different numbers of variants; the longest sets the count
         # and shorter ones cycle through theirs
-        max_sub_len = max((len(v.subexperiments) for v in sub_jobs.values()), default=1)
+        max_sub_len = max((len(v) for v in variants.values()), default=1)
 
-        joint_circuits = []
-        reg_meta = {}
+        joint_circuits: list[QuantumCircuit] = []
+        reg_meta: dict[str, RegisterMeta] = {}
         for i in range(max_sub_len):
             joint_qc = QuantumCircuit()
             q_offset = 0
-            for name, job in sub_jobs.items():
-                variant = job.subexperiments[i % len(job.subexperiments)]
-                reg_meta[name] = _add_subcircuit(joint_qc, name, variant, q_offset, len(job.subexperiments))
+            for name, job_variants in variants.items():
+                variant = job_variants[i % len(job_variants)]
+                reg_meta[name] = _add_subcircuit(joint_qc, name, variant, q_offset, len(job_variants))
                 q_offset += variant.num_qubits
             if i == 0:
                 for name, job in uncut_jobs.items():
-                    reg_meta[name] = _add_uncut(joint_qc, name, job.circuit, q_offset)
-                    q_offset += job.circuit.num_qubits
+                    circuit = job.require_circuit()
+                    reg_meta[name] = _add_uncut(joint_qc, name, circuit, q_offset)
+                    q_offset += circuit.num_qubits
             joint_circuits.append(joint_qc)
 
         return joint_circuits, reg_meta
@@ -172,7 +194,7 @@ class CircuitPreparation:
 
 def _add_subcircuit(
     joint_qc: QuantumCircuit, name: str, variant: QuantumCircuit, q_offset: int, num_variants: int
-) -> dict[str, Any]:
+) -> SubcircuitRegisters:
     """Append one subexperiment variant on fresh registers; return its register metadata.
 
     Its observable bits go to `obs_<name>` and its QPD bits (if any) to `qpd_<name>`.
@@ -195,15 +217,12 @@ def _add_subcircuit(
 
     qubits_to_map = list(range(q_offset, q_offset + variant.num_qubits))
     joint_qc.compose(variant, qubits=qubits_to_map, clbits=clbits_to_map, inplace=True)
-    return {
-        "type": "subcircuit",
-        "obs": f"obs_{name}",
-        "qpd": f"qpd_{name}" if qpd_cr else None,
-        "len": num_variants,
-    }
+    return SubcircuitRegisters(
+        obs=f"obs_{name}", qpd=f"qpd_{name}" if qpd_cr else None, num_variants=num_variants
+    )
 
 
-def _add_uncut(joint_qc: QuantumCircuit, name: str, circuit: QuantumCircuit, q_offset: int) -> dict[str, Any]:
+def _add_uncut(joint_qc: QuantumCircuit, name: str, circuit: QuantumCircuit, q_offset: int) -> UncutRegisters:
     """Append an uncut circuit on fresh registers, measuring every qubit if it has no clbits."""
     joint_qc.add_register(QuantumRegister(circuit.num_qubits, f"q_{name}"))
     num_clbits = circuit.num_clbits if circuit.num_clbits > 0 else circuit.num_qubits
@@ -216,4 +235,4 @@ def _add_uncut(joint_qc: QuantumCircuit, name: str, circuit: QuantumCircuit, q_o
     else:
         joint_qc.compose(circuit, qubits=qubits_to_map, inplace=True)
         joint_qc.measure(qubits_to_map, list(meas_cr))
-    return {"type": "uncut", "meas": f"meas_{name}"}
+    return UncutRegisters(meas=f"meas_{name}")

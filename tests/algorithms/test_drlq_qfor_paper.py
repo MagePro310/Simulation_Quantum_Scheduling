@@ -6,35 +6,19 @@ import pytest
 import torch
 from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
+from helpers import cluster, scheduler_job
 from qsched.algorithms.learned.drlq import DRLQ, d1cps
 from qsched.algorithms.learned.ml.drlq import RainbowNetwork, save_checkpoint
 from qsched.algorithms.learned.qfor import QFOR
-from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
-
-
-def _job(name, qubits):
-    circuit = load_benchmark_circuit("ghz", qubits)
-    return SchedulerJobInfo(job_info=JobInfo(
-        job_name=name, circuit=circuit, num_qubits=qubits, shots=256, arrival_time=0.0,
-    ))
 
 
 def _jobs():
-    return {"small": _job("small", 3), "wide": _job("wide", 6), "mid": _job("mid", 4)}
-
-
-def _cluster():
-    return {
-        "fake_belem": MachineCharacteristic(name="fake_belem", quantum_machine=FakeBelemV2(), capacity=5),
-        "fake_jakarta": MachineCharacteristic(name="fake_jakarta", quantum_machine=FakeJakartaV2(), capacity=7),
-    }
+    return {"small": scheduler_job("small", 3, shots=256), "wide": scheduler_job("wide", 6, shots=256), "mid": scheduler_job("mid", 4, shots=256)}
 
 
 @pytest.fixture(scope="module")
 def drlq_env():
-    return DRLQ().make_env(_jobs(), _cluster(), max_machines=3)
+    return DRLQ().make_env(_jobs(), cluster(fake_belem=FakeBelemV2, fake_jakarta=FakeJakartaV2), max_machines=3)
 
 
 def test_drlq_failure_requeues_with_eq12_penalty(drlq_env):
@@ -68,7 +52,7 @@ def test_drlq_observation_is_rescaled_to_unit_interval(drlq_env):
 
 
 def test_d1cps_includes_rep_delay():
-    belem = _cluster()["fake_belem"]
+    belem = cluster(fake_belem=FakeBelemV2, fake_jakarta=FakeJakartaV2)["fake_belem"]
     assert 1.0 / d1cps(belem) > belem.rep_delay
 
 
@@ -78,7 +62,7 @@ def test_drlq_runs_a_checkpoint_and_falls_back_after_max_attempts(tmp_path, monk
     save_checkpoint(path, RainbowNetwork(4 + 3 * 3, 3), max_machines=3)
     jobs = _jobs()
     algorithm = DRLQ(model_path=str(path), max_attempts=2)
-    result = algorithm.execute(jobs, _cluster())
+    result = algorithm.execute(jobs, cluster(fake_belem=FakeBelemV2, fake_jakarta=FakeJakartaV2))
     capacity = {"fake_belem": 5, "fake_jakarta": 7}
     assert all(capacity[j.assigned_machine] >= j.job_info.num_qubits for j in result.values())
     assert all(a <= 2 for a in algorithm.attempts.values())
@@ -86,12 +70,12 @@ def test_drlq_runs_a_checkpoint_and_falls_back_after_max_attempts(tmp_path, monk
     import qsched.algorithms.learned.ml.drlq as drlq_module
     monkeypatch.setattr(drlq_module, "load_policy", lambda p: (lambda obs: 2, 3))
     algorithm = DRLQ(max_attempts=2)
-    algorithm.execute(_jobs(), _cluster())
+    algorithm.execute(_jobs(), cluster(fake_belem=FakeBelemV2, fake_jakarta=FakeJakartaV2))
     assert sorted(algorithm.forced) == ["mid", "small", "wide"]
 
 
 def test_qfor_reward_combines_eq7_scores_and_time():
-    env = QFOR(beta=0.5).make_env(_jobs(), _cluster(), max_machines=2)
+    env = QFOR(beta=0.5).make_env(_jobs(), cluster(fake_belem=FakeBelemV2, fake_jakarta=FakeJakartaV2), max_machines=2)
     env.reset()
     task = env.current
     data = env.tasks[task].data
@@ -105,7 +89,7 @@ def test_qfor_reward_combines_eq7_scores_and_time():
 
 
 def test_qfor_failure_is_p_fail():
-    env = QFOR().make_env(_jobs(), _cluster(), max_machines=2)
+    env = QFOR().make_env(_jobs(), cluster(fake_belem=FakeBelemV2, fake_jakarta=FakeJakartaV2), max_machines=2)
     env.reset()
     env.step(0)
     _, reward, *_ = env.step(0)  # wide on belem
@@ -115,13 +99,13 @@ def test_qfor_failure_is_p_fail():
 def test_qfor_runs_a_ppo_policy(tmp_path):
     from stable_baselines3 import PPO
 
-    env = QFOR().make_env(_jobs(), _cluster(), max_machines=2)
+    env = QFOR().make_env(_jobs(), cluster(fake_belem=FakeBelemV2, fake_jakarta=FakeJakartaV2), max_machines=2)
     model = PPO("MlpPolicy", env, n_steps=8, batch_size=4, n_epochs=1, seed=0, device="cpu")
     model.learn(total_timesteps=8)
     path = tmp_path / "qfor.zip"
     model.save(path)
     algorithm = QFOR(model_path=str(path))
-    result = algorithm.execute(_jobs(), _cluster())
+    result = algorithm.execute(_jobs(), cluster(fake_belem=FakeBelemV2, fake_jakarta=FakeJakartaV2))
     capacity = {"fake_belem": 5, "fake_jakarta": 7}
     assert all(capacity[j.assigned_machine] >= j.job_info.num_qubits for j in result.values())
 
@@ -129,4 +113,4 @@ def test_qfor_runs_a_ppo_policy(tmp_path):
 @pytest.mark.parametrize("algorithm", [DRLQ, QFOR])
 def test_missing_model_says_so(algorithm, tmp_path):
     with pytest.raises(FileNotFoundError, match="no trained"):
-        algorithm(model_path=str(tmp_path / "none")).execute(_jobs(), _cluster())
+        algorithm(model_path=str(tmp_path / "none")).execute(_jobs(), cluster(fake_belem=FakeBelemV2, fake_jakarta=FakeJakartaV2))

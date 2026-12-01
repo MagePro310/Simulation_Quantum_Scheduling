@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from qsched.core.job import SchedulerJobInfo
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.utils.provenance import dependency_versions
 
@@ -29,23 +30,23 @@ def serialize_result(capture_result_schedule: ResultOfSchedule) -> dict[str, Any
     if capture_result_schedule.execution_summary:
         exec_sum = capture_result_schedule.execution_summary
 
-        batches_serialized = []
-        for batch in exec_sum.batches:
-            batch_dict = {
-                "batch_id": getattr(batch, "batch_id", 0),
-                "machine_name": getattr(batch, "machine_name", ""),
-                "job_ids": list(getattr(batch, "job_ids", ())),
-                "shots": getattr(batch, "shots", 0),
-                "start_time": getattr(batch, "start_time", 0.0),
-                "end_time": getattr(batch, "end_time", 0.0),
-                "logical_qubits": getattr(batch, "logical_qubits", 0),
-                "qubit_time": getattr(batch, "occupied_qubit_time", None),
-                "two_qubit_gates": getattr(batch, "two_qubit_gates", 0),
-                "crosstalk_exposed_gates": getattr(batch, "crosstalk_exposed_gates", 0),
-                "status": getattr(batch, "status", "UNKNOWN"),
-                "error_reason": getattr(batch, "error_reason", None),
+        batches_serialized = [
+            {
+                "batch_id": batch.batch_id,
+                "machine_name": batch.machine_name,
+                "job_ids": list(batch.job_ids),
+                "shots": batch.shots,
+                "start_time": batch.start_time,
+                "end_time": batch.end_time,
+                "logical_qubits": batch.logical_qubits,
+                "qubit_time": batch.occupied_qubit_time,
+                "two_qubit_gates": batch.two_qubit_gates,
+                "crosstalk_exposed_gates": batch.crosstalk_exposed_gates,
+                "status": str(batch.status),
+                "error_reason": batch.error_reason,
             }
-            batches_serialized.append(batch_dict)
+            for batch in exec_sum.batches
+        ]
 
         result_dict["execution_summary"] = {
             "makespan": exec_sum.makespan,
@@ -86,7 +87,7 @@ def serialize_result(capture_result_schedule: ResultOfSchedule) -> dict[str, Any
 
 def print_schedule_result(
     capture_result_schedule: ResultOfSchedule,
-    schedule_result: dict | None = None,
+    schedule_result: dict[str, SchedulerJobInfo] | None = None,
 ) -> None:
     """Print comprehensive scheduling and execution results to terminal."""
     algo = capture_result_schedule.name_schedule or "Unknown"

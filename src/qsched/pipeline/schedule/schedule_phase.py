@@ -14,9 +14,10 @@ from __future__ import annotations
 import contextlib
 import io
 import time
-from typing import Any
 
+from qsched.algorithms.registry import SchedulingAlgorithm
 from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.log import get_logger
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import (
@@ -33,7 +34,7 @@ class SchedulePhase:
 
     def __init__(
         self,
-        algorithm: Any = None,
+        algorithm: SchedulingAlgorithm | None = None,
         exceed_cutting_policy: str = "greedy",
         max_subexperiments: int | None = DEFAULT_MAX_SUBEXPERIMENTS,
         cut_type: str = "gate",
@@ -57,7 +58,7 @@ class SchedulePhase:
     def execute(
         self,
         origin_job_info: dict[str, JobInfo],
-        machines: dict[str, Any],
+        machines: dict[str, MachineCharacteristic],
         capture_result_schedule: ResultOfSchedule,
     ) -> dict[str, SchedulerJobInfo]:
         """Return the schedule: every job to run, with its machine, order and dependencies.
@@ -94,7 +95,7 @@ class SchedulePhase:
         )
         return scheduler_job
 
-    def _prepare_algorithm(self, machines: dict[str, Any]) -> float:
+    def _prepare_algorithm(self, machines: dict[str, MachineCharacteristic]) -> float:
         """Call the algorithm's prepare(machines), if it has one; return the seconds it took."""
         prepare = getattr(self.algorithm, "prepare", None)
         if not callable(prepare):
@@ -104,7 +105,7 @@ class SchedulePhase:
         return time.perf_counter() - started
 
     def _run_algorithm(
-        self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, Any]
+        self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]
     ) -> tuple[dict[str, SchedulerJobInfo], float]:
         """Run the algorithm and return (its schedule, wall seconds).
 
@@ -114,7 +115,7 @@ class SchedulePhase:
         held_output = io.StringIO()
         with contextlib.redirect_stdout(held_output):
             start_time = time.perf_counter()
-            if self.algorithm:
+            if self.algorithm is not None:
                 scheduler_job = self.algorithm.execute(scheduler_job, machines)
             elapsed = time.perf_counter() - start_time
         print(held_output.getvalue(), end="")  # noqa: T201 - replays the algorithm's own output
@@ -124,7 +125,7 @@ class SchedulePhase:
         self,
         capture_result_schedule: ResultOfSchedule,
         scheduler_job: dict[str, SchedulerJobInfo],
-        machines: dict[str, Any],
+        machines: dict[str, MachineCharacteristic],
         elapsed: float,
         algorithm_cut_time: float = 0.0,
         pre_cut_time: float = 0.0,
@@ -169,10 +170,10 @@ def _detect_cuts_and_shards(
     for s_job in scheduler_job.values():
         info = s_job.job_info
         # A shot shard stands for its logical job, which may be a cut subcircuit
-        if getattr(info, "shot_parent", None) is not None:
+        if info.shot_parent is not None:
             has_shot_distribution = True
             info = info.shot_parent
-        parent = getattr(info, "parent_job", None)
+        parent = info.parent_job
         if parent is not None and parent.width <= max_capacity:
             has_optional_cut = True
     return has_optional_cut, has_shot_distribution

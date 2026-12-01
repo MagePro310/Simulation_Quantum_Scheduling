@@ -2,23 +2,24 @@
 
 from __future__ import annotations
 
-from typing import Any
-
-from qsched.core.job import DEFAULT_SHOTS
+from qsched.core.job import DEFAULT_SHOTS, JobInfo, SchedulerJobInfo
 
 
-def num_circuit_runs(job: Any) -> int:
+def _job_info(job: JobInfo | SchedulerJobInfo) -> JobInfo:
+    return job.job_info if isinstance(job, SchedulerJobInfo) else job
+
+
+def num_circuit_runs(job: JobInfo | SchedulerJobInfo) -> int:
     """Number of distinct circuits the engine runs for a job, each for the job's full shots.
 
     A cut subcircuit runs every one of its QPD subexperiments (6 per cut CNOT, 6^k for
     k cuts); any other job runs one circuit.
     """
-    info = getattr(job, "job_info", job)
-    subexperiments = getattr(info, "subexperiments", None)
+    subexperiments = _job_info(job).subexperiments
     return len(subexperiments) if subexperiments else 1
 
 
-def estimate_job_duration(job: Any) -> float:
+def estimate_job_duration(job: JobInfo | SchedulerJobInfo | None) -> float:
     """Relative duration estimate used by schedulers: depth x shots x circuit runs.
 
     This is a unitless proxy, not seconds, computed on the untranspiled circuit. It
@@ -37,13 +38,12 @@ def estimate_job_duration(job: Any) -> float:
     if job is None:
         return 0.0
 
-    info = getattr(job, "job_info", job)
-    if info is None or getattr(info, "circuit", None) is None:
+    info = _job_info(job)
+    if info.circuit is None:
         return 0.0
 
-    shots = getattr(info, "shots", DEFAULT_SHOTS) or DEFAULT_SHOTS
-    depth = getattr(info.circuit, "depth", lambda: 1)()
-    return float(max(depth, 1) * shots * num_circuit_runs(info))
+    shots = info.shots or DEFAULT_SHOTS
+    return float(max(info.circuit.depth(), 1) * shots * num_circuit_runs(info))
 
 
 def shots_duration(duration_per_shot: float, shots: int, rep_delay: float) -> float:

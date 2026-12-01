@@ -5,6 +5,7 @@ from itertools import pairwise
 import pytest
 from qiskit import QuantumCircuit
 
+from helpers import abstract_machines
 from qsched.algorithms.baselines.lpt import LPT
 from qsched.algorithms.heuristics.appel import Appel
 from qsched.algorithms.heuristics.qos import QOS
@@ -21,7 +22,6 @@ from qsched.algorithms.optimizers.qonductor import Qonductor
 from qsched.algorithms.optimizers.quflex import QuFlex
 from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
 from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
 from qsched.core.simulation_config import SimulationConfig, WorkloadConfig
 from qsched.pipeline.runner import run_pipeline
 
@@ -48,19 +48,12 @@ def _jobs(*specs: tuple[str, int, int]) -> dict[str, SchedulerJobInfo]:
     }
 
 
-def _machines(*capacities: int) -> dict[str, MachineCharacteristic]:
-    return {
-        f"m{i}": MachineCharacteristic(name=f"m{i}", quantum_machine=None, capacity=capacity)
-        for i, capacity in enumerate(capacities)
-    }
-
-
 WORKLOAD = (("a", 5, 10), ("b", 3, 8), ("c", 2, 5), ("d", 2, 3), ("e", 4, 1))
 
 
 @pytest.mark.parametrize("algorithm", [LPT, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, Qonductor, QOS, Ravi, Appel, DRLQ, QFOR])
 def test_every_job_is_assigned_to_a_machine_it_fits(algorithm):
-    machines = _machines(5, 5)
+    machines = abstract_machines(5, 5, rep_delay=None)
     result = algorithm().execute(_jobs(*WORKLOAD), machines)
 
     # Every submitted job runs, whole or (QuFlex) as the subcircuits it was cut into
@@ -75,7 +68,7 @@ def test_every_job_is_assigned_to_a_machine_it_fits(algorithm):
 
 
 def test_lpt_assigns_longest_jobs_first_to_least_loaded_machine():
-    result = LPT().execute(_jobs(("a", 2, 10), ("b", 2, 8), ("c", 2, 5), ("d", 2, 3)), _machines(5, 5))
+    result = LPT().execute(_jobs(("a", 2, 10), ("b", 2, 8), ("c", 2, 5), ("d", 2, 3)), abstract_machines(5, 5, rep_delay=None))
 
     assert result["a"].assigned_machine == "m0"
     assert result["b"].assigned_machine == "m1"
@@ -84,7 +77,7 @@ def test_lpt_assigns_longest_jobs_first_to_least_loaded_machine():
 
 
 def test_lpt_chains_jobs_sequentially_on_each_machine():
-    result = LPT().execute(_jobs(*WORKLOAD), _machines(5, 5))
+    result = LPT().execute(_jobs(*WORKLOAD), abstract_machines(5, 5, rep_delay=None))
 
     for machine_name in ("m0", "m1"):
         queue = sorted(
@@ -97,7 +90,7 @@ def test_lpt_chains_jobs_sequentially_on_each_machine():
 
 
 def test_lpt_keeps_oversized_jobs_off_smaller_machines():
-    result = LPT().execute(_jobs(("big", 5, 1), ("long", 2, 50)), _machines(2, 5))
+    result = LPT().execute(_jobs(("big", 5, 1), ("long", 2, 50)), abstract_machines(2, 5, rep_delay=None))
 
     assert result["big"].assigned_machine == "m1"
 
@@ -105,7 +98,7 @@ def test_lpt_keeps_oversized_jobs_off_smaller_machines():
 def test_qgroup_plan_respects_capacity_in_every_time_slot():
     """A QGroup group can exceed capacity overall; each of its time slots must not."""
     algorithm = QGroup()
-    machines = _machines(5, 5)
+    machines = abstract_machines(5, 5, rep_delay=None)
     jobs = _jobs(*WORKLOAD)
     algorithm.bind(jobs, machines)
     plan = qgroup(
@@ -125,7 +118,7 @@ def test_qgroup_plan_respects_capacity_in_every_time_slot():
             assert max(used_per_slot) <= machines[machine_name].capacity
 
 def test_qgroup_jobs_only_depend_on_earlier_groups_on_their_machine():
-    result = QGroup().execute(_jobs(*WORKLOAD), _machines(5, 5))
+    result = QGroup().execute(_jobs(*WORKLOAD), abstract_machines(5, 5, rep_delay=None))
     jobs_by_info = {id(job.job_info): job for job in result.values()}
 
     for job in result.values():

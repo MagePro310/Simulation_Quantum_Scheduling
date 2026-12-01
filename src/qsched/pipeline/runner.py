@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from qsched.algorithms.registry import get_algorithm
+from qsched.algorithms.registry import SchedulingAlgorithm, get_algorithm
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.core.simulation_config import SimulationConfig
 from qsched.log import get_logger
@@ -28,7 +28,7 @@ logger = get_logger(__name__)
 
 
 def run_pipeline(
-    algorithm: Any,
+    algorithm: str | type[SchedulingAlgorithm] | SchedulingAlgorithm,
     config: SimulationConfig | dict[str, Any] | str | Path | None = None,
     json_output: Path | str | None = None,
     gantt_output_path: str | Path | None = None,
@@ -88,7 +88,9 @@ def run_pipeline(
     return result_data
 
 
-def _instantiate(algorithm: Any, config: SimulationConfig) -> Any:
+def _instantiate(
+    algorithm: str | type[SchedulingAlgorithm] | SchedulingAlgorithm, config: SimulationConfig
+) -> SchedulingAlgorithm:
     """Turn a registered name or a class into an algorithm instance; pass instances through."""
     if isinstance(algorithm, str):
         params = config.scheduling.algorithm_params.get(algorithm, {})

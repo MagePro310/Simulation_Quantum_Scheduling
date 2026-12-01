@@ -35,7 +35,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.4.2", "ruff>=0.8"]
+dev = ["pytest>=8.4.2", "pytest-cov>=6", "ruff>=0.8", "mypy>=1.13", "types-PyYAML"]
 
 [project.scripts]
 qsched-run = "qsched.cli.simulate:main"
@@ -48,12 +48,52 @@ include = ["qsched*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests"]  # tests/helpers.py: shared builders and checks
 filterwarnings = [
     "ignore::DeprecationWarning:qiskit.*",
     "ignore::DeprecationWarning:qiskit_aer.*",
     "ignore::DeprecationWarning:qiskit_ibm_runtime.*",
+    # qiskit-ibm-runtime registers a deprecated transpiler plugin; raised while stevedore loads it
+    "ignore:Since backends now support running jobs:DeprecationWarning:stevedore.*",
+    # torch_geometric scripts some layers with torch.jit at import time
+    "ignore:`torch.jit.script` is deprecated:DeprecationWarning",
 ]
+
+[tool.coverage.run]
+source = ["qsched"]
+branch = true
+# the training tests run experiments/train/*.py in subprocesses; measure those too
+patch = ["subprocess"]
+parallel = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.mypy]
+# Type-checked so far: the data model, the pipeline, analysis, utilities and the small
+# top-level modules. Every function there is fully annotated (disallow_untyped_defs).
+# Extend `files` as other packages (algorithms/, cli/) get annotated.
+python_version = "3.12"
+files = [
+    "src/qsched/analysis",
+    "src/qsched/core",
+    "src/qsched/pipeline",
+    "src/qsched/utils",
+    "src/qsched/log.py",
+    "src/qsched/matrix.py",
+    "src/qsched/paths.py",
+    "src/qsched/backends.py",
+]
+check_untyped_defs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+# These ship no type information (no py.typed marker)
+module = ["qiskit.*", "qiskit_aer.*", "qiskit_addon_cutting.*", "qiskit_ibm_runtime.*"]
+ignore_missing_imports = true
 
 [tool.ruff]
 line-length = 120

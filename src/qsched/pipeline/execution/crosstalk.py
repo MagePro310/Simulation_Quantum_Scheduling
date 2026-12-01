@@ -19,9 +19,9 @@ Always-on ZZ coupling of idle qubits is not modelled.
 
 from __future__ import annotations
 
-from typing import Any
-
 from qiskit import QuantumCircuit
+from qiskit.circuit import CircuitInstruction
+from qiskit.providers import BackendV2
 from qiskit.quantum_info import Kraus
 from qiskit_aer import AerSimulator
 from qiskit_aer.noise import depolarizing_error
@@ -29,7 +29,7 @@ from qiskit_aer.noise import depolarizing_error
 _NO_DURATION = {"barrier"}
 
 
-def noisy_simulator(backend: Any) -> AerSimulator:
+def noisy_simulator(backend: BackendV2) -> AerSimulator:
     """The backend's noisy simulator, as both batch paths must build it.
 
     The method is fixed to statevector (noise by trajectories). Left on automatic,
@@ -39,14 +39,14 @@ def noisy_simulator(backend: Any) -> AerSimulator:
     return AerSimulator.from_backend(backend, method="statevector")
 
 
-def _coupled_pairs(backend: Any) -> set[frozenset[int]]:
+def _coupled_pairs(backend: BackendV2) -> set[frozenset[int]]:
     coupling = getattr(backend, "coupling_map", None)
     if coupling is None:
         return set()
     return {frozenset(edge) for edge in coupling.get_edges() if edge[0] != edge[1]}
 
 
-def _duration_dt(circuit: QuantumCircuit, instruction, backend: Any) -> int:
+def _duration_dt(circuit: QuantumCircuit, instruction: CircuitInstruction, backend: BackendV2) -> int:
     """Duration of one instruction in units of dt (0 if the target gives none)."""
     operation = instruction.operation
     dt = getattr(backend, "dt", None) or 1.0
@@ -66,7 +66,7 @@ def _duration_dt(circuit: QuantumCircuit, instruction, backend: Any) -> int:
     return int(round(duration / dt)) if duration else 0
 
 
-def two_qubit_gate_timeline(circuit: QuantumCircuit, backend: Any) -> list[tuple[int, int, int, tuple[int, int]]]:
+def two_qubit_gate_timeline(circuit: QuantumCircuit, backend: BackendV2) -> list[tuple[int, int, int, tuple[int, int]]]:
     """(instruction index, start, end, qubits) of every two-qubit gate, times in dt.
 
     The circuit must be scheduled with its idle time padded by delays (as
@@ -95,7 +95,7 @@ def _neighbours(pair_a: tuple[int, int], pair_b: tuple[int, int], coupled: set[f
     return any(frozenset((a, b)) in coupled for a in pair_a for b in pair_b)
 
 
-def crosstalk_gate_indices(circuit: QuantumCircuit, backend: Any) -> tuple[set[int], int]:
+def crosstalk_gate_indices(circuit: QuantumCircuit, backend: BackendV2) -> tuple[set[int], int]:
     """Indices of two-qubit gates that overlap a neighbouring two-qubit gate, and the
     number of two-qubit gates in the circuit."""
     coupled = _coupled_pairs(backend)
@@ -108,7 +108,7 @@ def crosstalk_gate_indices(circuit: QuantumCircuit, backend: Any) -> tuple[set[i
     return affected, len(gates)
 
 
-def _gate_error(circuit: QuantumCircuit, instruction, backend: Any) -> float:
+def _gate_error(circuit: QuantumCircuit, instruction: CircuitInstruction, backend: BackendV2) -> float:
     qargs = tuple(circuit.find_bit(q).index for q in instruction.qubits)
     try:
         error = backend.target[instruction.operation.name][qargs].error
@@ -127,7 +127,7 @@ def extra_depolarizing_param(gate_error: float, factor: float) -> float:
     return min(infidelity * 4.0 / 3.0, 1.0)
 
 
-def apply_crosstalk(circuit: QuantumCircuit, backend: Any, factor: float) -> tuple[QuantumCircuit, int, int]:
+def apply_crosstalk(circuit: QuantumCircuit, backend: BackendV2, factor: float) -> tuple[QuantumCircuit, int, int]:
     """Return (circuit with crosstalk channels, exposed gate count, two-qubit gate count).
 
     Exposed gates are two-qubit gates overlapping a neighbour, counted whatever the

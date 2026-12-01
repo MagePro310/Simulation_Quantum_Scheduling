@@ -18,8 +18,10 @@ the algorithm, and log messages are held back with it.
 
 from __future__ import annotations
 
+import argparse
 import logging
 import sys
+from typing import TextIO
 
 PACKAGE_LOGGER = "qsched"
 
@@ -31,11 +33,11 @@ class _CurrentStdoutHandler(logging.StreamHandler):
         super().__init__()
 
     @property
-    def stream(self):
+    def stream(self) -> TextIO:
         return sys.stdout
 
     @stream.setter
-    def stream(self, value) -> None:
+    def stream(self, value: TextIO) -> None:
         pass  # always the current sys.stdout
 
 
@@ -60,7 +62,7 @@ def banner(title: str) -> str:
     return "\n" + "=" * 65 + "\n  " + title + "\n" + "=" * 65
 
 
-def add_quiet_option(parser) -> None:
+def add_quiet_option(parser: argparse.ArgumentParser) -> None:
     """Add -q / --quiet to a CLI's argparse parser; call `apply_quiet_option(args)` after parsing."""
     parser.add_argument(
         "-q",
@@ -70,7 +72,7 @@ def add_quiet_option(parser) -> None:
     )
 
 
-def apply_quiet_option(args) -> None:
+def apply_quiet_option(args: argparse.Namespace) -> None:
     """Hide INFO messages if the CLI was run with --quiet."""
     if getattr(args, "quiet", False):
         set_level(logging.WARNING)

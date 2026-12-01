@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
+
+from qsched.core.execution import BatchExecutionRecord
 
 
 @dataclass
@@ -42,7 +45,7 @@ class ExecutionSummary:
     rejected_jobs: int = 0  # Oversized jobs no cut within budget could make fit
     blocked_jobs: int = 0
     machines: dict[str, MachineExecutionResult] = field(default_factory=dict)
-    batches: list = field(default_factory=list)
+    batches: list[BatchExecutionRecord] = field(default_factory=list)
 
 
 @dataclass
@@ -61,10 +64,10 @@ class ResultOfSchedule:
     optional_cutting: bool = False
     optional_cutting_policy: str | None = None
     shot_distribution: bool = False  # Whether any job's shots were split across shards
-    rejected_jobs: dict = field(default_factory=dict)  # Oversized and uncuttable: name -> reason
+    rejected_jobs: dict[str, str] = field(default_factory=dict)  # Oversized and uncuttable: name -> reason
     queue_policy: str = "strict"
     seed: int = 0
     workload_fingerprint: str = ""
     git_commit: str = ""
-    config: dict = field(default_factory=dict)
+    config: dict[str, Any] = field(default_factory=dict)  # SimulationConfig.to_dict(), plain YAML data
     execution_summary: ExecutionSummary | None = None

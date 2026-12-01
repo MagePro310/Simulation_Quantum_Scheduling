@@ -2,38 +2,35 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
-from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib import colormaps
 
 from qsched.analysis.metrics import (
     COMPARISON_METRICS,
+    Metric,
+    ResultRow,
     format_value_for_display,
+    parse_machines_json,
     safe_float,
     safe_int,
 )
 
-
-def parse_nested_json(value: str) -> Any:
-    """Parse JSON string field, returning empty dict/list if invalid."""
-    if not value:
-        return {}
-    try:
-        return json.loads(value)
-    except json.JSONDecodeError:
-        return {}
+# An RGBA colour, as Matplotlib colormaps return it
+type Color = tuple[float, float, float, float]
 
 
 def _extract_metric_series(
     field: str,
-    results_by_algo: dict[str, dict[str, Any]],
+    results_by_algo: dict[str, ResultRow],
     algorithm_names: list[str],
-    colors: list[Any],
-) -> tuple[list[float], list[str], list[Any]]:
-    values, labels, bar_colors = [], [], []
+    colors: list[Color],
+) -> tuple[list[float], list[str], list[Color]]:
+    values: list[float] = []
+    labels: list[str] = []
+    bar_colors: list[Color] = []
     for idx, algo in enumerate(algorithm_names):
         val = safe_float(results_by_algo[algo].get(field))
         if val is not None:
@@ -45,18 +42,18 @@ def _extract_metric_series(
 
 def _plot_metric_bars(
     ax: plt.Axes,
-    metric_info: dict[str, Any],
-    results_by_algo: dict[str, dict[str, Any]],
+    metric_info: Metric,
+    results_by_algo: dict[str, ResultRow],
     algorithm_names: list[str],
-    colors: list[Any],
+    colors: list[Color],
     *,
     compact: bool = False,
 ) -> None:
     """Render a metric comparison bar chart onto the given Matplotlib axes."""
-    field = metric_info["field"]
-    label = metric_info["label"]
-    unit = metric_info.get("unit", "Value" if compact else "")
-    lower_is_better = metric_info.get("lower_is_better")
+    field = metric_info.field
+    label = metric_info.label
+    unit = metric_info.unit
+    lower_is_better = metric_info.lower_is_better
     values, labels, bar_colors = _extract_metric_series(field, results_by_algo, algorithm_names, colors)
 
     if not values:
@@ -91,15 +88,13 @@ def _plot_metric_bars(
         )
 
     if compact:
-        pref_str = " (↓)" if lower_is_better is True else (" (↑)" if lower_is_better is False else "")
+        pref_str = " (↓)" if lower_is_better else " (↑)"
         ax.set_title(f"{label}{pref_str}", fontsize=11, fontweight="bold")
         ax.set_ylabel(unit, fontsize=9)
         ax.tick_params(axis="x", rotation=30, labelsize=9)
         ax.tick_params(axis="y", labelsize=8)
     else:
-        pref_text = " (lower is better)" if lower_is_better is True else (
-            " (higher is better)" if lower_is_better is False else ""
-        )
+        pref_text = " (lower is better)" if lower_is_better else " (higher is better)"
         ax.set_title(f"{label} Comparison{pref_text}", fontsize=13, fontweight="bold", pad=12)
         ax.set_xlabel("Algorithm", fontsize=11, fontweight="medium")
         ax.set_ylabel(unit, fontsize=11, fontweight="medium")
@@ -112,26 +107,26 @@ def _plot_metric_bars(
 
 
 def generate_individual_metric_chart(
-    metric_info: dict[str, Any],
-    results_by_algo: dict[str, dict[str, Any]],
+    metric_info: Metric,
+    results_by_algo: dict[str, ResultRow],
     algorithm_names: list[str],
-    colors: list[Any],
+    colors: list[Color],
     output_dir: Path,
 ) -> Path:
     """Generate an individual comparison bar chart PNG for a specific metric."""
     fig, ax = plt.subplots(figsize=(max(6, len(algorithm_names) * 1.5), 5))
     _plot_metric_bars(ax, metric_info, results_by_algo, algorithm_names, colors, compact=False)
     plt.tight_layout()
-    chart_path = output_dir / f"{metric_info['field']}.png"
+    chart_path = output_dir / f"{metric_info.field}.png"
     plt.savefig(chart_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
     return chart_path
 
 
 def _generate_metrics_grid(
-    results_by_algo: dict[str, dict[str, Any]],
+    results_by_algo: dict[str, ResultRow],
     algorithm_names: list[str],
-    colors: list[Any],
+    colors: list[Color],
     output_dir: Path,
 ) -> Path:
     num_metrics = len(COMPARISON_METRICS)
@@ -154,7 +149,7 @@ def _generate_metrics_grid(
 
 
 def _generate_job_outcomes_chart(
-    results_by_algo: dict[str, dict[str, Any]],
+    results_by_algo: dict[str, ResultRow],
     algorithm_names: list[str],
     output_dir: Path,
 ) -> Path:
@@ -206,13 +201,13 @@ def _generate_job_outcomes_chart(
 
 
 def _generate_machine_utilization_chart(
-    results_by_algo: dict[str, dict[str, Any]],
+    results_by_algo: dict[str, ResultRow],
     algorithm_names: list[str],
-    colors: list[Any],
+    colors: list[Color],
     output_dir: Path,
 ) -> Path | None:
     all_machines_data = {
-        algo: parse_nested_json(results_by_algo[algo].get("machines_json", ""))
+        algo: parse_machines_json(results_by_algo[algo].get("machines_json", ""))
         for algo in algorithm_names
     }
     if not (all_machines_data and any(all_machines_data.values())):
@@ -245,7 +240,7 @@ def _generate_machine_utilization_chart(
     return chart_path
 
 
-def generate_charts(results: list[dict[str, Any]], output_dir: Path) -> list[Path]:
+def generate_charts(results: list[ResultRow], output_dir: Path) -> list[Path]:
     """Generate comprehensive comparison charts as PNG files."""
     results_by_algo = {
         result.get("algorithm", ""): result
@@ -256,7 +251,8 @@ def generate_charts(results: list[dict[str, Any]], output_dir: Path) -> list[Pat
         return []
 
     algorithm_names = list(results_by_algo.keys())
-    colors = [plt.cm.tab10(i % 10) for i in range(len(algorithm_names))]
+    palette = colormaps["tab10"]
+    colors = [palette(i % 10) for i in range(len(algorithm_names))]
 
     chart_paths = [
         generate_individual_metric_chart(metric_info, results_by_algo, algorithm_names, colors, output_dir)

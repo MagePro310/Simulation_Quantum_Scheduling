@@ -6,9 +6,10 @@ Features:
 - Clean presentation delegation via TimelineReporter.
 """
 
-from typing import Any
+from typing import cast
 
 from qiskit.primitives.containers import DataBin, PrimitiveResult, PubResult
+from qiskit.utils import should_run_in_parallel
 from qiskit_aer.primitives import SamplerV2 as AerSamplerV2
 
 from qsched.core.execution import (
@@ -16,12 +17,21 @@ from qsched.core.execution import (
     BatchExecutionRecord,
     PreparedBatch,
 )
-from qsched.core.job import ExecutionResult, JobStatus, SchedulerJobInfo
+from qsched.core.job import Counts, ExecutionResult, JobInfo, JobStatus, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.log import get_logger
-from qsched.pipeline.execution.circuit_composer import CircuitPreparation, build_pass_manager
+from qsched.pipeline.execution.circuit_composer import (
+    CircuitPreparation,
+    SubcircuitRegisters,
+    UncutRegisters,
+    build_pass_manager,
+)
 from qsched.pipeline.execution.crosstalk import apply_crosstalk, noisy_simulator
-from qsched.pipeline.execution.interfaces import DefaultLayoutStrategy, LayoutStrategy
+from qsched.pipeline.execution.interfaces import (
+    DefaultLayoutStrategy,
+    LayoutStrategy,
+    TimelineReporterProtocol,
+)
 from qsched.pipeline.execution.quantum_simulator import QuantumExecutor
 from qsched.utils.ideal_distribution import ideal_counts
 from qsched.utils.seeding import derive_seed
@@ -38,7 +48,7 @@ class BatchExecutor:
         circuit_composer: CircuitPreparation | None = None,
         quantum_runner: QuantumExecutor | None = None,
         layout_strategy: LayoutStrategy | None = None,
-        reporter: Any | None = None,
+        reporter: TimelineReporterProtocol | None = None,
     ):
         self.circuit_composer = circuit_composer or CircuitPreparation()
         self.quantum_runner = quantum_runner or QuantumExecutor()
@@ -68,7 +78,7 @@ class BatchExecutor:
             shots=min(results[name].requested_shots - results[name].completed_shots for name in active_jobs),
             start_time=now,
             end_time=now,
-            logical_qubits=sum(scheduler_job[name].job_info.circuit.num_qubits for name in active_jobs),
+            logical_qubits=sum(scheduler_job[name].job_info.require_circuit().num_qubits for name in active_jobs),
         )
 
         # Apply backend shot limit
@@ -80,14 +90,17 @@ class BatchExecutor:
             for name in active_jobs
         )
 
-        if has_subexperiments:
-            return self._execute_joint_cutting_batch(
-                now, machine, active_jobs, scheduler_job, results, batch_record, seed, batch_id
+        # Compile and simulate in this process. Given a list of circuits, Qiskit would fork
+        # worker processes, and a fork after torch (the learned algorithms) has started
+        # threads can deadlock. The transpiler seed is fixed, so the circuits are the same.
+        with should_run_in_parallel.override(False):
+            if has_subexperiments:
+                return self._execute_joint_cutting_batch(
+                    now, machine, active_jobs, scheduler_job, results, batch_record, seed, batch_id
+                )
+            return self._execute_standard_batch(
+                now, machine, active_jobs, scheduler_job, results, prepared_batch, batch_record, seed, batch_id
             )
-
-        return self._execute_standard_batch(
-            now, machine, active_jobs, scheduler_job, results, prepared_batch, batch_record, seed, batch_id
-        )
 
     def _start_jobs(
         self,
@@ -148,7 +161,7 @@ class BatchExecutor:
                 shots_duration(
                     c.estimate_duration(machine.quantum_machine.target, unit="s"),
                     batch_record.shots,
-                    machine.rep_delay,
+                    cast(float, machine.rep_delay),  # set by MachineCharacteristic.__post_init__
                 )
                 for c in isa_composed
             ]
@@ -167,14 +180,13 @@ class BatchExecutor:
             raw_res = sampler.run(noisy_circuits, shots=batch_record.shots).result()
 
             # Demultiplex results for each active job
-            job_counts = {}
+            job_counts: dict[str, BatchCounts] = {}
             for name in active_jobs:
                 meta = reg_meta[name]
-                info = scheduler_job[name].job_info
-
-                if meta["type"] == "subcircuit":
-                    job_counts[name] = self._extract_subcircuit_results(raw_res, meta, info)
+                if isinstance(meta, SubcircuitRegisters):
+                    job_counts[name] = self._extract_subcircuit_results(raw_res, meta)
                 else:
+                    info = scheduler_job[name].job_info
                     job_counts[name] = self._extract_uncut_results(raw_res, meta, info, batch_record.shots, batch_seed)
 
             batch_record.end_time = now + max(total_duration, 0.0001)
@@ -190,18 +202,17 @@ class BatchExecutor:
             return batch_record, None, f"Batch {batch_id} execution failed: {e}", None
 
     @staticmethod
-    def _extract_subcircuit_results(raw_res, meta: dict[str, Any], info: Any) -> BatchCounts:
+    def _extract_subcircuit_results(raw_res: PrimitiveResult, meta: SubcircuitRegisters) -> BatchCounts:
         """Extract measurement results and wrap DataBin / PubResult for cut subcircuits.
 
         The QPD result is returned in BatchCounts.sub_result rather than written to the
         cutting context: a subcircuit can run over several batches or several shot
         shards, and ReconstructionHandler merges those before reconstruction.
         """
-        sub_len = meta["len"]
         pubs = []
-        for p in raw_res[:sub_len]:
-            obs_data = getattr(p.data, meta["obs"])
-            qpd_name = meta["qpd"]
+        for p in raw_res[: meta.num_variants]:
+            obs_data = getattr(p.data, meta.obs)
+            qpd_name = meta.qpd
             if qpd_name and hasattr(p.data, qpd_name):
                 qpd_data = getattr(p.data, qpd_name)
                 db = DataBin(observable_measurements=obs_data, qpd_measurements=qpd_data)
@@ -221,15 +232,16 @@ class BatchExecutor:
         )
 
     @staticmethod
-    def _extract_uncut_results(raw_res, meta: dict[str, Any], info: Any, shots: int, seed: int) -> BatchCounts:
+    def _extract_uncut_results(
+        raw_res: PrimitiveResult, meta: UncutRegisters, info: JobInfo, shots: int, seed: int
+    ) -> BatchCounts:
         """Extract noisy counts and attach the exact ideal reference for an uncut circuit.
 
         `seed` is the batch's own seed; it is used only if the ideal reference has to
         fall back to sampling (see utils/ideal_distribution.py).
         """
-        meas_name = meta["meas"]
         raw_pub = raw_res[0]
-        counts_with_noise = dict(getattr(raw_pub.data, meas_name).get_counts())
+        counts_with_noise = dict(getattr(raw_pub.data, meta.meas).get_counts())
 
         return BatchCounts(
             distribution_no_noise=ideal_counts(info.circuit, shots, seed=seed),
@@ -266,7 +278,7 @@ class BatchExecutor:
                 return batch_record, None, f"Batch {batch_id} preparation failed: {e}", None
 
         batch_record.end_time = now + shots_duration(
-            prepared_batch.duration_per_shot, batch_record.shots, machine.rep_delay
+            prepared_batch.duration_per_shot, batch_record.shots, cast(float, machine.rep_delay)
         )
 
         self._start_jobs(now, machine, active_jobs, results, batch_record, is_cut=False)
@@ -303,8 +315,8 @@ class BatchExecutor:
 
         for job_id in prepared_batch.job_ids:
             bit_indices = tuple(reversed(prepared_batch.classical_bits[job_id]))
-            no_noise = {}
-            with_noise = {}
+            no_noise: Counts = {}
+            with_noise: Counts = {}
 
             for bitstring, count in merged_counts.distribution_no_noise.items():
                 job_bits = "".join(bitstring[-(i + 1)] for i in bit_indices)

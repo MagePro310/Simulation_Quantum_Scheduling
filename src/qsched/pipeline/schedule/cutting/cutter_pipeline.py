@@ -4,23 +4,23 @@ import itertools
 import math
 from collections import Counter
 from dataclasses import dataclass, field
-from types import SimpleNamespace
-from typing import Any
 
 import numpy as np
 from qiskit import QuantumCircuit
 from qiskit.circuit import Qubit
+from qiskit.primitives.containers import PrimitiveResult
 from qiskit.quantum_info import PauliList
 from qiskit_addon_cutting import (
     DeviceConstraints,
     OptimizationParameters,
+    PartitionedCuttingProblem,
     expand_observables,
     find_cuts,
     generate_cutting_experiments,
     partition_problem,
 )
 from qiskit_addon_cutting.instructions import Move
-from qiskit_addon_cutting.qpd import TwoQubitQPDGate
+from qiskit_addon_cutting.qpd import TwoQubitQPDGate, WeightType
 
 from qsched.core.job import JobInfo
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded, CutPlan, plan_cut
@@ -108,12 +108,13 @@ class CuttingContext:
     all_z_strings: list[str]
     subcircuits: dict[str, QuantumCircuit]
     subobservables: dict[str, PauliList]
-    coefficients: list[tuple[float, Any]]
+    coefficients: list[tuple[float, WeightType]]
     partition_labels: list[str]
     overhead: float = 0.0
-    sub_results: dict[str, Any] = field(default_factory=dict)
+    sub_results: dict[str, PrimitiveResult] = field(default_factory=dict)  # label -> QPD result
     num_cuts: int = 0          # cut gates and wires (QPD bases)
     num_wire_cuts: int = 0
+    reconstructed: bool = False  # the parent's result was built (ReconstructionHandler)
 
 
 class CircuitCutter:
@@ -232,9 +233,9 @@ class CircuitCutter:
                 num_cuts=plan.num_cuts, num_wire_cuts=0, widths=tuple(gate_sizes), gate_sizes=tuple(gate_sizes),
             ))
         if cut_type in ("wire", "auto"):
-            plan = self._lo_plan(clean_circuit, max_width, gate_lo=cut_type == "auto")
-            if plan is not None:
-                candidates.append(plan)
+            lo_plan = self._lo_plan(clean_circuit, max_width, gate_lo=cut_type == "auto")
+            if lo_plan is not None:
+                candidates.append(lo_plan)
         if not candidates:
             return None
         return min(candidates, key=lambda p: (p.num_subexperiments, p.overhead, p.kind != "gate"))
@@ -265,6 +266,7 @@ class CircuitCutter:
                 f"wire cuts) > budget {max_subexperiments}"
             )
         if plan.kind == "gate":
+            assert plan.gate_sizes is not None  # every gate plan records its sizes
             return self.cut_by_partition_sizes(parent_job, list(plan.gate_sizes), max_subexperiments)
         return self._cut_marked_circuit(parent_job, plan.cut_circuit, plan.num_wire_cuts)
 
@@ -337,10 +339,9 @@ class CircuitCutter:
         )
         # Library labels are integers; children are named A, B, ... like gate cuts
         letters = {label: _label_name(index) for index, label in enumerate(partitioned.subcircuits)}
-        relabelled = SimpleNamespace(
+        relabelled = partitioned._replace(
             subcircuits={letters[k]: v for k, v in partitioned.subcircuits.items()},
             subobservables={letters[k]: v for k, v in partitioned.subobservables.items()},
-            bases=partitioned.bases,
         )
         subexperiments, coefficients = generate_cutting_experiments(
             relabelled.subcircuits, relabelled.subobservables, num_samples=np.inf,
@@ -357,7 +358,9 @@ class CircuitCutter:
             overhead=overhead,
             all_z_strings=all_z_strings,
         )
-        parent_job.cutting_context.num_wire_cuts = num_wire_cuts
+        context = parent_job.cutting_context
+        assert context is not None  # set when the children were built
+        context.num_wire_cuts = num_wire_cuts
         return children
 
     # -------------------------------------------------------------------------
@@ -387,7 +390,7 @@ class CircuitCutter:
         clean_circuit: QuantumCircuit,
         partition_labels: list[str],
         observables: PauliList,
-    ) -> tuple[Any, dict[str, list], list[tuple[float, Any]]]:
+    ) -> tuple[PartitionedCuttingProblem, dict[str, list[QuantumCircuit]], list[tuple[float, WeightType]]]:
         """Partition circuit graph and generate cutting subexperiments."""
         partitioned = partition_problem(
             clean_circuit,
@@ -401,9 +404,9 @@ class CircuitCutter:
         )
         return partitioned, subexperiments, coefficients
 
-    def _calculate_overhead(self, partitioned: Any) -> float:
+    def _calculate_overhead(self, partitioned: PartitionedCuttingProblem) -> float:
         """Calculate QPD sampling overhead from cut bases."""
-        if hasattr(partitioned, "bases") and partitioned.bases:
+        if partitioned.bases:
             return float(math.prod(b.overhead for b in partitioned.bases))
         return 0.0
 
@@ -411,9 +414,9 @@ class CircuitCutter:
         self,
         parent_job: JobInfo,
         clean_circuit: QuantumCircuit,
-        partitioned: Any,
-        subexperiments: dict[str, list],
-        coefficients: list[tuple[float, Any]],
+        partitioned: PartitionedCuttingProblem,
+        subexperiments: dict[str, list[QuantumCircuit]],
+        coefficients: list[tuple[float, WeightType]],
         partition_labels: list[str],
         overhead: float,
         all_z_strings: list[str],
@@ -428,7 +431,7 @@ class CircuitCutter:
             coefficients=coefficients,
             partition_labels=partition_labels,
             overhead=overhead,
-            num_cuts=len(list(getattr(partitioned, "bases", []) or [])),
+            num_cuts=len(partitioned.bases),
         )
         parent_job.cutting_context = context
 

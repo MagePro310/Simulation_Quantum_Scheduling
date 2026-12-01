@@ -14,12 +14,19 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Any
+from typing import TYPE_CHECKING
 
 from qiskit import QuantumCircuit
+from qiskit.primitives.containers import PrimitiveResult
+
+if TYPE_CHECKING:  # the cutting module imports this one
+    from qsched.pipeline.schedule.cutting.cutter_pipeline import CuttingContext
 
 # Shots of a job that doesn't specify them
 DEFAULT_SHOTS = 1024
+
+# Bitstring -> count. Fractional for an exact ideal distribution (expected counts).
+Counts = dict[str, float]
 
 
 class JobStatus(StrEnum):
@@ -68,29 +75,37 @@ class JobInfo:
     children_jobs: dict[str, JobInfo] | None = None
     partition_label: str | None = None
     subexperiments: list[QuantumCircuit] | None = None  # QPD variants a subcircuit runs
-    cutting_context: Any | None = None  # CuttingContext, needed to reconstruct the parent
+    cutting_context: CuttingContext | None = None  # needed to reconstruct the parent
     cutting_overhead: float = 0.0  # QPD sampling overhead of the cut
 
     # Shot distribution (see pipeline/schedule/shots/)
     shot_parent: JobInfo | None = None
     shot_shards: dict[str, JobInfo] | None = None
 
+    def require_circuit(self) -> QuantumCircuit:
+        """The circuit; a job that reaches compilation or dispatch must have one."""
+        if self.circuit is None:
+            raise ValueError(f"Job {self.job_name!r} has no circuit.")
+        return self.circuit
+
     @property
     def width(self) -> int:
         """Qubits the job needs: num_qubits, else the circuit's width, else 0."""
-        return self.num_qubits or getattr(self.circuit, "num_qubits", 0)
+        if self.num_qubits:
+            return self.num_qubits
+        return self.circuit.num_qubits if self.circuit is not None else 0
 
 
 @dataclass
 class SchedulerJobInfo:
     """A job together with the scheduling algorithm's decisions about it.
 
-    job_info is always set. An algorithm must set assigned_machine on every job it
+    job_info is required. An algorithm must set assigned_machine on every job it
     returns (an unassigned job never runs) and should set dispatch_order, which sorts
     each machine's queue. depends_on lists jobs that must finish before this one starts.
     """
 
-    job_info: JobInfo | None = None
+    job_info: JobInfo
     assigned_machine: str | None = None
     dispatch_order: int | None = None
     depends_on: list[JobInfo | None] | None = None
@@ -108,12 +123,12 @@ class ExecutionResult:
 
     job_info: JobInfo
     assigned_machine: str | None = None
-    distribution_no_noise: dict[str, int] | None = None
-    distribution_with_noise: dict[str, int] | None = None
+    distribution_no_noise: Counts | None = None
+    distribution_with_noise: Counts | None = None
     fidelity: float | None = None
     tvd: float | None = None
-    uncut_distribution: dict[str, int] | None = None
-    reconstructed_distribution: dict[str, int] | None = None
+    uncut_distribution: Counts | None = None
+    reconstructed_distribution: Counts | None = None
     cutting_overhead: float = 0.0
     start_time: float | None = None
     end_time: float | None = None
@@ -122,4 +137,4 @@ class ExecutionResult:
     error_reason: str | None = None
     requested_shots: int = 0
     completed_shots: int = 0
-    sub_result: Any | None = None  # Accumulated QPD PrimitiveResult of a cut subcircuit
+    sub_result: PrimitiveResult | None = None  # Accumulated QPD PrimitiveResult of a cut subcircuit

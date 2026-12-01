@@ -131,6 +131,11 @@ comes from the algorithm's constraints, never from the engine overriding them.
 - Both paths compile with `circuit_composer.py::build_pass_manager` (optimization level 1,
   ALAP scheduling so idle time becomes noisy delays) and take `initial_layout` from the
   `LayoutStrategy`. Keep them on that one function.
+- Batches compile and simulate in the calling process: `BatchExecutor.execute_batch` turns
+  off Qiskit's process parallelism (`should_run_in_parallel.override(False)`). Given a list
+  of circuits, Qiskit would fork workers, and a fork after torch (the learned algorithms)
+  has started threads can deadlock. The transpiler seed is fixed, so the circuits are the
+  same, and for batches this small one process is also faster.
 
 ### Cut jobs
 

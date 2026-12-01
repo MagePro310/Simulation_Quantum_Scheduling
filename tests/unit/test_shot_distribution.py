@@ -1,13 +1,11 @@
 """Tests for splitting one job's shots across machines and merging the results."""
 
 import pytest
-from mqt.bench import BenchmarkLevel, get_benchmark
 from qiskit.primitives.containers import BitArray, DataBin, PrimitiveResult, PubResult
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
+from helpers import belem_bogota, ghz_alg_job
 from qsched.core.execution import BatchExecutionRecord
-from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
+from qsched.core.job import SchedulerJobInfo
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.batch_executor import BatchExecutor
@@ -16,18 +14,6 @@ from qsched.pipeline.execution.shot_merger import merge_counts, merge_primitive_
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 from qsched.pipeline.schedule.shots import ShotDistributionHelper
-
-
-def _ghz(name: str, qubits: int, shots: int = 1024) -> JobInfo:
-    circuit = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=qubits)
-    return JobInfo(job_name=name, circuit=circuit, num_qubits=qubits, shots=shots, arrival_time=0)
-
-
-def _machines() -> dict[str, MachineCharacteristic]:
-    return {
-        "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
-        "bogota": MachineCharacteristic(name="bogota", quantum_machine=FakeBogotaV2(), capacity=5),
-    }
 
 
 def _assign(jobs: dict[str, SchedulerJobInfo], placement: dict[str, str]) -> dict[str, SchedulerJobInfo]:
@@ -51,7 +37,7 @@ def _run(scheduler_job, machines, batch_executor=None, seed=0, capture=None):
 # ---------------------------------------------------------------------------
 
 def test_split_shots_evenly_preserves_total_and_links_shards():
-    job = _ghz("j", 3, shots=1025)
+    job = ghz_alg_job("j", 3, shots=1025)
     shards = ShotDistributionHelper.split_shots(job, 2)
 
     assert list(shards) == ["j_shot0", "j_shot1"]
@@ -66,8 +52,8 @@ def test_split_shots_evenly_preserves_total_and_links_shards():
 
 
 def test_split_shots_explicit_shares_and_inherited_dependencies():
-    dep = _ghz("dep", 2)
-    job = SchedulerJobInfo(job_info=_ghz("j", 3, shots=1000), depends_on=[dep])
+    dep = ghz_alg_job("dep", 2)
+    job = SchedulerJobInfo(job_info=ghz_alg_job("j", 3, shots=1000), depends_on=[dep])
     shards = ShotDistributionHelper.split_shots(job, [700, 300])
 
     assert [s.job_info.shots for s in shards.values()] == [700, 300]
@@ -77,11 +63,11 @@ def test_split_shots_explicit_shares_and_inherited_dependencies():
 @pytest.mark.parametrize("shares", [[500, 400], [1024], [0, 1024], 1, 2000])
 def test_split_shots_rejects_invalid_shares(shares):
     with pytest.raises(ValueError):
-        ShotDistributionHelper.split_shots(_ghz("j", 3, shots=1024), shares)
+        ShotDistributionHelper.split_shots(ghz_alg_job("j", 3, shots=1024), shares)
 
 
 def test_shards_cannot_be_split_again_or_cut():
-    job = _ghz("j", 4)
+    job = ghz_alg_job("j", 4)
     shard = next(iter(ShotDistributionHelper.split_shots(job, 2).values()))
 
     assert not ShotDistributionHelper.can_split(shard)
@@ -93,7 +79,7 @@ def test_shards_cannot_be_split_again_or_cut():
 
 
 def test_cut_subcircuit_shards_keep_subexperiments():
-    sub = SchedulingCutterHelper.cut_job(_ghz("big", 7), cluster_sizes=[5, 2])
+    sub = SchedulingCutterHelper.cut_job(ghz_alg_job("big", 7), cluster_sizes=[5, 2])
     sub_a = sub["big_sub_A"].job_info
     shards = ShotDistributionHelper.split_shots(sub["big_sub_A"], 2)
 
@@ -140,10 +126,10 @@ def test_merge_counts_adds_distributions():
 # ---------------------------------------------------------------------------
 
 def test_uncut_job_split_across_two_machines_merges_into_one_result():
-    shards = ShotDistributionHelper.split_shots(_ghz("j", 3), [512, 512])
+    shards = ShotDistributionHelper.split_shots(ghz_alg_job("j", 3), [512, 512])
     scheduler_job = _assign(shards, {"j_shot0": "belem", "j_shot1": "bogota"})
 
-    results, summary = _run(scheduler_job, _machines())
+    results, summary = _run(scheduler_job, belem_bogota())
 
     merged = results["j"]
     assert merged.status == "SUCCEEDED"
@@ -158,7 +144,7 @@ def test_uncut_job_split_across_two_machines_merges_into_one_result():
 
 
 def test_cut_subcircuit_split_across_machines_reconstructs_parent():
-    sub = SchedulingCutterHelper.cut_job(_ghz("big", 7), cluster_sizes=[5, 2])
+    sub = SchedulingCutterHelper.cut_job(ghz_alg_job("big", 7), cluster_sizes=[5, 2])
     sub_a_info = sub["big_sub_A"].job_info
     scheduler_job = {"big_sub_B": sub["big_sub_B"], **ShotDistributionHelper.split_shots(sub["big_sub_A"], 2)}
     scheduler_job = _assign(
@@ -166,7 +152,7 @@ def test_cut_subcircuit_split_across_machines_reconstructs_parent():
         {"big_sub_A_shot0": "belem", "big_sub_A_shot1": "bogota", "big_sub_B": "bogota"},
     )
 
-    results, summary = _run(scheduler_job, _machines())
+    results, summary = _run(scheduler_job, belem_bogota())
 
     assert results["big_sub_A"].status == "SUCCEEDED"
     assert results["big"].status == "SUCCEEDED"
@@ -179,11 +165,11 @@ def test_cut_subcircuit_split_across_machines_reconstructs_parent():
 
 
 def test_dependency_on_split_job_waits_for_every_shard():
-    shards = ShotDistributionHelper.split_shots(_ghz("j", 3), [512, 512])
-    later = SchedulerJobInfo(job_info=_ghz("later", 2), depends_on=[shards["j_shot0"].job_info.shot_parent])
+    shards = ShotDistributionHelper.split_shots(ghz_alg_job("j", 3), [512, 512])
+    later = SchedulerJobInfo(job_info=ghz_alg_job("later", 2), depends_on=[shards["j_shot0"].job_info.shot_parent])
     scheduler_job = _assign({**shards, "later": later}, {"j_shot0": "belem", "j_shot1": "bogota", "later": "belem"})
 
-    results, summary = _run(scheduler_job, _machines())
+    results, summary = _run(scheduler_job, belem_bogota())
 
     assert results["later"].status == "SUCCEEDED"
     assert results["later"].start_time >= results["j"].end_time
@@ -192,8 +178,8 @@ def test_dependency_on_split_job_waits_for_every_shard():
 
 def test_same_seed_gives_identical_merged_fidelity():
     def fidelity():
-        shards = ShotDistributionHelper.split_shots(_ghz("j", 3), 2)
-        results, _ = _run(_assign(shards, {"j_shot0": "belem", "j_shot1": "bogota"}), _machines(), seed=7)
+        shards = ShotDistributionHelper.split_shots(ghz_alg_job("j", 3), 2)
+        results, _ = _run(_assign(shards, {"j_shot0": "belem", "j_shot1": "bogota"}), belem_bogota(), seed=7)
         return results["j"].fidelity
 
     assert fidelity() == fidelity()
@@ -222,14 +208,14 @@ class _FailOnMachine(BatchExecutor):
 
 
 def test_failed_shard_fails_logical_job_and_cut_parent():
-    sub = SchedulingCutterHelper.cut_job(_ghz("big", 7), cluster_sizes=[5, 2])
+    sub = SchedulingCutterHelper.cut_job(ghz_alg_job("big", 7), cluster_sizes=[5, 2])
     scheduler_job = {"big_sub_B": sub["big_sub_B"], **ShotDistributionHelper.split_shots(sub["big_sub_A"], 2)}
     scheduler_job = _assign(
         scheduler_job,
         {"big_sub_A_shot0": "belem", "big_sub_A_shot1": "bogota", "big_sub_B": "belem"},
     )
 
-    results, summary = _run(scheduler_job, _machines(), batch_executor=_FailOnMachine("bogota"))
+    results, summary = _run(scheduler_job, belem_bogota(), batch_executor=_FailOnMachine("bogota"))
 
     assert results["big_sub_A_shot1"].status == "FAILED"
     assert results["big_sub_A"].status == "FAILED"
@@ -238,20 +224,20 @@ def test_failed_shard_fails_logical_job_and_cut_parent():
 
 
 def test_returning_split_job_together_with_its_shards_is_rejected():
-    job = _ghz("j", 3)
+    job = ghz_alg_job("j", 3)
     shards = ShotDistributionHelper.split_shots(job, 2)
     scheduler_job = _assign({**shards, "j": SchedulerJobInfo(job_info=job)}, {"j_shot0": "belem", "j_shot1": "bogota", "j": "belem"})
 
     with pytest.raises(ValueError, match="split into shot shards"):
-        _run(scheduler_job, _machines())
+        _run(scheduler_job, belem_bogota())
 
 
 def test_missing_shard_is_rejected():
-    shards = ShotDistributionHelper.split_shots(_ghz("j", 3), 2)
+    shards = ShotDistributionHelper.split_shots(ghz_alg_job("j", 3), 2)
     scheduler_job = _assign({"j_shot0": shards["j_shot0"]}, {"j_shot0": "belem"})
 
     with pytest.raises(ValueError, match="missing from the schedule"):
-        _run(scheduler_job, _machines())
+        _run(scheduler_job, belem_bogota())
 
 
 class _SplitEveryJob:
@@ -270,8 +256,8 @@ class _SplitEveryJob:
 
 def test_schedule_phase_records_shot_distribution():
     capture = ResultOfSchedule()
-    machines = _machines()
-    scheduled = SchedulePhase(algorithm=_SplitEveryJob()).execute({"j": _ghz("j", 3)}, machines, capture)
+    machines = belem_bogota()
+    scheduled = SchedulePhase(algorithm=_SplitEveryJob()).execute({"j": ghz_alg_job("j", 3)}, machines, capture)
 
     assert capture.shot_distribution is True
     results, summary = _run(scheduled, machines, capture=capture)
@@ -282,15 +268,15 @@ def test_schedule_phase_records_shot_distribution():
 def test_subcircuit_running_over_several_batches_keeps_every_shot():
     """A batch runs the smallest remaining shot count, so a subcircuit sharing one
     with a shorter job finishes in a later batch; reconstruction must see both."""
-    sub = SchedulingCutterHelper.cut_job(_ghz("big", 7), cluster_sizes=[5, 2])
+    sub = SchedulingCutterHelper.cut_job(ghz_alg_job("big", 7), cluster_sizes=[5, 2])
     scheduler_job = {
         "big_sub_A": sub["big_sub_A"],
         "big_sub_B": sub["big_sub_B"],
-        "short": SchedulerJobInfo(job_info=_ghz("short", 2, shots=256)),
+        "short": SchedulerJobInfo(job_info=ghz_alg_job("short", 2, shots=256)),
     }
     scheduler_job = _assign(scheduler_job, {"big_sub_A": "belem", "big_sub_B": "bogota", "short": "bogota"})
 
-    results, summary = _run(scheduler_job, _machines())
+    results, summary = _run(scheduler_job, belem_bogota())
 
     assert len([b for b in summary.batches if "big_sub_B" in b.job_ids]) == 2
     assert results["big"].status == "SUCCEEDED"
@@ -302,9 +288,9 @@ def test_shards_in_joint_batches_sample_independently_against_exact_ideal():
     """An uncut job batched with a cut subcircuit takes the joint-execution path. Its
     noisy samples must use the batch's seed, or every shard repeats the same samples;
     its ideal reference is exact, so it is the same for every shard."""
-    first = SchedulingCutterHelper.cut_job(_ghz("big", 7), cluster_sizes=[5, 2])
-    second = SchedulingCutterHelper.cut_job(_ghz("other", 7), cluster_sizes=[5, 2])
-    shards = ShotDistributionHelper.split_shots(_ghz("j", 3), 2)
+    first = SchedulingCutterHelper.cut_job(ghz_alg_job("big", 7), cluster_sizes=[5, 2])
+    second = SchedulingCutterHelper.cut_job(ghz_alg_job("other", 7), cluster_sizes=[5, 2])
+    shards = ShotDistributionHelper.split_shots(ghz_alg_job("j", 3), 2)
     scheduler_job = _assign(
         {**first, **second, **shards},
         {
@@ -314,7 +300,7 @@ def test_shards_in_joint_batches_sample_independently_against_exact_ideal():
         },
     )
 
-    results, summary = _run(scheduler_job, _machines())
+    results, summary = _run(scheduler_job, belem_bogota())
 
     for shard in ("j_shot0", "j_shot1"):
         batch = next(b for b in summary.batches if shard in b.job_ids)

@@ -21,7 +21,8 @@ most of this guide is about knowing where a change belongs and checking its effe
 
    ```bash
    ruff check src tests experiments
-   pytest tests            # about 3 minutes; pytest tests/unit for the engine only
+   mypy                    # type-checks the packages listed in pyproject.toml
+   pytest tests            # about 2 minutes; pytest tests/unit for the engine only
    ```
 
 ## Where to change what
@@ -74,7 +75,9 @@ Settings that must apply to one run only (cut budget, cut type) go through
 
 ## Check that your change did what you meant
 
-**Tests and lint** must pass: `ruff check src tests experiments` and `pytest tests`.
+**Tests, lint and types** must pass: `ruff check src tests experiments`, `mypy` and `pytest tests`.
+A new behaviour needs a test (see [tests/README.md](tests/README.md) for the layout and the shared
+builders); `pytest tests --cov` shows which lines and branches no test reaches.
 
 **A refactor must not change results.** Run the algorithms you touched before and after
 the change, on the configs in `configs/`, and compare:
@@ -120,6 +123,9 @@ mixed. `qsched-compare` refuses CSV rows whose setup differs.
   imports, Python 3.12 syntax, likely bugs (`zip` needs `strict=`), cyclomatic complexity
   <= 10, no `print` in library code, a docstring on every public class, method and function.
   Line length 120.
+- **Types:** `core/`, `pipeline/`, `utils/` and the top-level modules are fully annotated and
+  checked by `mypy` (configuration in `pyproject.toml`); keep new code there annotated, and add
+  a package to mypy's `files` once it is annotated too.
 
 ## Commits
 

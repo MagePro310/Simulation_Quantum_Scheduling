@@ -6,12 +6,14 @@ References:
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 from qiskit.quantum_info import hellinger_fidelity
 
 
 def compute_hellinger_fidelity(
-    counts_ideal: dict[str, int | float] | None,
-    counts_noisy: dict[str, int | float] | None,
+    counts_ideal: Mapping[str, float] | None,
+    counts_noisy: Mapping[str, float] | None,
 ) -> float:
     """Calculate Hellinger fidelity between ideal and noisy count distributions.
 
@@ -35,8 +37,8 @@ def compute_hellinger_fidelity(
 
 
 def compute_total_variation_distance(
-    counts_ideal: dict[str, int | float] | None,
-    counts_noisy: dict[str, int | float] | None,
+    counts_ideal: Mapping[str, float] | None,
+    counts_noisy: Mapping[str, float] | None,
 ) -> float:
     """Calculate Total Variation Distance (TVD) between two count distributions.
 

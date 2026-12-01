@@ -6,8 +6,8 @@ from qiskit import QuantumCircuit
 from qiskit_addon_cutting import cut_wires as library_cut_wires
 from qiskit_addon_cutting.instructions import CutWire
 from qiskit_aer.primitives import SamplerV2
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
+from helpers import belem_bogota, benchmark_job
 from qsched.algorithms.heuristics.fitcut import (
     FitCut,
     constrained_communities,
@@ -15,25 +15,11 @@ from qsched.algorithms.heuristics.fitcut import (
     segments,
     weighted_closest_first,
 )
-from qsched.core.job import JobInfo
-from qsched.core.machine import MachineCharacteristic
 from qsched.pipeline.execution.circuit_reconstructor import CircuitReconstructor
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.cutting.cutter_pipeline import cut_wires
 from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
-
-
-def _job(benchmark, qubits, name):
-    circuit = load_benchmark_circuit(benchmark, qubits)
-    return JobInfo(job_name=name, circuit=circuit, num_qubits=qubits, shots=1024, arrival_time=0.0)
-
-
-def _cluster():
-    return {
-        "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
-        "bogota": MachineCharacteristic(name="bogota", quantum_machine=FakeBogotaV2(), capacity=5),
-    }
 
 
 @pytest.fixture
@@ -75,10 +61,10 @@ def test_weighted_closest_first_fills_the_closest_worker_then_balances():
 # --------------------------------------------------------------------- algorithm
 
 def test_fitcut_recuts_an_oversized_parent_with_wire_cuts_and_reconstructs_exactly():
-    jobs = {"big": _job("ghz", 7, "big"), "small": _job("ghz", 3, "small")}
+    jobs = {"big": benchmark_job("big", 7, "ghz"), "small": benchmark_job("small", 3, "ghz")}
     scheduled = PreSchedulePhase(exceed_cutting_policy="greedy").execute_mandatory_cut(jobs, max_capacity=5)
     algorithm = FitCut()
-    result = algorithm.execute(scheduled, _cluster())
+    result = algorithm.execute(scheduled, belem_bogota())
 
     parent = jobs["big"]
     assert parent.cutting_context.num_wire_cuts == algorithm.cuts["big"]["wire_cuts"] >= 1
@@ -86,7 +72,7 @@ def test_fitcut_recuts_an_oversized_parent_with_wire_cuts_and_reconstructs_exact
     assert set(parent.children_jobs) == {j.job_info.job_name for j in pieces}
     assert all(j.job_info.num_qubits <= 5 for j in pieces)
     assert "small" in result and result["small"].job_info.parent_job is None
-    assert all(j.assigned_machine in _cluster() for j in result.values())
+    assert all(j.assigned_machine in belem_bogota() for j in result.values())
 
     sampler = SamplerV2(seed=3)                     # noiseless: the cut must be exact
     for piece in pieces:
@@ -98,11 +84,11 @@ def test_fitcut_recuts_an_oversized_parent_with_wire_cuts_and_reconstructs_exact
 
 def test_fitcut_keeps_the_gate_cut_when_its_wire_cut_exceeds_the_budget(budget):
     SchedulingCutterHelper.max_subexperiments = 7      # the gate cut needs 6, one wire 8
-    jobs = {"big": _job("ghz", 7, "big")}
+    jobs = {"big": benchmark_job("big", 7, "ghz")}
     scheduled = PreSchedulePhase(exceed_cutting_policy="greedy").execute_mandatory_cut(jobs, max_capacity=5)
     before = set(scheduled)
     algorithm = FitCut()
-    result = algorithm.execute(scheduled, _cluster())
+    result = algorithm.execute(scheduled, belem_bogota())
     assert set(result) == before
     assert "kept_gate_cut" in algorithm.cuts["big"]
     assert jobs["big"].cutting_context.num_wire_cuts == 0

@@ -20,13 +20,18 @@ VALID_CUTTING_POLICIES = {"greedy", "half"}
 VALID_CUT_TYPES = {"gate", "wire", "auto"}
 VALID_QUEUE_POLICIES = {"strict", "backfill"}
 
+# One entry of `workload.jobs`: {qubits, shots, arrival_time, priority} (missing keys use
+# defaults), the same as a list [qubits, shots, arrival_time, priority] with trailing
+# items optional, or qubits alone (InputPhase's parse_job_spec reads it)
+type JobSpec = dict[str, float] | list[float] | tuple[float, ...] | int
+
 
 @dataclass
 class WorkloadConfig:
     """Configuration for circuit jobs workload."""
 
     benchmark: str = "ghz"
-    jobs: dict[str, dict[str, Any]] = field(
+    jobs: dict[str, JobSpec] = field(
         default_factory=lambda: {
             "job1": {"qubits": 2, "shots": 1024, "arrival_time": 0, "priority": 1},
             "job2": {"qubits": 2, "shots": 1024, "arrival_time": 0, "priority": 1},

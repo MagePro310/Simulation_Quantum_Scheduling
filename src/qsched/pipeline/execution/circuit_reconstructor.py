@@ -9,9 +9,14 @@ The inverse transform is a direct O(4^n) sum over the parent's n qubits, which b
 how large a cut circuit can be.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 import numpy as np
 from qiskit_addon_cutting import reconstruct_expectation_values
 
+from qsched.core.job import Counts
 from qsched.utils.fidelity import compute_hellinger_fidelity
 from qsched.utils.ideal_distribution import (
     UnsupportedIdealCircuit,
@@ -21,16 +26,19 @@ from qsched.utils.ideal_distribution import (
 )
 from qsched.utils.seeding import derive_seed
 
+if TYPE_CHECKING:
+    from qsched.pipeline.schedule.cutting.cutter_pipeline import CuttingContext
+
 
 class CircuitReconstructor:
     """Reconstruct output bitstring probabilities from cutting subexperiments and evaluate fidelity."""
 
     @staticmethod
     def reconstruct_distribution(
-        cutting_context,
+        cutting_context: CuttingContext,
         shots: int = 8192,
         seed: int = 0,
-    ) -> tuple[dict[str, int], dict[str, int], float, float, float]:
+    ) -> tuple[Counts, Counts, float, float, float]:
         """Reconstruct the cut circuit's output distribution and compare it with the exact ideal one.
 
         Both distributions are keyed by the parent circuit's own classical bits, with
@@ -68,7 +76,7 @@ class CircuitReconstructor:
         reconstructed_probs, uncut_counts = _align_with_ideal(
             cutting_context, reconstructed_probs, num_qubits, shots, seed
         )
-        reconstructed_counts = {
+        reconstructed_counts: Counts = {
             key: int(np.round(p * shots)) for key, p in reconstructed_probs.items()
         }
 
@@ -110,8 +118,8 @@ def _probabilities_from_z_expectations(
 
 
 def _align_with_ideal(
-    cutting_context, reconstructed_probs: dict[str, float], num_qubits: int, shots: int, seed: int
-) -> tuple[dict[str, float], dict]:
+    cutting_context: CuttingContext, reconstructed_probs: dict[str, float], num_qubits: int, shots: int, seed: int
+) -> tuple[dict[str, float], Counts]:
     """Return (reconstruction projected onto the parent's clbits, the parent's ideal counts).
 
     Falls back to every qubit, against the clean circuit with measure_all(), when the

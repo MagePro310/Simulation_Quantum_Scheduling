@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+
+from qiskit.providers import BackendV2
 
 from qsched.backends import default_rep_delay
 
@@ -23,7 +24,7 @@ class MachineCharacteristic:
     """
 
     name: str
-    quantum_machine: Any
+    quantum_machine: BackendV2
     capacity: int
     rep_delay: float | None = None
     crosstalk_factor: float = DEFAULT_CROSSTALK_FACTOR

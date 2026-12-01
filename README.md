@@ -184,9 +184,11 @@ Import it in `src/qsched/algorithms/__init__.py` (registration happens at import
 ## Development
 
 ```bash
-pytest tests                  # full suite (about 3 minutes)
+pytest tests                  # full suite (about 2 minutes); see tests/README.md
 pytest tests/unit             # engine, cutting and utilities only
+pytest tests --cov            # with coverage
 ruff check src tests experiments   # lint (rules in pyproject.toml)
+mypy                          # type check (packages listed in pyproject.toml)
 ```
 
 Commit messages use an `[add]` / `[update]` / `[refactor]` prefix.

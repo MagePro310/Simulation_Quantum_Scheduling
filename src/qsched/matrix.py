@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import copy
 from pathlib import Path
-from typing import Any
 
 import yaml
 
@@ -24,7 +23,7 @@ def load_matrix(path: str | Path = MATRIX_PATH) -> dict:
         return yaml.safe_load(handle)
 
 
-def parse_seeds(spec: Any) -> list[int]:
+def parse_seeds(spec: int | str | list[int]) -> list[int]:
     """A suite's `seeds`: a list, one integer, or a range written "1-30"."""
     if isinstance(spec, list):
         return [int(s) for s in spec]

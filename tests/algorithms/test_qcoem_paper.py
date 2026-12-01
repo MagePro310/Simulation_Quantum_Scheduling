@@ -1,31 +1,13 @@
 """QCOEM follows its paper: NSGA-II/III over task-to-node vectors, three objectives
 (Eqs. 1-7) from calibration data, and AASF selection (Eqs. 12-13)."""
 
-from itertools import pairwise
 
 import numpy as np
 import pytest
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
+from helpers import assert_one_at_a_time, belem_jakarta, scheduler_job
 from qsched.algorithms.estimators import compile_alone, critical_path_gate_time, success_probability
 from qsched.algorithms.optimizers.qcoem import QCOEM, WEIGHT_PRESETS, _AssignmentProblem, aasf
-from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
-
-
-def _job(name, qubits, benchmark="ghz"):
-    circuit = load_benchmark_circuit(benchmark, qubits)
-    return SchedulerJobInfo(job_info=JobInfo(
-        job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=1024, arrival_time=0.0,
-    ))
-
-
-def _cluster():
-    return {
-        "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
-        "jakarta": MachineCharacteristic(name="jakarta", quantum_machine=FakeJakartaV2(), capacity=7),
-    }
 
 
 def test_objectives_follow_equations_4_6_7():
@@ -52,8 +34,8 @@ def test_aasf_follows_equation_13_with_min_max_normalisation():
 
 
 def test_estimates_use_the_compiled_circuit_and_calibration():
-    machine = _cluster()["belem"]
-    info = _job("g", 3).job_info
+    machine = belem_jakarta()["belem"]
+    info = scheduler_job("g", 3).job_info
     compiled = compile_alone(info, machine)
     target = machine.quantum_machine.target
     assert 0.0 < success_probability(compiled, target) < 1.0
@@ -62,32 +44,28 @@ def test_estimates_use_the_compiled_circuit_and_calibration():
 
 
 def test_chosen_schedule_is_on_the_pareto_front_and_tasks_run_one_at_a_time():
-    jobs = {f"j{i}": _job(f"j{i}", q) for i, q in enumerate((2, 3, 4, 5, 6, 3))}
+    jobs = {f"j{i}": scheduler_job(f"j{i}", q) for i, q in enumerate((2, 3, 4, 5, 6, 3))}
     algorithm = QCOEM(pop_size=40, max_generations=60)
-    result = algorithm.execute(jobs, _cluster())
+    result = algorithm.execute(jobs, belem_jakarta())
 
     assert result["j4"].assigned_machine == "jakarta"  # 6 qubits fit only jakarta (C3)
-    for machine in ("belem", "jakarta"):
-        queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
-        assert [j.dispatch_order for j in queue] == list(range(len(queue)))
-        for previous, current in pairwise(queue):
-            assert any(dep is previous.job_info for dep in current.depends_on)
+    assert_one_at_a_time(result, consecutive_orders=True)
     assert algorithm.last_result["pareto_size"] >= 1
 
 
 def test_same_seed_gives_the_same_schedule():
-    jobs = lambda: {f"j{i}": _job(f"j{i}", q) for i, q in enumerate((2, 3, 4, 2))}
+    jobs = lambda: {f"j{i}": scheduler_job(f"j{i}", q) for i, q in enumerate((2, 3, 4, 2))}
     first = QCOEM(pop_size=30, max_generations=30, seed=3)
     second = QCOEM(pop_size=30, max_generations=30, seed=3)
-    first.execute(jobs(), _cluster())
-    second.execute(jobs(), _cluster())
+    first.execute(jobs(), belem_jakarta())
+    second.execute(jobs(), belem_jakarta())
     assert first.last_result["assignment"] == second.last_result["assignment"]
 
 
 @pytest.mark.parametrize("moea", ["nsga2", "nsga3"])
 def test_both_moeas_run(moea):
     result = QCOEM(moea=moea, pop_size=30, max_generations=20).execute(
-        {f"j{i}": _job(f"j{i}", 2) for i in range(4)}, _cluster()
+        {f"j{i}": scheduler_job(f"j{i}", 2) for i in range(4)}, belem_jakarta()
     )
     assert all(j.assigned_machine in ("belem", "jakarta") for j in result.values())
 

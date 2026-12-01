@@ -80,6 +80,7 @@ class ShotDistributionHelper:
                 f"Job {getattr(job_info, 'job_name', 'unknown')} cannot be split into shot shards."
             )
 
+        assert job_info.shots is not None  # can_split requires at least 2 shots
         shot_counts = cls.resolve_shares(job_info.shots, shares)
 
         shards: dict[str, JobInfo] = {}

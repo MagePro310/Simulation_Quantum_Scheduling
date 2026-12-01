@@ -2,12 +2,34 @@
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Protocol
 
-_REGISTRY: dict[str, type] = {}
+if TYPE_CHECKING:
+    from qsched.core.job import SchedulerJobInfo
+    from qsched.core.machine import MachineCharacteristic
 
 
-def register_algorithm(name: str):
+class SchedulingAlgorithm(Protocol):
+    """What the pipeline needs from an algorithm (full contract: docs/algorithms.md).
+
+    An algorithm may also define `prepare(machines)`, run once before `execute` and
+    left out of the latency (loading a trained model, for instance).
+    """
+
+    def execute(
+        self,
+        scheduler_job: dict[str, SchedulerJobInfo],
+        machines: dict[str, MachineCharacteristic],
+    ) -> dict[str, SchedulerJobInfo]:
+        """Return the jobs to run, each with assigned_machine and dispatch_order set."""
+        ...
+
+
+_REGISTRY: dict[str, Callable[..., SchedulingAlgorithm]] = {}
+
+
+def register_algorithm[A: SchedulingAlgorithm](name: str) -> Callable[[type[A]], type[A]]:
     """Decorator to register a scheduling algorithm class under exactly one name.
 
     Example:
@@ -17,14 +39,14 @@ def register_algorithm(name: str):
                 ...
     """
 
-    def decorator(cls: type) -> type:
+    def decorator(cls: type[A]) -> type[A]:
         _REGISTRY[name] = cls
         return cls
 
     return decorator
 
 
-def get_algorithm(name_or_instance: str | Any, **kwargs) -> Any:
+def get_algorithm(name_or_instance: str | SchedulingAlgorithm, **kwargs: object) -> SchedulingAlgorithm:
     """Retrieve or instantiate an algorithm by name or instance.
 
     Args:

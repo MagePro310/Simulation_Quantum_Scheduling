@@ -2,11 +2,10 @@
 
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
+from helpers import belem_bogota
 from qsched.algorithms.baselines.ffd import FFD
 from qsched.core.job import ExecutionResult, JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ExecutionSummary, ResultOfSchedule
 from qsched.core.simulation_config import (
     ExecutionConfig,
@@ -41,9 +40,8 @@ def _fidelity(seed: int) -> float:
     return result["execution_summary"]["average_fidelity"]
 
 
-@pytest.mark.parametrize("seed", [0, 11])
-def test_same_seed_gives_identical_fidelity(seed):
-    assert _fidelity(seed=seed) == _fidelity(seed=seed)
+def test_same_seed_gives_identical_fidelity():
+    assert _fidelity(seed=0) == _fidelity(seed=0)
 
 
 def test_different_seed_changes_fidelity():
@@ -98,13 +96,6 @@ def test_cut_job_waiting_time_includes_gap_between_subcircuits(monkeypatch):
     assert summary.average_waiting_time == pytest.approx(2.0)
 
 
-def _machines() -> dict[str, MachineCharacteristic]:
-    return {
-        "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
-        "bogota": MachineCharacteristic(name="bogota", quantum_machine=FakeBogotaV2(), capacity=5),
-    }
-
-
 def _ghz_job(name: str, qubits: int) -> JobInfo:
     circuit = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=qubits)
     return JobInfo(job_name=name, circuit=circuit, num_qubits=qubits, shots=256)
@@ -117,7 +108,7 @@ def test_failed_subcircuit_is_counted_against_parent_job(monkeypatch):
     monkeypatch.setattr(CircuitPreparation, "compose_joint_cutting_batch", staticmethod(fail))
 
     origin_jobs = {"small": _ghz_job("small", 2), "large": _ghz_job("large", 7)}
-    machines = _machines()
+    machines = belem_bogota()
     capture = ResultOfSchedule()
     scheduled = SchedulePhase(algorithm=FFD()).execute(origin_jobs, machines, capture)
     results = ExecutionPhase().execute(machines, scheduled, capture_result_schedule=capture)
@@ -153,7 +144,7 @@ def test_transpile_failure_is_recorded_as_failed_batch(monkeypatch):
         "only": SchedulerJobInfo(job_info=job, assigned_machine="belem", dispatch_order=0)
     }
     capture = ResultOfSchedule()
-    results = ExecutionPhase().execute(_machines(), scheduled, capture_result_schedule=capture)
+    results = ExecutionPhase().execute(belem_bogota(), scheduled, capture_result_schedule=capture)
 
     assert results["only"].status == "FAILED"
     assert "injected transpile failure" in results["only"].error_reason

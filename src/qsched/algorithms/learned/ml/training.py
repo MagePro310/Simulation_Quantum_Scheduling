@@ -103,7 +103,7 @@ def greedy_act(env) -> Callable[[np.ndarray], int]:
     return lambda observation: env.fallback(env.current)
 
 
-def evaluate(envs: Sequence, make_act: Callable[[Any], Callable[[np.ndarray], int]]) -> dict[str, float]:
+def evaluate[E](envs: Sequence[E], make_act: Callable[[E], Callable[[np.ndarray], int]]) -> dict[str, float]:
     """Mean of each rollout measure over the environments."""
     results = [rollout(env, make_act(env)) for env in envs]
     means = {}
@@ -113,7 +113,7 @@ def evaluate(envs: Sequence, make_act: Callable[[Any], Callable[[np.ndarray], in
     return means
 
 
-def write_metadata(out_dir: str | Path, payload: dict[str, Any]) -> Path:
+def write_metadata(out_dir: str | Path, payload: dict[str, object]) -> Path:
     """train_config.json: the run's settings plus dependency versions, commit and host."""
     from qsched.utils.provenance import dependency_versions, git_commit
 
@@ -153,7 +153,7 @@ class CsvLog:
         self.path.unlink(missing_ok=True)
         self.fields: list[str] | None = None
 
-    def write(self, row: dict[str, Any]) -> None:
+    def write(self, row: dict[str, object]) -> None:
         """Append one row, writing the header on the first call."""
         if self.fields is None:
             self.fields = list(row)

@@ -4,7 +4,8 @@ cuts that would need too many subexperiments."""
 import pytest
 from qiskit import QuantumCircuit
 
-from qsched.core.job import JobInfo, SchedulerJobInfo
+from helpers import benchmark_job
+from qsched.core.job import SchedulerJobInfo
 from qsched.core.simulation_config import ExecutionConfig, SchedulingConfig, SimulationConfig, WorkloadConfig
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.pipeline.runner import run_pipeline
@@ -15,11 +16,6 @@ from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
 
 def _clean(benchmark: str, qubits: int) -> QuantumCircuit:
     return load_benchmark_circuit(benchmark, qubits).remove_final_measurements(inplace=False)
-
-
-def _job(benchmark: str, qubits: int, name: str = "j") -> JobInfo:
-    circuit = load_benchmark_circuit(benchmark, qubits)
-    return JobInfo(job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=512, arrival_time=0)
 
 
 @pytest.fixture(autouse=True)
@@ -55,7 +51,7 @@ def test_local_search_matches_enumeration_on_small_circuits(monkeypatch, benchma
 
 
 def test_plan_matches_the_actual_cut():
-    job = _job("dj", 6)
+    job = benchmark_job('j', 6, "dj", shots=512, arrival_time=0)
     plan = SchedulingCutterHelper.estimate_cut(job, [5, 1])
     children = CircuitCutter().cut_by_partition_sizes(job, [5, 1])
     assert job.cutting_overhead == pytest.approx(plan.overhead)
@@ -67,19 +63,19 @@ def test_plan_matches_the_actual_cut():
 def test_budget_refuses_a_dense_cut_before_generating_anything():
     SchedulingCutterHelper.max_subexperiments = 216
     with pytest.raises(CutBudgetExceeded, match="7776 subexperiments"):
-        SchedulingCutterHelper.cut_job(_job("qft", 6), cluster_sizes=[5, 1])
+        SchedulingCutterHelper.cut_job(benchmark_job('j', 6, "qft", shots=512, arrival_time=0), cluster_sizes=[5, 1])
 
 
 def test_optional_cut_over_budget_leaves_the_job_whole():
     SchedulingCutterHelper.max_subexperiments = 216
-    jobs = {"q": SchedulerJobInfo(job_info=_job("qft", 5, "q"))}
+    jobs = {"q": SchedulerJobInfo(job_info=benchmark_job("q", 5, "qft", shots=512, arrival_time=0))}
     assert set(SchedulingCutterHelper.cut_jobs(jobs, target_qubits=3)) == {"q"}
 
 
 def test_preschedule_rejects_an_oversized_uncuttable_job():
     SchedulingCutterHelper.max_subexperiments = 216
     pre = PreSchedulePhase()
-    scheduled = pre.execute_mandatory_cut({"q": _job("qft", 6, "q"), "g": _job("ghz", 7, "g")}, max_capacity=5)
+    scheduled = pre.execute_mandatory_cut({"q": benchmark_job("q", 6, "qft", shots=512, arrival_time=0), "g": benchmark_job("g", 7, "ghz", shots=512, arrival_time=0)}, max_capacity=5)
     assert set(pre.rejected) == {"q"}
     assert "uncuttable" in pre.rejected["q"][1]
     assert set(scheduled) == {"g_sub_A", "g_sub_B"}

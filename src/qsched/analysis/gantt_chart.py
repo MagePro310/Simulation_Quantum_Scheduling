@@ -6,7 +6,6 @@ import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 import matplotlib as mpl
 
@@ -16,58 +15,58 @@ import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker as ticker  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
+from qsched.core.job import ExecutionResult
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.schedule_result import ExecutionSummary
 from qsched.log import get_logger
-from qsched.paths import CHARTS_DIR  # noqa: E402
+from qsched.paths import CHARTS_DIR
 
 logger = get_logger(__name__)
+
+# shot_merger.SHOT_MERGE_MACHINE (not imported: the pipeline imports qsched.utils, which imports this module)
+_SHOT_MERGE_MACHINE = "shot_merge"
 
 DEFAULT_OUTPUT_PATH = CHARTS_DIR / "gantt_chart.png"
 
 
-def _extract_job_metadata(info: Any) -> tuple[int | None, int | None, float | None, str | None]:
-    """Extract (num_qubits, shots, fidelity, status) from ExecutionResult or SchedulerJobInfo."""
-    inner = getattr(info, "job_info", None)
-
-    num_qubits = getattr(info, "num_qubits", None)
-    if num_qubits is None and inner is not None:
-        num_qubits = getattr(inner, "num_qubits", None)
-        if num_qubits is None and getattr(inner, "circuit", None) is not None:
-            num_qubits = getattr(inner.circuit, "num_qubits", None)
-
-    shots = getattr(info, "requested_shots", None) or getattr(info, "shots", None)
-    if shots is None and inner is not None:
-        shots = getattr(inner, "requested_shots", None) or getattr(inner, "shots", None)
-
-    fidelity = getattr(info, "fidelity", None)
-    status = getattr(info, "status", None)
-    return num_qubits, shots, fidelity, status
+def _job_metadata(result: ExecutionResult) -> tuple[int | None, int | None, float | None]:
+    """(num_qubits, shots, fidelity) of an executed job, for labels; None where unknown."""
+    info = result.job_info
+    return info.width or None, result.requested_shots or info.shots, result.fidelity
 
 
-def _extract_machine_qubits(machine_obj: Any) -> int | None:
-    """Resolve physical qubit capacity from a MachineCharacteristic or backend object."""
-    qubits = getattr(machine_obj, "capacity", None)
-    if qubits is None and hasattr(machine_obj, "configuration"):
-        try:
-            config = machine_obj.configuration()
-            qubits = getattr(config, "num_qubits", None)
-        except Exception:
-            return None
-    return qubits
+@dataclass
+class _Bar:
+    """One job's bar on the chart."""
+
+    y: int  # Machine row
+    start: float
+    end: float
+    name: str
+    qubits: int | None
+    shots: int | None
+    color: str
+    hatch: str
+    lane: int = 0  # Set when concurrent jobs on a machine are packed into lanes
+
+    @property
+    def duration(self) -> float:
+        return self.end - self.start
 
 
-def _format_bar_label(job: dict[str, Any], bar_ratio: float) -> str:
+def _format_bar_label(bar: _Bar, bar_ratio: float) -> str:
     """Select bar label detail level based on relative horizontal width."""
     if bar_ratio >= 0.22:
         parts = []
-        if job["qubits"]:
-            parts.append(f"{job['qubits']}Q")
-        if job["shots"]:
-            parts.append(f"{job['shots']} shots")
-        return f"{job['name']} ({', '.join(parts)})" if parts else job["name"]
+        if bar.qubits:
+            parts.append(f"{bar.qubits}Q")
+        if bar.shots:
+            parts.append(f"{bar.shots} shots")
+        return f"{bar.name} ({', '.join(parts)})" if parts else bar.name
     if bar_ratio >= 0.12:
-        return f"{job['name']} ({job['qubits']}Q)" if job["qubits"] else job["name"]
+        return f"{bar.name} ({bar.qubits}Q)" if bar.qubits else bar.name
     if bar_ratio >= 0.06:
-        return job["name"]
+        return bar.name
     return ""
 
 
@@ -110,53 +109,41 @@ class GanttChart:
 
     def _collect_drawables(
         self,
-        schedule_job: dict[str, Any],
+        results: dict[str, ExecutionResult],
         y_map: dict[str, int],
         color_map: dict[str, str],
         hatch_map: dict[str, str],
-    ) -> tuple[list[dict[str, Any]], float]:
-        """Convert scheduled/executed jobs into drawable bar descriptors and compute makespan."""
-        drawables: list[dict[str, Any]] = []
+    ) -> tuple[list[_Bar], float]:
+        """Convert executed jobs into bars and compute the makespan they cover."""
+        drawables: list[_Bar] = []
         overall_end = 0.0
 
-        for name, info in schedule_job.items():
-            assigned = getattr(info, "assigned_machine", None)
-            start = getattr(info, "scheduled_start_time", None)
-            if start is None:
-                start = getattr(info, "start_time", None)
-            end = getattr(info, "scheduled_end_time", None)
-            if end is None:
-                end = getattr(info, "end_time", None)
-
-            if assigned not in y_map or start is None or end is None:
+        for name, result in results.items():
+            assigned, start, end = result.assigned_machine, result.start_time, result.end_time
+            if assigned not in y_map or start is None or end is None or end <= start:
                 continue
 
-            duration = float(end) - float(start)
-            if duration <= 0:
-                continue
-
-            num_qubits, shots, fidelity, status = _extract_job_metadata(info)
-            drawables.append({
-                "y": y_map[assigned],
-                "start": float(start),
-                "end": float(end),
-                "duration": duration,
-                "name": name,
-                "qubits": num_qubits,
-                "shots": shots,
-                "fidelity": fidelity,
-                "status": status,
-                "color": color_map.get(name, "#3B82F6"),
-                "hatch": hatch_map.get(name, "") if self.show_hatch else "",
-            })
+            num_qubits, shots, _ = _job_metadata(result)
+            drawables.append(_Bar(
+                y=y_map[assigned],
+                start=float(start),
+                end=float(end),
+                name=name,
+                qubits=num_qubits,
+                shots=shots,
+                color=color_map.get(name, "#3B82F6"),
+                hatch=hatch_map.get(name, "") if self.show_hatch else "",
+            ))
             overall_end = max(overall_end, float(end))
 
         return drawables, overall_end
 
-    def _collect_batch_segments(self, execution_summary: Any) -> dict[str, list[tuple[float, float, int]]]:
+    def _collect_batch_segments(
+        self, execution_summary: ExecutionSummary | None
+    ) -> dict[str, list[tuple[float, float, int]]]:
         """Collect per-job batch intervals for drawing dashed batch split markers."""
         segments: dict[str, list[tuple[float, float, int]]] = defaultdict(list)
-        if self.show_batch_splits and execution_summary and hasattr(execution_summary, "batches"):
+        if self.show_batch_splits and execution_summary is not None:
             for batch in execution_summary.batches:
                 for jid in batch.job_ids:
                     segments[jid].append((float(batch.start_time), float(batch.end_time), batch.shots))
@@ -165,30 +152,30 @@ class GanttChart:
     def _draw_machine_lanes(
         self,
         ax: plt.Axes,
-        drawables: list[dict[str, Any]],
+        drawables: list[_Bar],
         job_batch_segments: dict[str, list[tuple[float, float, int]]],
         overall_end: float,
     ) -> None:
         """Pack concurrent jobs on each machine into non-overlapping lanes and draw bars."""
-        jobs_by_machine: dict[int, list[dict[str, Any]]] = defaultdict(list)
-        for item in drawables:
-            jobs_by_machine[item["y"]].append(item)
+        jobs_by_machine: dict[int, list[_Bar]] = defaultdict(list)
+        for bar in drawables:
+            jobs_by_machine[bar.y].append(bar)
 
         makespan_ref = max(overall_end, 1e-6)
         for mach_y, m_jobs in jobs_by_machine.items():
-            m_jobs.sort(key=lambda x: (x["start"], -x["duration"]))
+            m_jobs.sort(key=lambda x: (x.start, -x.duration))
             lanes: list[float] = []
             for job in m_jobs:
                 assigned_lane = next(
-                    (idx for idx, lane_end in enumerate(lanes) if job["start"] >= lane_end - 1e-9),
+                    (idx for idx, lane_end in enumerate(lanes) if job.start >= lane_end - 1e-9),
                     -1,
                 )
                 if assigned_lane == -1:
                     assigned_lane = len(lanes)
-                    lanes.append(job["end"])
+                    lanes.append(job.end)
                 else:
-                    lanes[assigned_lane] = job["end"]
-                job["lane"] = assigned_lane
+                    lanes[assigned_lane] = job.end
+                job.lane = assigned_lane
 
             num_lanes = len(lanes)
             lane_slot = 0.68 / num_lanes
@@ -196,22 +183,22 @@ class GanttChart:
             font_size = max(6.5, min(9.0, 9.0 - (num_lanes - 1) * 0.8))
 
             for job in m_jobs:
-                center_y = mach_y + (job["lane"] - (num_lanes - 1) / 2.0) * lane_slot
+                center_y = mach_y + (job.lane - (num_lanes - 1) / 2.0) * lane_slot
                 ax.barh(
                     center_y,
-                    job["duration"],
-                    left=job["start"],
+                    job.duration,
+                    left=job.start,
                     height=bar_height,
                     align="center",
-                    color=job["color"],
+                    color=job.color,
                     edgecolor="#1E293B",
                     linewidth=0.8,
-                    hatch=job["hatch"],
+                    hatch=job.hatch,
                     alpha=0.92,
                     zorder=3,
                 )
 
-                segments = job_batch_segments.get(job["name"], [])
+                segments = job_batch_segments.get(job.name, [])
                 if len(segments) > 1:
                     for _, seg_end, _ in segments[:-1]:
                         ax.vlines(
@@ -230,19 +217,19 @@ class GanttChart:
     def _draw_bar_text(
         self,
         ax: plt.Axes,
-        job: dict[str, Any],
+        job: _Bar,
         center_y: float,
         font_size: float,
         makespan_ref: float,
     ) -> None:
         """Render job label inside wide bars or to the right of very narrow bars."""
-        bar_ratio = job["duration"] / makespan_ref
+        bar_ratio = job.duration / makespan_ref
         label = _format_bar_label(job, bar_ratio)
         if label:
-            text_color = "#FFFFFF" if self.is_dark(job["color"]) else "#0F172A"
+            text_color = "#FFFFFF" if self.is_dark(job.color) else "#0F172A"
             stroke_color = "#000000" if text_color == "#FFFFFF" else "#FFFFFF"
             text_artist = ax.text(
-                job["start"] + job["duration"] / 2.0,
+                job.start + job.duration / 2.0,
                 center_y,
                 label,
                 va="center",
@@ -257,9 +244,9 @@ class GanttChart:
             ])
         elif bar_ratio < 0.06:
             ax.text(
-                job["end"] + makespan_ref * 0.01,
+                job.end + makespan_ref * 0.01,
                 center_y,
-                job["name"],
+                job.name,
                 va="center",
                 ha="left",
                 fontsize=font_size,
@@ -294,7 +281,7 @@ class GanttChart:
 
     def _build_legend_handles(
         self,
-        schedule_job: dict[str, Any],
+        results: dict[str, ExecutionResult],
         job_names: list[str],
         color_map: dict[str, str],
     ) -> list[Patch]:
@@ -304,16 +291,12 @@ class GanttChart:
 
         handles: list[Patch] = []
         for name in job_names:
-            info = schedule_job[name]
-            inner = getattr(info, "job_info", None)
+            result = results[name]
             # Shot shards are drawn directly and cut parents hold overall fidelity; skip merged subcircuits
-            if (
-                getattr(info, "assigned_machine", None) == "shot_merge"
-                and getattr(inner, "parent_job", None) is not None
-            ):
+            if result.assigned_machine == _SHOT_MERGE_MACHINE and result.job_info.parent_job is not None:
                 continue
 
-            q, s, fid, _ = _extract_job_metadata(info)
+            q, s, fid = _job_metadata(result)
             meta = []
             if q is not None:
                 meta.append(f"{q}Q")
@@ -329,7 +312,7 @@ class GanttChart:
         self,
         ax: plt.Axes,
         overall_end: float,
-        machines: dict[str, Any],
+        machines: dict[str, MachineCharacteristic],
         machine_names: list[str],
         legend_handles: list[Patch],
     ) -> None:
@@ -338,7 +321,7 @@ class GanttChart:
         ax.set_xlim(0.0, x_max)
         ax.set_ylim(-0.5, len(machine_names) - 0.5 + 0.22)
 
-        def format_time(val: float, _pos: Any) -> str:
+        def format_time(val: float, _pos: int | None) -> str:
             if abs(val) < 1e-9:
                 return "0"
             if x_max < 0.01:
@@ -361,12 +344,7 @@ class GanttChart:
         ax.set_ylabel(self.y_axis_label, fontweight="bold", fontsize=11, color="#1E293B", labelpad=10)
 
         ax.set_yticks(range(len(machine_names)))
-        y_labels = []
-        for key in machine_names:
-            machine_obj = machines[key]
-            m_name = getattr(machine_obj, "name", key)
-            qubits = _extract_machine_qubits(machine_obj)
-            y_labels.append(f"{m_name}\n({qubits} qubits)" if qubits is not None else m_name)
+        y_labels = [f"{machines[key].name}\n({machines[key].capacity} qubits)" for key in machine_names]
         ax.set_yticklabels(y_labels, fontsize=10, fontweight="bold", color="#1E293B")
 
         ax.grid(True, axis="x", linestyle="--", linewidth=0.7, alpha=0.6, color="#CBD5E1", zorder=2)
@@ -392,13 +370,13 @@ class GanttChart:
 
     def display(
         self,
-        schedule_job: dict[str, Any],
-        machines: dict[str, Any],
+        results: dict[str, ExecutionResult],
+        machines: dict[str, MachineCharacteristic],
         output_path: str | Path = DEFAULT_OUTPUT_PATH,
-        execution_summary: Any = None,
+        execution_summary: ExecutionSummary | None = None,
     ) -> None:
-        """Render and save the schedule Gantt chart PNG."""
-        if not schedule_job or not machines:
+        """Render and save the Gantt chart PNG of an executed schedule."""
+        if not results or not machines:
             return
 
         plt.rcParams.update({
@@ -411,15 +389,15 @@ class GanttChart:
 
         machine_names = sorted(machines.keys())
         y_map = {name: idx for idx, name in enumerate(machine_names)}
-        job_names = sorted(schedule_job.keys())
+        job_names = sorted(results.keys())
         color_map = {n: self.colors[i % len(self.colors)] for i, n in enumerate(job_names)}
         hatch_map = {n: self.hatch_patterns[i % len(self.hatch_patterns)] for i, n in enumerate(job_names)}
 
-        drawables, overall_end = self._collect_drawables(schedule_job, y_map, color_map, hatch_map)
+        drawables, overall_end = self._collect_drawables(results, y_map, color_map, hatch_map)
         if not drawables:
             return
 
-        if execution_summary and getattr(execution_summary, "makespan", None):
+        if execution_summary is not None and execution_summary.makespan:
             overall_end = max(overall_end, float(execution_summary.makespan))
 
         job_batch_segments = self._collect_batch_segments(execution_summary)
@@ -432,7 +410,7 @@ class GanttChart:
 
         self._draw_machine_lanes(ax, drawables, job_batch_segments, overall_end)
         self._draw_makespan_marker(ax, overall_end, len(machine_names))
-        legend_handles = self._build_legend_handles(schedule_job, job_names, color_map)
+        legend_handles = self._build_legend_handles(results, job_names, color_map)
         self._configure_axes(ax, overall_end, machines, machine_names, legend_handles)
 
         out = Path(output_path)

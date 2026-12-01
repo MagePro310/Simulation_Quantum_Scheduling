@@ -8,9 +8,12 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Any
+from enum import Enum
+
+from qiskit import QuantumCircuit
 
 from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
 from qsched.log import get_logger
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded, CutPlan
 from qsched.pipeline.schedule.cutting.cutter_pipeline import CUT_TYPES, CircuitCutter, FitPlan
@@ -19,7 +22,15 @@ logger = get_logger(__name__)
 
 # Default budget: subexperiments per subcircuit, 6^3 (three cut CNOTs)
 DEFAULT_MAX_SUBEXPERIMENTS = 216
-_UNSET: Any = object()
+
+
+class _Unset(Enum):
+    """Default of an argument left out, so the session's value applies (None is a valid value)."""
+
+    UNSET = "unset"
+
+
+_UNSET = _Unset.UNSET
 
 
 @dataclass
@@ -66,14 +77,14 @@ class SchedulingCutterHelper:
             _ACTIVE_SESSION.reset(token)
 
     @classmethod
-    def _current_max_subexperiments(cls, override: int | None = _UNSET) -> int | None:
+    def _current_max_subexperiments(cls, override: int | None | _Unset = _UNSET) -> int | None:
         if override is not _UNSET:
             return override
         active = _ACTIVE_SESSION.get()
         return active.max_subexperiments if active is not None else cls.max_subexperiments
 
     @classmethod
-    def _current_cut_type(cls, override: str = _UNSET) -> str:
+    def _current_cut_type(cls, override: str | _Unset = _UNSET) -> str:
         if override is not _UNSET:
             return override
         active = _ACTIVE_SESSION.get()
@@ -87,11 +98,11 @@ class SchedulingCutterHelper:
             active.generation_seconds += elapsed
 
     @staticmethod
-    def get_max_capacity(machines: dict[str, Any] | None) -> int:
+    def get_max_capacity(machines: dict[str, MachineCharacteristic] | None) -> int:
         """Extract the maximum qubit capacity across available machines."""
         if not machines:
             return 0
-        return max((getattr(m, "capacity", 0) for m in machines.values()), default=0)
+        return max((m.capacity for m in machines.values()), default=0)
 
     @staticmethod
     def can_cut(job: SchedulerJobInfo | JobInfo, min_qubits: int = 2) -> bool:
@@ -141,7 +152,7 @@ class SchedulingCutterHelper:
         cls,
         plan: CutPlan | None,
         *,
-        max_subexperiments: int | None = _UNSET,
+        max_subexperiments: int | None | _Unset = _UNSET,
     ) -> bool:
         """Whether a cut plan respects the subexperiment budget."""
         budget = cls._current_max_subexperiments(max_subexperiments)
@@ -214,7 +225,7 @@ class SchedulingCutterHelper:
         job: SchedulerJobInfo | JobInfo,
         cluster_sizes: list[int] | int | None = None,
         *,
-        max_subexperiments: int | None = _UNSET,
+        max_subexperiments: int | None | _Unset = _UNSET,
     ) -> dict[str, SchedulerJobInfo]:
         """Cut a single circuit job and automatically update all constraints and metadata.
 
@@ -281,7 +292,7 @@ class SchedulingCutterHelper:
         max_width: int,
         cluster_sizes: list[int] | int | None = None,
         *,
-        cut_type: str = _UNSET,
+        cut_type: str | _Unset = _UNSET,
     ) -> FitPlan | None:
         """Cheapest cut of the configured cut_type into subcircuits of <= max_width qubits.
 
@@ -302,8 +313,8 @@ class SchedulingCutterHelper:
         max_width: int,
         cluster_sizes: list[int] | int | None = None,
         *,
-        cut_type: str = _UNSET,
-        max_subexperiments: int | None = _UNSET,
+        cut_type: str | _Unset = _UNSET,
+        max_subexperiments: int | None | _Unset = _UNSET,
     ) -> dict[str, SchedulerJobInfo]:
         """Cut a job so every subcircuit fits max_width qubits, with the configured cut_type.
 
@@ -351,10 +362,10 @@ class SchedulingCutterHelper:
     def cut_marked_wires(
         cls,
         job: SchedulerJobInfo | JobInfo,
-        marked_circuit,
+        marked_circuit: QuantumCircuit,
         partition_labels: list | None = None,
         *,
-        max_subexperiments: int | None = _UNSET,
+        max_subexperiments: int | None | _Unset = _UNSET,
     ) -> dict[str, SchedulerJobInfo]:
         """Cut a job at the CutWire markers of `marked_circuit` (see CircuitCutter.cut_marked_wires).
 
@@ -380,8 +391,8 @@ class SchedulingCutterHelper:
         target_qubits: int | None = None,
         min_qubits: int = 2,
         *,
-        cut_type: str = _UNSET,
-        max_subexperiments: int | None = _UNSET,
+        cut_type: str | _Unset = _UNSET,
+        max_subexperiments: int | None | _Unset = _UNSET,
     ) -> dict[str, SchedulerJobInfo]:
         """Cut all eligible uncut circuits in the jobs pool and update constraints.
 

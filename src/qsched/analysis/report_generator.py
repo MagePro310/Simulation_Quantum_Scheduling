@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import csv
 from pathlib import Path
-from typing import Any, TextIO
+from typing import TextIO
 
-from qsched.analysis.chart_generator import generate_charts, parse_nested_json
+from qsched.analysis.chart_generator import generate_charts
 from qsched.analysis.metrics import (
     COMPARISON_METRICS,
+    ResultRow,
     calculate_difference,
     calculate_percentage_difference,
     format_value_for_display,
+    parse_batches_json,
+    parse_machines_json,
     safe_float,
     safe_int,
 )
@@ -21,13 +24,13 @@ from qsched.paths import PROJECT_ROOT
 logger = get_logger(__name__)
 
 
-def load_batch_results(csv_path: Path) -> list[dict[str, Any]]:
+def load_batch_results(csv_path: Path) -> list[ResultRow]:
     """Load all result rows from the batch CSV file."""
     with open(csv_path, encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
-def check_compatibility(results: list[dict[str, Any]]) -> tuple[bool, list[str]]:
+def check_compatibility(results: list[ResultRow]) -> tuple[bool, list[str]]:
     """Check if results are compatible for comparison."""
     warnings: list[str] = []
     if len(results) < 2:
@@ -50,7 +53,7 @@ def check_compatibility(results: list[dict[str, Any]]) -> tuple[bool, list[str]]
     return (not warnings, warnings)
 
 
-def _write_execution_status(f: TextIO, results: list[dict[str, Any]], warnings: list[str]) -> None:
+def _write_execution_status(f: TextIO, results: list[ResultRow], warnings: list[str]) -> None:
     if warnings:
         f.write("## ⚠️ Compatibility Warnings\n\n")
         for warning in warnings:
@@ -72,7 +75,7 @@ def _write_execution_status(f: TextIO, results: list[dict[str, Any]], warnings: 
 def _write_workload_and_cutting(
     f: TextIO,
     algorithm_names: list[str],
-    results_by_algo: dict[str, dict[str, Any]],
+    results_by_algo: dict[str, ResultRow],
     baseline_algo: str,
 ) -> None:
     baseline_result = results_by_algo[baseline_algo]
@@ -103,7 +106,7 @@ def _write_workload_and_cutting(
 def _write_latency_section(
     f: TextIO,
     algorithm_names: list[str],
-    results_by_algo: dict[str, dict[str, Any]],
+    results_by_algo: dict[str, ResultRow],
     baseline_algo: str,
 ) -> None:
     f.write("## Scheduling Latency (wall-clock)\n\n")
@@ -127,7 +130,7 @@ def _write_latency_section(
 def _write_metrics_table(
     f: TextIO,
     algorithm_names: list[str],
-    results_by_algo: dict[str, dict[str, Any]],
+    results_by_algo: dict[str, ResultRow],
     baseline_algo: str,
 ) -> None:
     baseline_result = results_by_algo[baseline_algo]
@@ -137,8 +140,8 @@ def _write_metrics_table(
     f.write("|" + "|".join(["--------"] * (len(algorithm_names) + 1)) + "|\n")
 
     for metric_info in COMPARISON_METRICS:
-        field = metric_info["field"]
-        row_values = [metric_info["label"]]
+        field = metric_info.field
+        row_values = [metric_info.label]
         for algo in algorithm_names:
             result = results_by_algo[algo]
             if result.get("process_status") != "SUCCESS":
@@ -158,14 +161,14 @@ def _write_metrics_table(
 
     f.write("\n**Metric Definitions:**\n\n")
     for metric_info in COMPARISON_METRICS:
-        f.write(f"- **{metric_info['label']}**: {metric_info['description']}\n")
+        f.write(f"- **{metric_info.label}**: {metric_info.description}\n")
     f.write("\n**Note**: Values in parentheses show (difference from baseline, % change)\n\n")
 
 
 def _write_job_outcomes(
     f: TextIO,
     algorithm_names: list[str],
-    results_by_algo: dict[str, dict[str, Any]],
+    results_by_algo: dict[str, ResultRow],
 ) -> None:
     f.write("## Job Outcomes\n\n")
     f.write("| Algorithm | Succeeded | Failed | Blocked | Total |\n")
@@ -185,11 +188,11 @@ def _write_job_outcomes(
 def _write_machine_utilization(
     f: TextIO,
     algorithm_names: list[str],
-    results_by_algo: dict[str, dict[str, Any]],
+    results_by_algo: dict[str, ResultRow],
 ) -> None:
     f.write("## Machine Utilization\n\n")
     all_machines_data = {
-        algo: parse_nested_json(results_by_algo[algo].get("machines_json", ""))
+        algo: parse_machines_json(results_by_algo[algo].get("machines_json", ""))
         for algo in algorithm_names
         if results_by_algo[algo].get("process_status") == "SUCCESS"
     }
@@ -222,16 +225,16 @@ def _write_machine_utilization(
 def _write_batch_records(
     f: TextIO,
     algorithm_names: list[str],
-    results_by_algo: dict[str, dict[str, Any]],
+    results_by_algo: dict[str, ResultRow],
 ) -> None:
     f.write("## Batch Execution Records\n\n")
     for algo in algorithm_names:
         result = results_by_algo[algo]
         if result.get("process_status") != "SUCCESS":
             continue
-        batches = parse_nested_json(result.get("batches_json", ""))
+        batches = parse_batches_json(result.get("batches_json", ""))
         f.write(f"### {algo} Batches\n\n")
-        if not (batches and isinstance(batches, list)):
+        if not batches:
             f.write("No batch data available.\n\n")
             continue
 
@@ -261,8 +264,8 @@ def _write_visualizations(f: TextIO) -> None:
     f.write("![Metrics Overview](metrics_comparison.png)\n\n")
     f.write("### Individual Metric Comparisons\n\n")
     for metric_info in COMPARISON_METRICS:
-        f.write(f"#### {metric_info['label']}\n\n")
-        f.write(f"![{metric_info['label']}]({metric_info['field']}.png)\n\n")
+        f.write(f"#### {metric_info.label}\n\n")
+        f.write(f"![{metric_info.label}]({metric_info.field}.png)\n\n")
     f.write("### Job Outcomes\n\n")
     f.write("![Job Outcomes](job_outcomes.png)\n\n")
     f.write("### Machine Utilization\n\n")
@@ -270,7 +273,7 @@ def _write_visualizations(f: TextIO) -> None:
 
 
 def generate_markdown_report(
-    results: list[dict[str, Any]],
+    results: list[ResultRow],
     output_path: Path,
     warnings: list[str],
 ) -> None:

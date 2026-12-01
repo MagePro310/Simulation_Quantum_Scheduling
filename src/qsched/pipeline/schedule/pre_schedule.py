@@ -11,9 +11,8 @@ A circuit whose cheapest cut needs more subexperiments than the budget is reject
 makes on its own (optional cuts) happen later, inside the algorithm.
 """
 
-from typing import Any
-
 from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
 from qsched.log import get_logger
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
@@ -39,7 +38,7 @@ class PreSchedulePhase:
     def execute(
         self,
         origin_job_info: dict[str, JobInfo],
-        machines: dict[str, Any] | None = None,
+        machines: dict[str, MachineCharacteristic] | None = None,
     ) -> dict[str, SchedulerJobInfo]:
         """Return the jobs the algorithm receives, each no wider than the largest machine."""
         max_capacity = SchedulingCutterHelper.get_max_capacity(machines)
@@ -60,7 +59,7 @@ class PreSchedulePhase:
 
         for job_name, job_info in origin_job_info.items():
             if not self._is_oversized(job_info, max_capacity):
-                scheduler_job[job_name] = self._wrap_uncut_job(job_info)
+                scheduler_job[job_name] = SchedulerJobInfo(job_info=job_info)  # fits as-is
                 continue
 
             cluster_sizes = SchedulingCutterHelper.calculate_cluster_sizes(
@@ -85,11 +84,6 @@ class PreSchedulePhase:
     def _is_oversized(job_info: JobInfo, max_capacity: int) -> bool:
         """Whether the job is wider than the largest machine (never, without machines)."""
         return max_capacity > 0 and job_info.width > max_capacity
-
-    @staticmethod
-    def _wrap_uncut_job(job_info: JobInfo) -> SchedulerJobInfo:
-        """Wrap a job that fits as-is; the algorithm fills in machine and order."""
-        return SchedulerJobInfo(job_info=job_info)
 
     @staticmethod
     def _verify_capacity_invariant(

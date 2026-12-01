@@ -5,23 +5,9 @@ from types import SimpleNamespace
 import pytest
 from qiskit import QuantumCircuit
 
+from helpers import abstract_machines, circuit_job, scheduled
 from qsched.algorithms.optimizers.qgroup import QGroupAssignment, QGroupJob, QGroupMachine, QGroupPlan
 from qsched.algorithms.optimizers.quflex import QuFlex, eq6_partition
-from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
-
-
-def _job(name: str, circuit: QuantumCircuit) -> SchedulerJobInfo:
-    return SchedulerJobInfo(job_info=JobInfo(
-        job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=1024, arrival_time=0.0,
-    ))
-
-
-def _machines(*capacities: int) -> dict[str, MachineCharacteristic]:
-    return {
-        f"m{i}": MachineCharacteristic(name=f"m{i}", quantum_machine=None, capacity=capacity, rep_delay=0.0)
-        for i, capacity in enumerate(capacities)
-    }
 
 
 def _chain_plus_idle() -> QuantumCircuit:
@@ -63,15 +49,15 @@ def test_try_cut_takes_the_two_way_cut_with_fewest_subexperiments():
     for q in range(3):
         chain.cx(q, q + 1)
     chain.measure_all()
-    assert QuFlex._cheapest_cut(_job("chain", chain)) == [2, 2]  # every split costs one cut: balanced
-    assert QuFlex._cheapest_cut(_job("lone", _chain_plus_idle())) == [3, 1]  # no cut gate at all
+    assert QuFlex._cheapest_cut(scheduled(circuit_job("chain", chain))) == [2, 2]  # every split costs one cut: balanced
+    assert QuFlex._cheapest_cut(scheduled(circuit_job("lone", _chain_plus_idle()))) == [3, 1]  # no cut gate at all
 
 
 def test_eq8_gates_the_cut_on_free_slots(monkeypatch):
     for slots, expect_cut in ((0, False), (10, True)):
         algorithm = QuFlex(require_improvement=False)
         monkeypatch.setattr(algorithm, "free_slots", lambda *args, slots=slots: slots)
-        result = algorithm.execute({"big": _job("big", _chain_plus_idle())}, _machines(5))
+        result = algorithm.execute({"big": scheduled(circuit_job("big", _chain_plus_idle()))}, abstract_machines(5))
 
         assert ("big" in algorithm.cuts) is expect_cut
         assert ("big" in result) is not expect_cut
@@ -92,8 +78,8 @@ def test_a_cut_that_does_not_shorten_the_makespan_is_undone(monkeypatch):
     circuit.measure_all()
     algorithm = QuFlex()
     monkeypatch.setattr(algorithm, "free_slots", lambda *args: 10)
-    job = _job("big", circuit)
-    result = algorithm.execute({"big": job}, _machines(5))
+    job = scheduled(circuit_job("big", circuit))
+    result = algorithm.execute({"big": job}, abstract_machines(5))
 
     assert algorithm.cuts == {} and set(result) == {"big"}
     assert not job.job_info.children_jobs
@@ -114,8 +100,8 @@ def test_engine_makespan_sums_each_workload_s_longest_member_per_machine():
     short.h(0)
     for _ in range(40):
         long.cx(0, 1)
-    jobs = {"s": _job("s", short), "l": _job("l", long)}
-    machines = _machines(5)
+    jobs = {"s": scheduled(circuit_job("s", short)), "l": scheduled(circuit_job("l", long))}
+    machines = abstract_machines(5)
     algorithm = QuFlex()
     algorithm.execute(jobs, machines)
 
@@ -134,6 +120,6 @@ def test_the_cut_decision_follows_the_engine_time_not_qgroup_s_model(monkeypatch
         monkeypatch.setattr(algorithm, "free_slots", lambda *args: 10)
         sign = -1 if engine_prefers_cut else 1
         monkeypatch.setattr(algorithm, "engine_makespan", lambda plan, jobs, sign=sign: sign * len(jobs))
-        result = algorithm.execute({"big": _job("big", _chain_plus_idle())}, _machines(5))
+        result = algorithm.execute({"big": scheduled(circuit_job("big", _chain_plus_idle()))}, abstract_machines(5))
         assert ("big" in algorithm.cuts) is engine_prefers_cut
         assert ("big" in result) is not engine_prefers_cut
