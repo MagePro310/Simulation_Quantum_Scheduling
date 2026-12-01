@@ -1,12 +1,12 @@
 """Every shot is charged the device's rep_delay, on both batch execution paths."""
 
 import pytest
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2
 
-from qsched.pipeline.runner import run_pipeline
+from qsched.backends import default_rep_delay
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.simulation_config import ExecutionConfig, SimulationConfig, WorkloadConfig
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2
-from qsched.backends import default_rep_delay
+from qsched.pipeline.runner import run_pipeline
 from qsched.utils.provenance import workload_fingerprint
 from qsched.utils.timing import shots_duration
 
@@ -53,7 +53,7 @@ def _extra_time(jobs: dict) -> list[tuple[list[str], int, float]]:
     assert [b["job_ids"] for b in without] == [b["job_ids"] for b in default]
     return [
         (b["job_ids"], b["shots"], (b["end_time"] - b["start_time"]) - (a["end_time"] - a["start_time"]))
-        for a, b in zip(without, default)
+        for a, b in zip(without, default, strict=True)
     ]
 
 

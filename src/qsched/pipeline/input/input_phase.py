@@ -12,13 +12,15 @@ import random
 from typing import Any
 
 from qsched.backends import get_fake_backend
-from qsched.core.job import JobInfo
+from qsched.core.job import DEFAULT_SHOTS, JobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.core.simulation_config import SimulationConfig
+from qsched.log import get_logger
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
-DEFAULT_SHOTS = 1024
+logger = get_logger(__name__)
+
 DEFAULT_ARRIVAL_TIME = 0.0
 DEFAULT_PRIORITY = 1
 
@@ -66,14 +68,12 @@ class InputPhase:
         capture_result_schedule.average_qubits = _average_qubits(jobs)
         capture_result_schedule.name_machines = list(machines)
 
-        print("Created circuit jobs: ", end="")
-        for job_name, job in jobs.items():
-            print(f"[{job_name}: {job.circuit.num_qubits} qubits] ", end="")
-        print()
-        print("Created quantum machines: ", end="")
-        for machine_name, machine in machines.items():
-            print(f"[{machine_name}: {machine.capacity} qubits] ", end="")
-        print()
+        logger.info("Created circuit jobs: " + "".join(
+            f"[{job_name}: {job.circuit.num_qubits} qubits] " for job_name, job in jobs.items()
+        ))
+        logger.info("Created quantum machines: " + "".join(
+            f"[{machine_name}: {machine.capacity} qubits] " for machine_name, machine in machines.items()
+        ))
 
         return jobs, machines
 

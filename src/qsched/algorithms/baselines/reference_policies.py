@@ -34,6 +34,7 @@ import random
 from qsched.algorithms.common import arrival_order, merge_dependencies, queue_one_at_a_time
 from qsched.algorithms.estimators import (
     compile_alone,
+    estimated_fidelity,
     fits,
     is_calibrated,
     per_job_success_probability,
@@ -67,6 +68,7 @@ class Greedy:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Send each job, in arrival order, to the fitting machine that frees up first."""
         if not scheduler_job:
             return scheduler_job
         free_at = {m: 0.0 for m in machines}
@@ -96,6 +98,7 @@ class Random:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Send each job, in arrival order, to a fitting machine drawn at random (seeded)."""
         if not scheduler_job:
             return scheduler_job
         generator = random.Random(self.seed)
@@ -112,6 +115,7 @@ class RoundRobin:
     """Machines in cyclic order; a job skips machines it doesn't fit (FidelityGNN's w = 0 rule)."""
 
     def execute(self, scheduler_job, machines):
+        """Send each job, in arrival order, to the next machine in turn that it fits."""
         if not scheduler_job:
             return scheduler_job
         order = list(machines)
@@ -175,6 +179,7 @@ class SEF(_DeviceRanking):
     name = "SEF"
 
     def score(self, machine):
+        """Mean calibrated gate error of the machine (lower ranks first)."""
         return device_gate_mean(machine, "error")
 
 
@@ -185,6 +190,7 @@ class FDF(_DeviceRanking):
     name = "FDF"
 
     def score(self, machine):
+        """Mean calibrated gate duration of the machine (lower ranks first)."""
         return device_gate_mean(machine, "duration")
 
 
@@ -197,6 +203,7 @@ class BestFidelity:
         self.decisions: dict[str, dict] = {}
 
     def execute(self, scheduler_job, machines):
+        """Send each job to the fitting machine with its highest estimated fidelity, ignoring load."""
         if not scheduler_job:
             return scheduler_job
         position = {m: i for i, m in enumerate(machines)}
@@ -205,8 +212,7 @@ class BestFidelity:
         for name in arrival_order(scheduler_job):
             info = scheduler_job[name].job_info
             fidelity = {
-                m: success_probability(compile_alone(info, machines[m]), machines[m].quantum_machine.target)
-                if is_calibrated(machines[m]) else 1.0
+                m: estimated_fidelity(info, machines[m])
                 for m in fitting_machines(name, scheduler_job[name], machines, "BestFidelity")
             }
             assignment[name] = max(fidelity, key=lambda m: (fidelity[m], -position[m]))
@@ -235,6 +241,7 @@ class ParallelRoundRobin:
         self.batches: list[tuple[str, list[str]]] = []
 
     def execute(self, scheduler_job, machines):
+        """Fill the next idle machine with queued jobs up to the qubit limit, batch by batch."""
         if not scheduler_job:
             return scheduler_job
         order = list(machines)
@@ -319,6 +326,7 @@ class QuCloudPlus(ParallelRoundRobin):
         self._separate: dict[tuple[str, str], float] = {}
 
     def execute(self, scheduler_job, machines):
+        """ParallelRoundRobin with QuCloud+'s fitness and EPST-loss rules for building each batch."""
         self._separate = {}
         return super().execute(scheduler_job, machines)
 

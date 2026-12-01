@@ -5,6 +5,7 @@ allowing custom dispatchers, layout strategies, and reporters to be injected fre
 """
 
 from typing import Any, Protocol
+
 from qsched.core.job import ExecutionResult, SchedulerJobInfo
 
 

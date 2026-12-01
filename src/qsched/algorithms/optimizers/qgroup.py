@@ -1,16 +1,43 @@
-"""QGroup quantum scheduling algorithm (Algorithms 1-4, Orenstein & Chaudhary, QCE 2024).
+"""QGroup: job grouping by dynamic programming, then a MILP schedule per group.
 
-Self-contained implementation with partition-based grouping, MILP optimization,
-and multi-machine assignment integrated into the quantum scheduling framework.
+After Orenstein & Chaudhary, "QGroup: Parallel Quantum Job Scheduling Using Dynamic
+Programming" (QCE 2024); no reference code. Algorithms 1-4 of the paper, in order:
 
-Reference: QGroup: Parallel Quantum Job Scheduling Using Dynamic Programming
+    1. partition   group jobs of similar runtime: interval DP over jobs sorted by runtime,
+                   cost of a group = runtime spread + size penalty (Eqs. 4-5, `dissimilarity`)
+    2. schedule    for one group on one machine type: a binary MILP that places the group's
+                   shots in bins of delta shots, at most floor(eta Q) qubits per bin, and
+                   minimises run time + an overhead d per change of workload
+                   (`fast_schedule` is the greedy fallback, FastSchedule)
+    3. assign      in queue order, send each job's group to the machine minimising
+                   finish time - fidelity_weight x ln(min EPST of the group), then compress
+    4. qgroup      group machines into types (same qubits, same runtimes) and call assign
+
+`QGroup` (the registered algorithm) supplies the runtime and EPST callbacks from this
+framework's compilation and turns the plan into a schedule; its docstring lists where it
+follows the paper and where it adapts it.
+
+Notation in the code:
+    q_j, s_j          `QGroupJob.qubits`, `QGroupJob.shots`
+    Q                 `QGroupMachine.qubits`, the qubits of a machine type
+    eta, delta        `QGroupParameters.eta`, `.delta`; floor(eta Q) = `capacity`
+    b_j               bins job j needs, ceil(s_j / delta) = `bins[j]` (`compute_bins`)
+    B                 number of bins in the MILP horizon (`B` in `schedule` / `_solve`)
+    X[j, t]           1 iff job j runs in bin t (MILP column `x(j, t)`; `QGroupSchedule.X`)
+    W[j, t]           1 iff job j starts in bin t;  C[t]: 1 iff bin t keeps the previous
+                      bin's workload;  D[t]: 1 iff bin t is empty (`_result`)
+    T_j               per-shot runtime: the `runtime` callback (`QGroup._runtime_callback`)
+    m, d              `runtime_scale` (0.748), `overhead` (1.8 s per workload change)
+    alpha             `alpha`, the cost of a singleton group in `partition`
+    EPST              the `fidelity` callback (`QGroup._fidelity_callback`)
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable, Hashable, Sequence
 from dataclasses import dataclass
-from math import ceil, exp, floor, gcd, isfinite, log
 from functools import reduce
-from typing import Callable, Hashable, Sequence
+from math import ceil, exp, floor, gcd, isfinite, log
 
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
@@ -18,10 +45,9 @@ from scipy.sparse import coo_matrix
 
 from qsched.algorithms.common import merge_dependencies
 from qsched.algorithms.estimators import compile_jobs, per_job_success_probability, representative_circuit
-from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
 from qsched.algorithms.registry import register_algorithm
-
+from qsched.core.job import DEFAULT_SHOTS, JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
 
 # ============================================================================
 # QGroup Core Data Structures
@@ -106,10 +132,6 @@ class QGroupSchedule:
     optimal: bool
     status: str
 
-    @property
-    def extra_shots(self):
-        return {j.id: b * self.delta - j.shots for j, b in zip(self.jobs, self.bins)}
-
 
 @dataclass
 class QGroupAssignment:
@@ -127,6 +149,7 @@ class QGroupPlan:
 
     @property
     def makespan(self):
+        """Finish time of the last workload on any machine."""
         return max((a.finish for rows in self.assignments.values() for a in rows), default=0.0)
 
 
@@ -160,15 +183,12 @@ def partition(
     total_jobs: int | None = None,
     cost: Callable[[Sequence[float]], float] | None = None
 ) -> list[tuple[QGroupJob, ...]]:
-    """Algorithm 1: Interval DP for job partitioning, O(N^3) time and O(N^2) memory."""
-    if len(jobs) != len(runtimes):
-        raise ValueError("jobs and runtimes have different lengths")
-    if len({j.id for j in jobs}) != len(jobs):
-        raise ValueError("duplicate job ids")
-    if not isfinite(alpha) or alpha < 0:
-        raise ValueError("alpha must be nonnegative and finite")
-    if any(not isfinite(t) or t <= 0 for t in runtimes):
-        raise ValueError("runtimes must be positive and finite")
+    """Algorithm 1: Interval DP for job partitioning, O(N^3) time and O(N^2) memory.
+
+    Jobs are sorted by runtime; a group is a run of consecutive jobs in that order. A
+    singleton costs `alpha`, a larger group `cost` of its runtimes (Eqs. 4-5 by default).
+    """
+    _validate_partition_inputs(jobs, runtimes, alpha)
     n = len(jobs)
     if not n:
         return []
@@ -181,6 +201,25 @@ def partition(
         total = n if total_jobs is None else total_jobs
         cost = lambda ts: dissimilarity(ts, total, machines)
 
+    cut = _interval_dp(times, alpha, cost)
+    return _groups_from_cuts(cut, ordered)
+
+
+def _validate_partition_inputs(jobs, runtimes, alpha) -> None:
+    """Reject mismatched lengths, duplicate ids, a negative alpha or non-positive runtimes."""
+    if len(jobs) != len(runtimes):
+        raise ValueError("jobs and runtimes have different lengths")
+    if len({j.id for j in jobs}) != len(jobs):
+        raise ValueError("duplicate job ids")
+    if not isfinite(alpha) or alpha < 0:
+        raise ValueError("alpha must be nonnegative and finite")
+    if any(not isfinite(t) or t <= 0 for t in runtimes):
+        raise ValueError("runtimes must be positive and finite")
+
+
+def _interval_dp(times: list[float], alpha: float, cost) -> np.ndarray:
+    """cut[start, length]: where the cheapest grouping of that run splits (0: one group)."""
+    n = len(times)
     dp = np.full((n, n + 1), np.inf)
     cut = np.zeros((n, n + 1), dtype=int)
     dp[:, 1] = alpha
@@ -194,9 +233,12 @@ def partition(
                 candidate = dp[start, k] + dp[start + k, length - k]
                 if candidate < dp[start, length]:
                     dp[start, length], cut[start, length] = candidate, k
+    return cut
 
-    # Iterative reconstruction
-    groups, stack = [], [(0, n)]
+
+def _groups_from_cuts(cut: np.ndarray, ordered: tuple) -> list[tuple]:
+    """Follow the DP's split points from the whole run down to its groups."""
+    groups, stack = [], [(0, len(ordered))]
     while stack:
         start, length = stack.pop()
         k = int(cut[start, length])
@@ -204,7 +246,6 @@ def partition(
             groups.append(ordered[start:start + length])
         else:
             stack.extend([(start + k, length - k), (start, k)])
-
     return groups
 
 
@@ -220,7 +261,7 @@ def compute_bins(Q: int, shots: Sequence[int], qubits: Sequence[int], delta: int
         raise ValueError("eta must be in (0,1]")
     if len(shots) != len(qubits):
         raise ValueError("shots and qubits have different lengths")
-    for s, q in zip(shots, qubits):
+    for s, q in zip(shots, qubits, strict=True):
         _positive_int(s, "shots")
         _positive_int(q, "qubits")
 
@@ -273,7 +314,7 @@ def fast_schedule(
     X = np.zeros((len(jobs), horizon), dtype=np.int8)
     load = np.zeros(horizon, dtype=int)
 
-    for i, (job, b) in enumerate(zip(jobs, bins)):
+    for i, (job, b) in enumerate(zip(jobs, bins, strict=True)):
         for start in range(horizon - b + 1):
             if np.all(load[start:start+b] + job.qubits <= capacity):
                 X[i, start:start+b] = 1
@@ -286,7 +327,12 @@ def fast_schedule(
 
 
 def _solve(jobs, times, p, delta, bins, capacity, B):
-    """Solve MILP for optimal schedule."""
+    """Solve the binary MILP of one group over B bins (None if it is infeasible).
+
+    Columns: for each job, one start variable per feasible first bin (from `offsets[i]`);
+    then X (x0: job i runs in bin t), A (a0: bin t is in use) and C (c0: bin t changes
+    workload). The objective charges every bin in use its run time and every change d.
+    """
     n = len(jobs)
     offsets, count = [], 0
     for b in bins:
@@ -298,16 +344,48 @@ def _solve(jobs, times, p, delta, bins, capacity, B):
     if size > p.max_variables:
         raise ValueError(f"MILP needs {size} variables; increase delta or max_variables")
 
-    rows, cols, data, lower, upper = [], [], [], [], []
+    rows = _bilp_constraints(jobs, bins, capacity, B, offsets, x0, a0, c0)
 
-    def constraint(terms, lo=-np.inf, hi=np.inf):
-        r = len(lower)
+    objective = np.zeros(size)
+    objective[a0:c0] = p.runtime_scale * float(np.mean(times)) * delta
+    objective[c0:] = p.overhead
+    matrix = coo_matrix((rows.data, (rows.rows, rows.cols)), shape=(len(rows.lower), size)).tocsc()
+
+    options = {"mip_rel_gap": 0.0}
+    if p.time_limit is not None:
+        options["time_limit"] = p.time_limit
+
+    fit = milp(objective, integrality=np.ones(size), bounds=Bounds(0, 1),
+               constraints=LinearConstraint(matrix, rows.lower, rows.upper), options=options)
+    return _schedule_from_fit(fit, jobs, delta, bins, times, p, B, x0, a0)
+
+
+class _Constraints:
+    """Sparse constraint rows for scipy's milp, in the order they are added."""
+
+    def __init__(self) -> None:
+        self.rows: list[int] = []
+        self.cols: list[int] = []
+        self.data: list[float] = []
+        self.lower: list[float] = []
+        self.upper: list[float] = []
+
+    def add(self, terms, lo=-np.inf, hi=np.inf) -> None:
+        r = len(self.lower)
         for col, val in terms:
-            rows.append(r)
-            cols.append(col)
-            data.append(val)
-        lower.append(lo)
-        upper.append(hi)
+            self.rows.append(r)
+            self.cols.append(col)
+            self.data.append(val)
+        self.lower.append(lo)
+        self.upper.append(hi)
+
+
+def _bilp_constraints(jobs, bins, capacity, B, offsets, x0, a0, c0) -> _Constraints:
+    """Each job starts once and runs b_j consecutive bins; then, per bin, capacity and
+    the links between X, A (bin in use, bins used first) and C (workload change)."""
+    n = len(jobs)
+    rows = _Constraints()
+    constraint = rows.add
 
     def x(i, t):
         return x0 + i * B + t
@@ -330,19 +408,11 @@ def _solve(jobs, times, p, delta, bins, capacity, B):
             constraint([(x(i,t), -1), (c0+t, -1), (a0+t, 1)] + prev, hi=1)
         if t:
             constraint([(a0+t, 1), (a0+t-1, -1)], hi=0)
+    return rows
 
-    objective = np.zeros(size)
-    objective[a0:c0] = p.runtime_scale * float(np.mean(times)) * delta
-    objective[c0:] = p.overhead
-    matrix = coo_matrix((data, (rows, cols)), shape=(len(lower), size)).tocsc()
 
-    options = {"mip_rel_gap": 0.0}
-    if p.time_limit is not None:
-        options["time_limit"] = p.time_limit
-
-    fit = milp(objective, integrality=np.ones(size), bounds=Bounds(0, 1),
-               constraints=LinearConstraint(matrix, lower, upper), options=options)
-
+def _schedule_from_fit(fit, jobs, delta, bins, times, p, B, x0, a0):
+    """The schedule from scipy's milp result: None if infeasible, raise if no point in time."""
     if fit.status == 2:
         return None
     if fit.x is None:
@@ -351,7 +421,7 @@ def _solve(jobs, times, p, delta, bins, capacity, B):
     if fit.status not in (0, 1):
         raise RuntimeError(f"MILP failed: {fit.message}")
 
-    X = np.rint(fit.x[x0:a0]).astype(np.int8).reshape(n, B)
+    X = np.rint(fit.x[x0:a0]).astype(np.int8).reshape(len(jobs), B)
     if fit.status == 1:   # time limit: best schedule found, not proven optimal
         return _result(jobs, delta, bins, X, times, p, False, "time limit")
     return _result(jobs, delta, bins, X, times, p, True,
@@ -441,20 +511,7 @@ def assign(
     for job in queue:
         if job.id not in remaining:
             continue
-        candidates = []
-        for k, kind in enumerate(machine_types):
-            group = next((g for g in groups[k] if job in g), None)
-            if group is None:
-                continue
-            sched = schedules[k][tuple(j.id for j in group)]
-            for machine in kind:
-                probabilities = [fidelity(j, machine, sched) for j in group]
-                if any(not isfinite(v) or not 0 < v <= 1 for v in probabilities):
-                    raise ValueError("fidelity callback must return EPST in (0,1]")
-                finish = available[machine.id] + sched.duration
-                score = finish - p.fidelity_weight * log(min(probabilities))
-                candidates.append((score, k, machine, group, sched))
-
+        candidates = _scored_candidates(job, machine_types, groups, schedules, available, fidelity, p)
         _, chosen, machine, group, sched = min(candidates, key=lambda c: c[0])
         start = available[machine.id]
         result[machine.id].append(QGroupAssignment(machine, sched, start, start+sched.duration))
@@ -469,6 +526,25 @@ def assign(
     if compress:
         _compress(result, machine_types, times, p)
     return QGroupPlan(result)
+
+
+def _scored_candidates(job, machine_types, groups, schedules, available, fidelity, p):
+    """(score, type index, machine, group, schedule) for every machine that could take the
+    job's group: finish time - fidelity_weight x ln(min EPST of the group)."""
+    candidates = []
+    for k, kind in enumerate(machine_types):
+        group = next((g for g in groups[k] if job in g), None)
+        if group is None:
+            continue
+        sched = schedules[k][tuple(j.id for j in group)]
+        for machine in kind:
+            probabilities = [fidelity(j, machine, sched) for j in group]
+            if any(not isfinite(v) or not 0 < v <= 1 for v in probabilities):
+                raise ValueError("fidelity callback must return EPST in (0,1]")
+            finish = available[machine.id] + sched.duration
+            score = finish - p.fidelity_weight * log(min(probabilities))
+            candidates.append((score, k, machine, group, sched))
+    return candidates
 
 
 def _validate_assign_inputs(machine_types, machines, queue) -> None:
@@ -606,7 +682,6 @@ class QGroup:
         overhead: float = 1.8,
         fidelity_weight: float = 1.0,
         time_limit: float | None = 30.0,
-        **kwargs,
     ):
         """Initialize QGroup with configurable parameters."""
         self.params = QGroupParameters(
@@ -659,8 +734,8 @@ class QGroup:
         qgroup_jobs = []
         for job_name, job in scheduler_job.items():
             job_info = job.job_info
-            qubits = job_info.num_qubits if job_info.num_qubits is not None else job_info.circuit.num_qubits
-            shots = job_info.shots if job_info.shots is not None else 1024
+            qubits = job_info.width
+            shots = job_info.shots if job_info.shots is not None else DEFAULT_SHOTS
             qgroup_jobs.append(QGroupJob(id=job_name, qubits=qubits, shots=shots))
         return qgroup_jobs
 
@@ -676,11 +751,6 @@ class QGroup:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _representative_circuit(job_info: JobInfo):
-        """The circuit run per shot: a cut subcircuit's first subexperiment, else the job's."""
-        return representative_circuit(job_info)
-
-    @staticmethod
     def _compiled(machine: MachineCharacteristic, jobs: dict[str, JobInfo]):
         """Compile jobs together exactly as the execution phase composes a batch."""
         return compile_jobs(machine, jobs)
@@ -692,7 +762,7 @@ class QGroup:
             info = self._jobs[job.id].job_info
             framework_machine = self._machines[machine.id]
             backend = framework_machine.quantum_machine
-            circuit = self._representative_circuit(info)
+            circuit = representative_circuit(info)
             too_wide = circuit.num_qubits > min(
                 framework_machine.capacity, getattr(backend, "num_qubits", framework_machine.capacity)
             )
@@ -728,7 +798,7 @@ class QGroup:
         jobs = {}
         for job_id in (job_id for job_id in self._jobs if job_id in job_ids):
             info = self._jobs[job_id].job_info
-            circuit = self._representative_circuit(info)
+            circuit = representative_circuit(info)
             jobs[job_id] = info.__class__(job_name=job_id, circuit=circuit, num_qubits=circuit.num_qubits)
         self._epst_cache[key] = per_job_success_probability(self._machines[machine_id], jobs)
         return self._epst_cache[key]
@@ -779,15 +849,15 @@ class QGroup:
                 for i, parts in shares.items():
                     name = sched.jobs[i].id
                     s_job = scheduler_job[name]
-                    requested = s_job.job_info.shots or 1024
+                    requested = s_job.job_info.shots or DEFAULT_SHOTS
                     shots = [n for _, n in parts]
                     shots[-1] -= sum(shots) - requested
-                    parts = [(k, n) for (k, _), n in zip(parts, shots) if n > 0]
+                    parts = [(k, n) for (k, _), n in zip(parts, shots, strict=True) if n > 0]
                     if len(parts) == 1:
                         pieces[(i, parts[0][0])] = (name, s_job)
                         continue
                     shards = ShotDistributionHelper.split_shots(s_job, [n for _, n in parts])
-                    for (k, _), shard in zip(parts, shards.items()):
+                    for (k, _), shard in zip(parts, shards.items(), strict=True):
                         pieces[(i, k)] = shard
 
                 for k, (members, _) in enumerate(segments):

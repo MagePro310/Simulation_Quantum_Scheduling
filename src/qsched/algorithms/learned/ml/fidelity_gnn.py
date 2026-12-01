@@ -22,6 +22,7 @@ index of a device is its position in device_names (backend names, e.g. "fake_bel
 
 from __future__ import annotations
 
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -59,59 +60,73 @@ DEFAULT_PARAMS: dict[str, Any] = {
 
 
 def circuit_graph(circuit: QuantumCircuit) -> Data:
-    """The circuit's feature-annotated DAG as a PyG graph (x: n x 40, edge_index: 2 x E)."""
+    """The circuit's feature-annotated DAG as a PyG graph (x: n x 40, edge_index: 2 x E).
+
+    Per node: one-hot operation type, sin/cos of up to 3 parameters, then the qubit count,
+    control qubits, parameter count, a critical-path flag, in-degree and out-degree.
+    """
     circuit = PassManager(RemoveBarriers()).run(circuit)
     circuit = transpile(circuit, optimization_level=0, basis_gates=OPENQASM3_GATES)
     dag = circuit_to_dag(circuit)
     nodes = list(dag.op_nodes())
     index = {node: i for i, node in enumerate(nodes)}
-    position = {name: i for i, name in enumerate(NODE_TYPES)}
 
     features = np.zeros((len(nodes), NUM_FEATURES), dtype=np.float32)
     for i, node in enumerate(nodes):
-        name = node.op.name
-        if name not in position:
-            raise ValueError(f"circuit_graph: unsupported operation '{name}'.")
-        features[i, position[name]] = 1.0
-        params = []
-        for value in list(getattr(node.op, "params", []))[:3]:
-            try:
-                params.append(float(value))
-            except (TypeError, ValueError):
-                params.append(0.0)
-        params += [0.0] * (3 - len(params))
-        base = len(NODE_TYPES)
-        for k, angle in enumerate(params):
-            features[i, base + 2 * k] = np.sin(angle)
-            features[i, base + 2 * k + 1] = np.cos(angle)
-        base += 6
-        features[i, base] = len(node.qargs)
-        features[i, base + 1] = getattr(node.op, "num_ctrl_qubits", 0)
-        features[i, base + 2] = len(getattr(node.op, "params", []))
-        features[i, base + 4] = sum(isinstance(p, DAGOpNode) for p in dag.predecessors(node))
-        features[i, base + 5] = sum(isinstance(s, DAGOpNode) for s in dag.successors(node))
-
-    # Critical path: nodes on a longest path of the DAG
-    order = list(dag.topological_op_nodes())
-    if order:
-        depth_in = dict.fromkeys(order, 0)
-        for node in order:
-            preds = [p for p in dag.predecessors(node) if isinstance(p, DAGOpNode)]
-            if preds:
-                depth_in[node] = max(depth_in[p] + 1 for p in preds)
-        depth_out = dict.fromkeys(order, 0)
-        for node in reversed(order):
-            succs = [s for s in dag.successors(node) if isinstance(s, DAGOpNode)]
-            if succs:
-                depth_out[node] = max(depth_out[s] + 1 for s in succs)
-        longest = max(depth_in[n] + depth_out[n] for n in order)
-        for node in order:
-            if depth_in[node] + depth_out[node] == longest:
-                features[index[node], len(NODE_TYPES) + 6 + 3] = 1.0
+        _fill_node_features(features[i], node, dag)
+    for node in _critical_path_nodes(dag):
+        features[index[node], len(NODE_TYPES) + 6 + 3] = 1.0
 
     edges = [[index[s], index[d]] for s, d, _ in dag.edges() if s in index and d in index]
     edge_index = torch.tensor(edges, dtype=torch.long).t().contiguous() if edges else torch.empty((2, 0), dtype=torch.long)
     return Data(x=torch.from_numpy(features), edge_index=edge_index)
+
+
+_NODE_POSITION = {name: i for i, name in enumerate(NODE_TYPES)}
+
+
+def _fill_node_features(row: np.ndarray, node, dag) -> None:
+    """Write one node's features into its row (the critical-path flag is set separately)."""
+    name = node.op.name
+    if name not in _NODE_POSITION:
+        raise ValueError(f"circuit_graph: unsupported operation '{name}'.")
+    row[_NODE_POSITION[name]] = 1.0
+    params = []
+    for value in list(getattr(node.op, "params", []))[:3]:
+        try:
+            params.append(float(value))
+        except (TypeError, ValueError):
+            params.append(0.0)
+    params += [0.0] * (3 - len(params))
+    base = len(NODE_TYPES)
+    for k, angle in enumerate(params):
+        row[base + 2 * k] = np.sin(angle)
+        row[base + 2 * k + 1] = np.cos(angle)
+    base += 6
+    row[base] = len(node.qargs)
+    row[base + 1] = getattr(node.op, "num_ctrl_qubits", 0)
+    row[base + 2] = len(getattr(node.op, "params", []))
+    row[base + 4] = sum(isinstance(p, DAGOpNode) for p in dag.predecessors(node))
+    row[base + 5] = sum(isinstance(s, DAGOpNode) for s in dag.successors(node))
+
+
+def _critical_path_nodes(dag) -> list:
+    """Operation nodes on a longest path of the DAG."""
+    order = list(dag.topological_op_nodes())
+    if not order:
+        return []
+    depth_in = dict.fromkeys(order, 0)
+    for node in order:
+        preds = [p for p in dag.predecessors(node) if isinstance(p, DAGOpNode)]
+        if preds:
+            depth_in[node] = max(depth_in[p] + 1 for p in preds)
+    depth_out = dict.fromkeys(order, 0)
+    for node in reversed(order):
+        succs = [s for s in dag.successors(node) if isinstance(s, DAGOpNode)]
+        if succs:
+            depth_out[node] = max(depth_out[s] + 1 for s in succs)
+    longest = max(depth_in[n] + depth_out[n] for n in order)
+    return [node for node in order if depth_in[node] + depth_out[node] == longest]
 
 
 class FidelityGNNModel(nn.Module):
@@ -132,13 +147,14 @@ class FidelityGNNModel(nn.Module):
         self.norms = nn.ModuleList([GraphNorm(hidden) for _ in range(layers)])
         self.drop = nn.Dropout(float(p["dropout"]))
         dims = [3 * hidden, *[int(u) for u in p["mlp"]]]
-        self.fcs = nn.ModuleList([nn.Linear(a, b) for a, b in zip(dims[:-1], dims[1:])])
+        self.fcs = nn.ModuleList([nn.Linear(a, b) for a, b in pairwise(dims)])
         self.out = nn.Linear(dims[-1], num_devices)
 
     def forward(self, data) -> torch.Tensor:
+        """Predicted fidelity of each circuit in the batch on each device."""
         x, edge_index = data.x, data.edge_index
         batch = data.batch if getattr(data, "batch", None) is not None else torch.zeros(x.size(0), dtype=torch.long)
-        for i, (conv, norm) in enumerate(zip(self.convs, self.norms)):
+        for i, (conv, norm) in enumerate(zip(self.convs, self.norms, strict=True)):
             edges, _ = dropout_edge(edge_index, p=self.dropedge, training=self.training)
             h = conv(x, edges)
             if self.bidirectional:
@@ -152,6 +168,7 @@ class FidelityGNNModel(nn.Module):
 
 
 def save_checkpoint(path: str | Path, model: FidelityGNNModel, device_names: list[str]) -> None:
+    """Save the model's weights, hyperparameters and device order."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"params": model.params, "device_names": list(device_names), "state_dict": model.state_dict()}, path)
@@ -174,9 +191,10 @@ class FidelityPredictor:
         self.model.eval()
 
     def predict(self, circuits: list[QuantumCircuit]) -> list[dict[str, float]]:
+        """Predicted fidelity of each circuit, as {device name: fidelity}."""
         if not circuits:
             return []
         torch.manual_seed(0)
         with torch.no_grad():
             out = self.model(Batch.from_data_list([circuit_graph(c) for c in circuits]))
-        return [dict(zip(self.device_names, row.tolist())) for row in out]
+        return [dict(zip(self.device_names, row.tolist(), strict=True)) for row in out]

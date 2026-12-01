@@ -9,20 +9,20 @@ fake backends, so the tables in the paper can be checked against what the runs u
 
 from __future__ import annotations
 
-from pathlib import Path
 import random
 import statistics
 import sys
+from pathlib import Path
 
 import yaml
 
+from qsched.backends import default_rep_delay, get_fake_backend
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.pipeline.schedule.cutting import plan_cut
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import (
     DEFAULT_MAX_SUBEXPERIMENTS,
     SchedulingCutterHelper,
 )
-from qsched.backends import default_rep_delay, get_fake_backend
 
 HERE = Path(__file__).resolve().parent
 

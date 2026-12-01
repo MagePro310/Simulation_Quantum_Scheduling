@@ -4,16 +4,16 @@ import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
 from qiskit import QuantumCircuit
 from qiskit_aer import AerSimulator
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
+from qsched.core.execution import BatchCounts, PreparedBatch
+from qsched.core.job import JobInfo
+from qsched.core.machine import MachineCharacteristic
 from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.batch_executor import BatchExecutor
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.shots import ShotDistributionHelper
-from qsched.core.execution import BatchCounts, PreparedBatch
-from qsched.core.job import JobInfo
-from qsched.core.machine import MachineCharacteristic
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 from qsched.utils.ideal_distribution import UnsupportedIdealCircuit, ideal_counts, ideal_probabilities
 from qsched.utils.timing import estimate_job_duration, num_circuit_runs
 
@@ -138,11 +138,12 @@ def test_duration_estimate_counts_every_subexperiment():
 # Cut jobs are scored on the parent circuit's own classical bits
 # ---------------------------------------------------------------------------
 
+from qiskit_ibm_runtime.fake_provider import FakeJakartaV2  # noqa: E402
+
 from qsched.algorithms.baselines.ffd import FFD  # noqa: E402
+from qsched.core.schedule_result import ResultOfSchedule  # noqa: E402
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit  # noqa: E402
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase  # noqa: E402
-from qsched.core.schedule_result import ResultOfSchedule  # noqa: E402
-from qiskit_ibm_runtime.fake_provider import FakeJakartaV2  # noqa: E402
 from qsched.utils.ideal_distribution import measurement_map, project_to_clbits  # noqa: E402
 
 

@@ -4,7 +4,10 @@ from qsched.algorithms.baselines.ffd import FFD
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.log import banner, get_logger
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
+
+logger = get_logger(__name__)
 
 
 @register_algorithm("FFD_v2")
@@ -14,9 +17,6 @@ class FFD_v2(FFD):
     Does not require an explicit policy at initialization. The algorithm dynamically calculates
     and invokes the cutting helper with the appropriate target qubit capacity.
     """
-
-    def __init__(self):
-        super().__init__()
 
     def execute(
         self,
@@ -29,9 +29,7 @@ class FFD_v2(FFD):
 
         max_capacity = SchedulingCutterHelper.get_max_capacity(machines)
 
-        print("\n" + "=" * 65)
-        print("  [FFD_v2] Invoking Circuit Cutting Helper To Refine Input")
-        print("=" * 65)
+        logger.info(banner("[FFD_v2] Invoking Circuit Cutting Helper To Refine Input"))
         # Cut all eligible root circuits targeting max_capacity (default 'half' mode)
         jobs_to_schedule = SchedulingCutterHelper.cut_jobs(
             jobs=scheduler_job,
@@ -39,9 +37,7 @@ class FFD_v2(FFD):
             min_qubits=2,
         )
 
-        print("\n" + "=" * 65)
-        print("  [FFD_v2] Bin Packing & Machine Assignment via First Fit Decreasing")
-        print("=" * 65)
+        logger.info(banner("[FFD_v2] Bin Packing & Machine Assignment via First Fit Decreasing"))
         # 1. Group subcircuits into bins in decreasing qubit order
         packed_bins = self.pack(jobs_to_schedule, machines)
 

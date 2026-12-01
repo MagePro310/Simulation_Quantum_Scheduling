@@ -49,20 +49,31 @@ Choices where the paper leaves a value open, or where this environment differs:
   MILP starts at the same timestep on a machine form one batch, batches run in start
   order and each waits for the previous one, as the prototype's `_form_bins` does. A job
   the MILP starts while a longer one is still running therefore waits for it.
+
+Notation in the code (`_solve`; the variables are columns of one HiGHS vector, `_Columns`):
+    j, m, t        job index into `names`, machine index into `machine_names`, timestep
+    x_jm, z_jmt    columns `cols.x(j, m)` and `cols.z(j, m, t)`
+    b_j, c_j       columns `cols.b0 + j` and `cols.c0 + j`;  c_max: column `cols.cmax`
+    T              `horizon` (`cols.T`)
+    p_jm           seconds: `seconds[j][m]` (`_processing_times`); in timesteps
+                   `steps[j][m]` = p_jm + 1 (`_discretise`, with `step_length` seconds each)
+    q_j, Q_m       `qubits[j]`, `capacity[m]`
+    s_jm           not represented: always 0
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from math import ceil
 
 import highspy
 import numpy as np
 from scipy.sparse import coo_matrix
 
-from qsched.algorithms.common import merge_dependencies
+from qsched.algorithms.common import queue_batches
 from qsched.algorithms.estimators import fits, processing_time, representative_circuit
 from qsched.algorithms.registry import register_algorithm
-from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 
 
@@ -107,6 +118,7 @@ class MILQ:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Solve the time-indexed MILP and run each machine's same-start jobs as one batch."""
         if not scheduler_job:
             return scheduler_job
 
@@ -118,8 +130,8 @@ class MILQ:
         self.last_solution = {
             "step_length": step_length,
             "timesteps": horizon,
-            "start": dict(zip(names, starts)),
-            "machine": dict(zip(names, assigned)),
+            "start": dict(zip(names, starts, strict=True)),
+            "machine": dict(zip(names, assigned, strict=True)),
             "steps": {name: steps[j][machine_names.index(assigned[j])] for j, name in enumerate(names)},
         }
         self._apply(scheduler_job, names, starts, assigned)
@@ -180,82 +192,15 @@ class MILQ:
     # ------------------------------------------------------------------
 
     def _solve(self, scheduler_job, machines, names, machine_names, steps, horizon, serial):
-        num_jobs, num_machines, T = len(names), len(machine_names), horizon
+        """Build the MILP, solve it from the serial schedule; return each job's start and machine."""
+        cols = _Columns(len(names), len(machine_names), horizon)
         qubits = [representative_circuit(scheduler_job[n].job_info).num_qubits for n in names]
         capacity = [machines[m].capacity for m in machine_names]
-
-        def x(j, m):
-            return j * num_machines + m
-
-        z0 = num_jobs * num_machines
-
-        def z(j, m, t):
-            return z0 + (j * num_machines + m) * T + t
-
-        c0 = z0 + num_jobs * num_machines * T
-        b0 = c0 + num_jobs
-        cmax = b0 + num_jobs
-        num_vars = cmax + 1
-
-        lower = np.zeros(num_vars)
-        upper = np.ones(num_vars)
-        upper[c0:cmax] = T - 1
-        upper[cmax] = T
-        integrality = np.zeros(num_vars)
-        integrality[:c0] = 1
-        for j in range(num_jobs):
-            for m in range(num_machines):
-                if steps[j][m] is None:
-                    upper[x(j, m)] = 0
-                    upper[z(j, m, 0):z(j, m, 0) + T] = 0
-
-        rows = _Rows()
-        for j in range(num_jobs):
-            fitting = [m for m in range(num_machines) if steps[j][m] is not None]
-            rows.add([(c0 + j, 1.0), (cmax, -1.0)], -np.inf, 0.0)  # (1)
-            rows.add([(x(j, m), 1.0) for m in fitting], 1.0, 1.0)  # (3)
-            rows.add(  # (11)
-                [(z(j, m, t), 1.0) for m in fitting for t in range(T)] + [(c0 + j, -1.0), (b0 + j, 1.0)],
-                1.0, 1.0,
-            )
-            for m in fitting:  # (12)
-                rows.add([(z(j, m, t), 1.0) for t in range(T)] + [(x(j, m), -float(T))], -np.inf, 0.0)
-            for t in range(1, T):  # (13); t = 0 holds trivially
-                rows.add([(z(j, m, t), float(t)) for m in fitting] + [(c0 + j, -1.0)], -np.inf, 0.0)
-            for t in range(T):  # (14) rearranged: b_j + sum_m (T - t) z_jmt <= T
-                rows.add([(z(j, m, t), float(T - t)) for m in fitting] + [(b0 + j, 1.0)], -np.inf, float(T))
-            # simple model: c_j - b_j - sum_m (k_jm - 1) x_jm >= 0, setup times 0
-            rows.add(
-                [(c0 + j, 1.0), (b0 + j, -1.0)] + [(x(j, m), -float(steps[j][m] - 1)) for m in fitting],
-                0.0, np.inf,
-            )
-        for m in range(num_machines):  # (15)
-            members = [j for j in range(num_jobs) if steps[j][m] is not None]
-            for t in range(T):
-                rows.add([(z(j, m, t), float(qubits[j])) for j in members], -np.inf, float(capacity[m]))
-
-        # Warm start: the greedy serial schedule, one job at a time per machine
-        start = np.zeros(num_vars)
-        for m, order in enumerate(serial):
-            t0 = 0
-            for j in order:
-                k = steps[j][m]
-                start[x(j, m)] = 1.0
-                start[z(j, m, t0):z(j, m, t0) + k] = 1.0
-                start[b0 + j] = t0
-                start[c0 + j] = t0 + k - 1
-                t0 += k
-        start[cmax] = max(start[c0:b0])
-
-        solution = self._run_highs(rows, num_vars, lower, upper, integrality, cmax, start)
-        starts: list[int] = []
-        assigned: list[str] = []
-        for j in range(num_jobs):
-            m = max(range(num_machines), key=lambda m: solution[x(j, m)])
-            active = [t for t in range(T) if solution[z(j, m, t)] > 0.5]
-            starts.append(min(active))
-            assigned.append(machine_names[m])
-        return starts, assigned
+        lower, upper, integrality = _bounds(cols, steps)
+        rows = _constraints(cols, steps, qubits, capacity)
+        start = _warm_start(cols, steps, serial)
+        solution = self._run_highs(rows, cols.num_vars, lower, upper, integrality, cols.cmax, start)
+        return _read_solution(solution, cols, machine_names)
 
     def _run_highs(self, rows: _Rows, num_vars, lower, upper, integrality, objective_col, start) -> np.ndarray:
         """Minimise the objective column with HiGHS from a feasible start; best solution found."""
@@ -300,14 +245,126 @@ class MILQ:
     def _apply(scheduler_job, names, starts, assigned) -> None:
         """One batch per (machine, start timestep), run in start order behind a barrier."""
         by_machine: dict[str, dict[int, list[str]]] = {}
-        for name, start, machine in zip(names, starts, assigned):
+        for name, start, machine in zip(names, starts, assigned, strict=True):
             by_machine.setdefault(machine, {}).setdefault(start, []).append(name)
         for machine, groups in by_machine.items():
-            previous: list[JobInfo] = []
-            for order, start in enumerate(sorted(groups)):
-                for name in groups[start]:
-                    job = scheduler_job[name]
-                    job.assigned_machine = machine
-                    job.dispatch_order = order
-                    job.depends_on = merge_dependencies(job.depends_on or [], previous)
-                previous = [scheduler_job[name].job_info for name in groups[start]]
+            queue_batches(scheduler_job, machine, (groups[start] for start in sorted(groups)))
+
+
+@dataclass(frozen=True)
+class _Columns:
+    """Where each MILP variable sits in HiGHS's single column vector.
+
+    x_jm, then z_jmt, then c_j, then b_j, then c_max (see the module docstring's model).
+    """
+
+    num_jobs: int
+    num_machines: int
+    T: int
+
+    def x(self, j: int, m: int) -> int:
+        return j * self.num_machines + m
+
+    @property
+    def z0(self) -> int:
+        return self.num_jobs * self.num_machines
+
+    def z(self, j: int, m: int, t: int) -> int:
+        return self.z0 + (j * self.num_machines + m) * self.T + t
+
+    @property
+    def c0(self) -> int:
+        return self.z0 + self.num_jobs * self.num_machines * self.T
+
+    @property
+    def b0(self) -> int:
+        return self.c0 + self.num_jobs
+
+    @property
+    def cmax(self) -> int:
+        return self.b0 + self.num_jobs
+
+    @property
+    def num_vars(self) -> int:
+        return self.cmax + 1
+
+
+def _bounds(cols: _Columns, steps) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Variable bounds and integrality; a (job, machine) pair that does not fit is fixed to 0."""
+    T = cols.T
+    lower = np.zeros(cols.num_vars)
+    upper = np.ones(cols.num_vars)
+    upper[cols.c0:cols.cmax] = T - 1
+    upper[cols.cmax] = T
+    integrality = np.zeros(cols.num_vars)
+    integrality[:cols.c0] = 1
+    for j in range(cols.num_jobs):
+        for m in range(cols.num_machines):
+            if steps[j][m] is None:
+                upper[cols.x(j, m)] = 0
+                upper[cols.z(j, m, 0):cols.z(j, m, 0) + T] = 0
+    return lower, upper, integrality
+
+
+def _constraints(cols: _Columns, steps, qubits: list[int], capacity: list[int]) -> _Rows:
+    """Constraints (1), (3), (11)-(14) and the simple model for each job, then (15) per machine."""
+    rows = _Rows()
+    for j in range(cols.num_jobs):
+        fitting = [m for m in range(cols.num_machines) if steps[j][m] is not None]
+        _job_constraints(rows, cols, j, fitting, steps)
+    for m in range(cols.num_machines):  # (15)
+        members = [j for j in range(cols.num_jobs) if steps[j][m] is not None]
+        for t in range(cols.T):
+            rows.add([(cols.z(j, m, t), float(qubits[j])) for j in members], -np.inf, float(capacity[m]))
+    return rows
+
+
+def _job_constraints(rows: _Rows, cols: _Columns, j: int, fitting: list[int], steps) -> None:
+    """The rows of one job, in the order HiGHS receives them."""
+    x, z, T = cols.x, cols.z, cols.T
+    c_j, b_j = cols.c0 + j, cols.b0 + j
+    rows.add([(c_j, 1.0), (cols.cmax, -1.0)], -np.inf, 0.0)  # (1)
+    rows.add([(x(j, m), 1.0) for m in fitting], 1.0, 1.0)  # (3)
+    rows.add(  # (11)
+        [(z(j, m, t), 1.0) for m in fitting for t in range(T)] + [(c_j, -1.0), (b_j, 1.0)],
+        1.0, 1.0,
+    )
+    for m in fitting:  # (12)
+        rows.add([(z(j, m, t), 1.0) for t in range(T)] + [(x(j, m), -float(T))], -np.inf, 0.0)
+    for t in range(1, T):  # (13); t = 0 holds trivially
+        rows.add([(z(j, m, t), float(t)) for m in fitting] + [(c_j, -1.0)], -np.inf, 0.0)
+    for t in range(T):  # (14) rearranged: b_j + sum_m (T - t) z_jmt <= T
+        rows.add([(z(j, m, t), float(T - t)) for m in fitting] + [(b_j, 1.0)], -np.inf, float(T))
+    # simple model: c_j - b_j - sum_m (k_jm - 1) x_jm >= 0, setup times 0
+    rows.add(
+        [(c_j, 1.0), (b_j, -1.0)] + [(x(j, m), -float(steps[j][m] - 1)) for m in fitting],
+        0.0, np.inf,
+    )
+
+
+def _warm_start(cols: _Columns, steps, serial) -> np.ndarray:
+    """The greedy serial schedule (one job at a time per machine) as a MILP point."""
+    start = np.zeros(cols.num_vars)
+    for m, order in enumerate(serial):
+        t0 = 0
+        for j in order:
+            k = steps[j][m]
+            start[cols.x(j, m)] = 1.0
+            start[cols.z(j, m, t0):cols.z(j, m, t0) + k] = 1.0
+            start[cols.b0 + j] = t0
+            start[cols.c0 + j] = t0 + k - 1
+            t0 += k
+    start[cols.cmax] = max(start[cols.c0:cols.b0])
+    return start
+
+
+def _read_solution(solution: np.ndarray, cols: _Columns, machine_names: list[str]) -> tuple[list[int], list[str]]:
+    """Each job's first active timestep and its machine, from the solved column vector."""
+    starts: list[int] = []
+    assigned: list[str] = []
+    for j in range(cols.num_jobs):
+        m = max(range(cols.num_machines), key=lambda m: solution[cols.x(j, m)])
+        active = [t for t in range(cols.T) if solution[cols.z(j, m, t)] > 0.5]
+        starts.append(min(active))
+        assigned.append(machine_names[m])
+    return starts, assigned

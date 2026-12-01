@@ -32,6 +32,12 @@ differs:
 - The code's fidelity threshold (default -inf, admit all) and per-tick batch limit are
   not used: every job is scheduled.
 - Execution: one job at a time per device (no multi-programming in the paper).
+
+Notation in the code (`execute`):
+    w               `fidelity_weight` (`w`)
+    f_hat(c, d)     `self.predictions[name][m]` (`_predict`)
+    l_d, L, s_d     `load[m]`, `dispatched` (`total` inside `score`), `share`
+    d*(c)           `max(candidates[name], key=score)`
 """
 
 from __future__ import annotations
@@ -40,11 +46,9 @@ from pathlib import Path
 
 from qsched.algorithms.common import queue_one_at_a_time
 from qsched.algorithms.estimators import (
-    compile_alone,
+    estimated_fidelity,
     fits,
-    is_calibrated,
     representative_circuit,
-    success_probability,
 )
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
@@ -84,6 +88,7 @@ class FidelityGNN:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Send each job, in arrival order, to argmax_d of w f_hat - (1 - w) s_d (Eq. 3)."""
         if not scheduler_job:
             return scheduler_job
         names = sorted(
@@ -107,7 +112,7 @@ class FidelityGNN:
             load = dict.fromkeys(machines, 0)
             assignment = {}
             for dispatched, name in enumerate(names):
-                def score(m, total=dispatched):
+                def score(m, total=dispatched, name=name):
                     share = load[m] / total if total > 0 else 0.0
                     return w * self.predictions[name][m] - (1.0 - w) * share
                 chosen = max(candidates[name], key=score)
@@ -145,14 +150,13 @@ class FidelityGNN:
             if missing:
                 raise ValueError(f"FidelityGNN: the model at '{self.model_path}' was not trained for {missing}.")
             rows = model.predict([representative_circuit(scheduler_job[n].job_info) for n in names])
-            return {name: {m: row[m] for m in candidates[name]} for name, row in zip(names, rows)}
+            return {name: {m: row[m] for m in candidates[name]} for name, row in zip(names, rows, strict=True)}
 
         predictions = {}
         for name in names:
             info = scheduler_job[name].job_info
             predictions[name] = {
-                m: success_probability(compile_alone(info, machines[m]), machines[m].quantum_machine.target)
-                if is_calibrated(machines[m]) else 1.0
+                m: estimated_fidelity(info, machines[m])
                 for m in candidates[name]
             }
         return predictions

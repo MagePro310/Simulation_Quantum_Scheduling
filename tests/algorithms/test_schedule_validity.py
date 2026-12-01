@@ -1,27 +1,29 @@
 """Behaviour tests for LPT and the paper algorithms' schedules."""
 
+from itertools import pairwise
+
 import pytest
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.heuristics.appel import Appel
-from qsched.algorithms.learned.drlq import DRLQ
-from qsched.algorithms.learned.qfor import QFOR
-from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
-from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
 from qsched.algorithms.baselines.lpt import LPT
-from qsched.algorithms.optimizers.milq import MILQ
-from qsched.algorithms.optimizers.qcoem import QCOEM
-from qsched.algorithms.optimizers.qonductor import Qonductor
+from qsched.algorithms.heuristics.appel import Appel
 from qsched.algorithms.heuristics.qos import QOS
 from qsched.algorithms.heuristics.ravi import Ravi
-from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
 from qsched.algorithms.heuristics.resource_aware import ResourceAware
+from qsched.algorithms.learned.drlq import DRLQ
+from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
+from qsched.algorithms.learned.qfor import QFOR
+from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
+from qsched.algorithms.optimizers.milq import MILQ
+from qsched.algorithms.optimizers.qcoem import QCOEM
 from qsched.algorithms.optimizers.qgroup import QGroup, qgroup
+from qsched.algorithms.optimizers.qonductor import Qonductor
 from qsched.algorithms.optimizers.quflex import QuFlex
-from qsched.pipeline.runner import run_pipeline
+from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.simulation_config import SimulationConfig, WorkloadConfig
+from qsched.pipeline.runner import run_pipeline
 
 
 def _circuit(qubits: int, depth: int) -> QuantumCircuit:
@@ -90,7 +92,7 @@ def test_lpt_chains_jobs_sequentially_on_each_machine():
             key=lambda job: job.dispatch_order,
         )
         assert [job.dispatch_order for job in queue] == list(range(len(queue)))
-        for previous, current in zip(queue, queue[1:]):
+        for previous, current in pairwise(queue):
             assert any(dep is previous.job_info for dep in current.depends_on)
 
 

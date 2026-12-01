@@ -82,6 +82,38 @@ def build_dataset(args, classes: list[str]) -> dict:
     }
 
 
+def _load_or_build_dataset(args, classes) -> dict:
+    """The labelled corpus: `dataset.pt` in the output directory if reusable, else built and saved."""
+    import torch
+
+    cache = args.out / "dataset.pt"
+    if args.reuse_dataset and cache.is_file():
+        dataset = torch.load(cache, weights_only=False)
+        if dataset["device_classes"] != classes:
+            raise ValueError(f"{cache} was labelled for {dataset['device_classes']}, not {classes}.")
+        return dataset
+    dataset = build_dataset(args, classes)
+    torch.save(dataset, cache)
+    return dataset
+
+
+def _test_metrics(prediction, target, devices: list[str], test_log) -> dict:
+    """MAE, MSE, RMSE and R^2 per device and overall (unlabelled entries skipped), logged per row."""
+    import torch
+
+    metrics = {}
+    for d, name in enumerate([*devices, "overall"]):
+        mask = ~torch.isnan(target) if name == "overall" else ~torch.isnan(target[:, d])
+        p, y = (prediction[mask], target[mask]) if name == "overall" else (prediction[mask, d], target[mask, d])
+        error = p - y
+        mse = float((error ** 2).mean())
+        r2 = 1.0 - float((error ** 2).sum()) / float(((y - y.mean()) ** 2).sum())
+        metrics[name] = {"n": int(mask.sum()), "mae": float(error.abs().mean()), "mse": mse,
+                         "rmse": mse ** 0.5, "r2": r2}
+        test_log.write({"device": name, **{k: round(v, 6) if isinstance(v, float) else v for k, v in metrics[name].items()}})
+    return metrics
+
+
 def main(argv=None) -> int:
     args = parse_args(argv)
 
@@ -90,7 +122,12 @@ def main(argv=None) -> int:
     from torch_geometric.loader import DataLoader
 
     from qsched.algorithms.learned.ml.fidelity_dataset import device_names, matrix_devices, stratified_split
-    from qsched.algorithms.learned.ml.fidelity_gnn import DEFAULT_PARAMS, FidelityGNNModel, circuit_graph, save_checkpoint
+    from qsched.algorithms.learned.ml.fidelity_gnn import (
+        DEFAULT_PARAMS,
+        FidelityGNNModel,
+        circuit_graph,
+        save_checkpoint,
+    )
     from qsched.algorithms.learned.ml.training import CsvLog, write_metadata
 
     torch.manual_seed(args.seed)
@@ -101,20 +138,13 @@ def main(argv=None) -> int:
 
     classes = matrix_devices()
     devices = device_names(classes)
-    cache = args.out / "dataset.pt"
-    if args.reuse_dataset and cache.is_file():
-        dataset = torch.load(cache, weights_only=False)
-        if dataset["device_classes"] != classes:
-            raise ValueError(f"{cache} was labelled for {dataset['device_classes']}, not {classes}.")
-    else:
-        dataset = build_dataset(args, classes)
-        torch.save(dataset, cache)
+    dataset = _load_or_build_dataset(args, classes)
     label_seconds = time.perf_counter() - started
     labels = np.asarray(dataset["labels"], dtype=np.float32)
     print(f"{len(labels)} circuits labelled on {devices} in {label_seconds:.0f} s")
 
     graphs = []
-    for circuit, row in zip(dataset["circuits"], labels):
+    for circuit, row in zip(dataset["circuits"], labels, strict=True):
         graph = circuit_graph(circuit)
         graph.y = torch.from_numpy(row)[None]
         graphs.append(graph)
@@ -170,18 +200,7 @@ def main(argv=None) -> int:
             break
 
     model.load_state_dict(torch.load(args.out / "model.pt", weights_only=True)["state_dict"])
-    prediction, target = predictions(loaders["test"])
-    metrics = {}
-    test_log = CsvLog(args.out / "test_metrics.csv")
-    for d, name in enumerate([*devices, "overall"]):
-        mask = ~torch.isnan(target) if name == "overall" else ~torch.isnan(target[:, d])
-        p, y = (prediction[mask], target[mask]) if name == "overall" else (prediction[mask, d], target[mask, d])
-        error = p - y
-        mse = float((error ** 2).mean())
-        r2 = 1.0 - float((error ** 2).sum()) / float(((y - y.mean()) ** 2).sum())
-        metrics[name] = {"n": int(mask.sum()), "mae": float(error.abs().mean()), "mse": mse,
-                         "rmse": mse ** 0.5, "r2": r2}
-        test_log.write({"device": name, **{k: round(v, 6) if isinstance(v, float) else v for k, v in metrics[name].items()}})
+    metrics = _test_metrics(*predictions(loaders["test"]), devices, CsvLog(args.out / "test_metrics.csv"))
 
     categories = dataset["categories"]
     write_metadata(args.out, {

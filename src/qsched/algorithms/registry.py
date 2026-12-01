@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any, Type
+from typing import Any
 
-_REGISTRY: dict[str, Type] = {}
+_REGISTRY: dict[str, type] = {}
 
 
 def register_algorithm(name: str):
@@ -17,7 +17,7 @@ def register_algorithm(name: str):
                 ...
     """
 
-    def decorator(cls: Type) -> Type:
+    def decorator(cls: type) -> type:
         _REGISTRY[name] = cls
         return cls
 

@@ -36,6 +36,7 @@ from qsched.algorithms.learned.ml.drlq import RainbowNetwork
 
 @dataclass
 class RainbowConfig:
+    """Hyperparameters of the Rainbow learner: replay, n-step returns, exploration, optimisation."""
     lr: float = 0.01
     gamma: float = 0.99
     n_step: int = 3
@@ -68,6 +69,7 @@ class PrioritizedReplay:
         self.size, self.position, self.max_priority = 0, 0, 1.0
 
     def add(self, obs, action, reward, next_obs, discount) -> None:
+        """Store a transition with the highest priority seen so far."""
         i = self.position
         self.obs[i], self.action[i], self.reward[i] = obs, action, reward
         self.next_obs[i], self.discount[i] = next_obs, discount
@@ -76,6 +78,7 @@ class PrioritizedReplay:
         self.size = min(self.size + 1, self.capacity)
 
     def sample(self, batch_size: int, beta: float):
+        """Indices drawn by priority^alpha, with importance-sampling weights for beta."""
         scaled = self.priority[: self.size] ** self.alpha
         probabilities = scaled / scaled.sum()
         index = self.rng.choice(self.size, size=batch_size, p=probabilities)
@@ -84,6 +87,7 @@ class PrioritizedReplay:
         return index, weights.astype(np.float32)
 
     def update(self, index: np.ndarray, priorities: np.ndarray) -> None:
+        """Set the priorities of the sampled transitions (their new losses)."""
         priorities = np.asarray(priorities, dtype=np.float64) + self.eps
         self.priority[index] = priorities
         self.max_priority = max(self.max_priority, float(priorities.max()))
@@ -115,6 +119,7 @@ class NStepBuffer:
 
 
 class RainbowLearner:
+    """Trains a RainbowNetwork from one environment's transitions (see module docstring)."""
     def __init__(self, obs_dim: int, num_actions: int, config: RainbowConfig, network_config: dict | None = None,
                  seed: int = 0, device: str = "cpu"):
         torch.manual_seed(seed)
@@ -134,6 +139,7 @@ class RainbowLearner:
     # ------------------------------------------------------------------ acting
 
     def epsilon(self) -> float:
+        """Exploration rate, decayed linearly from epsilon_start to epsilon_final."""
         c = self.config
         fraction = min(self.steps / max(c.epsilon_steps, 1), 1.0)
         return c.epsilon_start + fraction * (c.epsilon_final - c.epsilon_start)
@@ -170,6 +176,7 @@ class RainbowLearner:
         return loss
 
     def update(self) -> float:
+        """One gradient step on a prioritised batch; returns the loss."""
         c = self.config
         index, weights = self.replay.sample(c.batch_size, c.beta)
         tensor = lambda a, dtype=torch.float32: torch.as_tensor(a, dtype=dtype, device=self.device)

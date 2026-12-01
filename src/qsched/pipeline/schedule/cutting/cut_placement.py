@@ -94,11 +94,6 @@ def _contiguous(sizes: list[int]) -> list[int]:
     return [part for part, size in enumerate(sizes) for _ in range(size)]
 
 
-def _cut_weight(labels, weights: np.ndarray) -> float:
-    n = len(labels)
-    return float(sum(weights[i, j] for i in range(n) for j in range(i + 1, n) if labels[i] != labels[j]))
-
-
 def _enumerate(weights: np.ndarray, sizes: list[int]) -> list[int]:
     """Exact minimum by depth-first search in lexicographic order of label vectors."""
     n = len(weights)

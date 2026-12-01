@@ -7,8 +7,6 @@ import sys
 
 import pytest
 
-from qsched.paths import PROJECT_ROOT as ROOT
-from qsched.algorithms.learned.qfor import QFOR
 from qsched.algorithms.learned.ml.workloads import (
     TRAIN_SEEDS,
     VALIDATION_SEEDS,
@@ -18,7 +16,8 @@ from qsched.algorithms.learned.ml.workloads import (
     load_matrix,
     sample_config,
 )
-
+from qsched.algorithms.learned.qfor import QFOR
+from qsched.paths import PROJECT_ROOT as ROOT
 
 
 def test_training_and_validation_seeds_avoid_every_evaluation_seed():

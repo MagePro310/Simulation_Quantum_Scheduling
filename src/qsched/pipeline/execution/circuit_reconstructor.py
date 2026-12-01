@@ -99,7 +99,7 @@ def _probabilities_from_z_expectations(
         prob_x = 0
         for idx, s in enumerate(all_z_strings):
             s_bits = [1 if c == "Z" else 0 for c in s]
-            parity = sum(xb * sb for xb, sb in zip(x_bits, s_bits)) % 2
+            parity = sum(xb * sb for xb, sb in zip(x_bits, s_bits, strict=True)) % 2
             prob_x += (-1) ** parity * expvals[idx]
         probs.append(prob_x / float(2**num_qubits))
 

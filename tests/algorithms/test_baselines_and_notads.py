@@ -1,14 +1,16 @@
 """Greedy and Random reference baselines, and NoTaDS's ILP placement (arXiv:2309.06005v3, Sec. 4)."""
 
+from itertools import pairwise
+
 import pytest
 from qiskit import QuantumCircuit
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2, FakeJakartaV2
 
 from qsched.algorithms.baselines.reference_policies import Greedy, Random
 from qsched.algorithms.optimizers.notads import NoTaDS, area, level_time
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2, FakeJakartaV2
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
 
 def _job(name, qubits, benchmark="ghz"):
@@ -39,7 +41,7 @@ def _jobs(n, qubits=3):
 def _assert_one_at_a_time(result):
     for machine in {j.assigned_machine for j in result.values()}:
         queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
-        for previous, current in zip(queue, queue[1:]):
+        for previous, current in pairwise(queue):
             assert any(dep is previous.job_info for dep in current.depends_on)
 
 
@@ -163,7 +165,7 @@ def test_device_rankings_send_every_job_to_the_best_device():
 def test_best_fidelity_ignores_load():
     algorithm = BestFidelity()
     result = algorithm.execute(_jobs(4), _twins())
-    for name, decision in algorithm.decisions.items():
+    for _name, decision in algorithm.decisions.items():
         assert decision["machine"] == max(decision["fidelity"], key=decision["fidelity"].get)
     assert len({j.assigned_machine for j in result.values()}) == 1      # same circuits, same best QPU
 
@@ -172,11 +174,11 @@ def test_parallel_round_robin_batches_within_the_utilization_limit():
     jobs = {"a": _job("a", 2), "b": _job("b", 2), "c": _job("c", 3), "big": _job("big", 5), "d": _job("d", 1)}
     algorithm = ParallelRoundRobin()
     result = algorithm.execute(jobs, _twins())
-    for machine, batch in algorithm.batches:
+    for _machine, batch in algorithm.batches:
         widths = [jobs[n].job_info.num_qubits for n in batch]
         assert sum(widths) <= 3 or widths == [5]          # floor(0.75 * 5) = 3; a wider job runs alone
     assert sorted(n for _, batch in algorithm.batches for n in batch) == sorted(jobs)
-    for machine, batch in algorithm.batches:              # a batch's jobs don't wait for each other
+    for _machine, batch in algorithm.batches:              # a batch's jobs don't wait for each other
         infos = {id(result[n].job_info) for n in batch}
         assert not any(id(d) in infos for n in batch for d in result[n].depends_on)
 

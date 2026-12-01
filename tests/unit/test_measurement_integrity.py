@@ -2,13 +2,8 @@
 
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
-from qsched.pipeline.execution.circuit_composer import CircuitPreparation
-from qsched.pipeline.execution.metrics_calculator import MetricsCalculator
-from qsched.pipeline.execution.orchestrator import ExecutionPhase
-from qsched.pipeline.execution.reconstruction_handler import ReconstructionHandler
-from qsched.pipeline.runner import run_pipeline
-from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 from qsched.algorithms.baselines.ffd import FFD
 from qsched.core.job import ExecutionResult, JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
@@ -18,7 +13,12 @@ from qsched.core.simulation_config import (
     SimulationConfig,
     WorkloadConfig,
 )
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
+from qsched.pipeline.execution.circuit_composer import CircuitPreparation
+from qsched.pipeline.execution.metrics_calculator import MetricsCalculator
+from qsched.pipeline.execution.orchestrator import ExecutionPhase
+from qsched.pipeline.execution.reconstruction_handler import ReconstructionHandler
+from qsched.pipeline.runner import run_pipeline
+from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 
 
 def _cut_workload_config(seed: int) -> SimulationConfig:

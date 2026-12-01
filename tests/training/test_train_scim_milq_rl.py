@@ -5,11 +5,16 @@ import json
 import subprocess
 import sys
 
-from qsched.paths import PROJECT_ROOT as ROOT
-from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
 from qsched.algorithms.learned.ml.scim_env import TERMINATE, rollout, workload_env
-from qsched.algorithms.learned.ml.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, build_workload, load_matrix, sample_config
-
+from qsched.algorithms.learned.ml.workloads import (
+    TRAIN_SEEDS,
+    VALIDATION_SEEDS,
+    build_workload,
+    load_matrix,
+    sample_config,
+)
+from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
+from qsched.paths import PROJECT_ROOT as ROOT
 
 
 def test_workload_env_respects_the_action_space():

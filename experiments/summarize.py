@@ -25,11 +25,11 @@ from __future__ import annotations
 
 import argparse
 import csv
-from collections import defaultdict
 import json
 import math
-from pathlib import Path
 import sys
+from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
 import yaml
@@ -90,7 +90,7 @@ def summarize(rows: list[dict]) -> list[dict]:
         groups[tuple(row[k] for k in BLOCK) + (row["algorithm"],)].append(row)
     out = []
     for key, members in sorted(groups.items()):
-        record = dict(zip(BLOCK + ("algorithm",), key))
+        record = dict(zip(BLOCK + ("algorithm",), key, strict=True))
         record["seeds"] = len(members)
         for metric in METRICS:
             values = np.array([v for v in (_float(m[metric]) for m in members) if v is not None])
@@ -132,12 +132,12 @@ def _rank_block(group, block, metric, lower_is_better, algorithms, complete) -> 
         values = [_float(seed_rows[a][metric]) for a in algorithms]
         if all(v is not None for v in values):
             table.append(values)
-    record = {"group": group, **dict(zip(BLOCK, block))}
+    record = {"group": group, **dict(zip(BLOCK, block, strict=True))}
     record.update({"metric": metric, "seeds": len(table)})
     if len(table) >= 2 and len(algorithms) >= 3:
         data = np.array(table)
         ranks = stats.rankdata(data if lower_is_better else -data, axis=1)
-        for algorithm, average in zip(algorithms, ranks.mean(axis=0)):
+        for algorithm, average in zip(algorithms, ranks.mean(axis=0), strict=True):
             record[f"rank_{algorithm}"] = float(average)
         if np.ptp(data, axis=1).any():
             record["friedman_p"] = float(stats.friedmanchisquare(*data.T).pvalue)

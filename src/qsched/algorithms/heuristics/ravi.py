@@ -30,17 +30,22 @@ The paper gives the utility only as a signed sum of features and no code; choice
 - Run time E: the paper's regression on batch size, shots and circuit size is replaced
   by the engine's own run time of the job on the machine (`estimators.processing_time`).
 - Ties go to the machine listed first. Jobs are taken in arrival, then input, order.
+
+Notation in the code (`execute`, `_utility`):
+    U(j, m)         `utility[m]` for the current job
+    a_i             `fidelity_coefficient` (+1) and `queue_coefficient` (-1)
+    fidelity        the first entry of `estimates[job][m]` (`_estimate`, `estimated_fidelity`)
+    E               the second entry: run seconds (`estimators.processing_time`)
+    Q_m, Q_max      `queue[m]`, `q_max` (`max_queue_time` fixes it)
 """
 
 from __future__ import annotations
 
 from qsched.algorithms.common import queue_one_at_a_time
 from qsched.algorithms.estimators import (
-    compile_alone,
+    estimated_fidelity,
     fits,
-    is_calibrated,
     processing_time,
-    success_probability,
 )
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
@@ -78,6 +83,7 @@ class Ravi:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Send each job, in arrival order, to the machine of highest utility U(j, m)."""
         if not scheduler_job:
             return scheduler_job
 
@@ -110,10 +116,7 @@ class Ravi:
         for machine_name, machine in machines.items():
             if not fits(info, machine):
                 continue
-            fidelity = (
-                success_probability(compile_alone(info, machine), machine.quantum_machine.target)
-                if is_calibrated(machine) else 1.0
-            )
+            fidelity = estimated_fidelity(info, machine)
             options[machine_name] = (fidelity, processing_time(info, machine))
         if not options:
             raise ValueError(f"Ravi: job '{name}' fits no machine.")

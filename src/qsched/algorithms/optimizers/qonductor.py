@@ -40,6 +40,15 @@ Choices where the paper leaves a value open, or where this environment differs:
   error, since PreSchedulePhase already cuts or rejects such jobs.
 - Execution: one job at a time per QPU (the paper leaves multi-programming to future
   work), FIFO in input order within a QPU.
+
+Notation in the code (`_CycleProblem`, `pseudo_weight_choice`):
+    x              one row of pymoo's population matrix `X`: `X[p, i]` is job i's QPU
+                   (index into `qpus`); the chosen one is `x`
+    t_{k,q}        `exec_time[k, q]`;  1 - f_{i,q}: `error[i, q]`
+    w_q            `waiting[q]`: time assigned to QPU q by earlier cycles
+    q_i, s_q       `qubits[i]`, `capacity[q]`
+    f1, f2         the columns `objectives` returns (mean JCT, mean error)
+    P              `preference`;  cycle trigger: `cycle_size`
 """
 
 from __future__ import annotations
@@ -56,12 +65,10 @@ from pymoo.termination.default import DefaultMultiObjectiveTermination
 
 from qsched.algorithms.common import queue_one_at_a_time
 from qsched.algorithms.estimators import (
-    compile_alone,
+    estimated_fidelity,
     fits,
-    is_calibrated,
     processing_time,
     representative_circuit,
-    success_probability,
 )
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
@@ -134,6 +141,7 @@ class Qonductor:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Run NSGA-II per cycle of jobs and pick one schedule by pseudo-weights."""
         if not scheduler_job:
             return scheduler_job
 
@@ -152,7 +160,7 @@ class Qonductor:
             qubits = np.array([representative_circuit(scheduler_job[n].job_info).num_qubits for n in names])
             problem = _CycleProblem(exec_time, error, qubits, capacity, waiting.copy())
             x, front = self._optimise(problem)
-            for name, q in zip(names, x):
+            for name, q in zip(names, x, strict=True):
                 assignment[name] = qpus[int(q)]
                 waiting[int(q)] += exec_time[names.index(name), int(q)]
             self.cycles.append({
@@ -177,10 +185,7 @@ class Qonductor:
             for j in fitting:
                 machine = machines[qpus[j]]
                 exec_time[i, j] = processing_time(info, machine)
-                if is_calibrated(machine):
-                    error[i, j] = 1.0 - success_probability(compile_alone(info, machine), machine.quantum_machine.target)
-                else:
-                    error[i, j] = 0.0
+                error[i, j] = 1.0 - estimated_fidelity(info, machine)  # 0 without calibration
         return exec_time, error
 
     def _optimise(self, problem: _CycleProblem) -> tuple[np.ndarray, np.ndarray]:

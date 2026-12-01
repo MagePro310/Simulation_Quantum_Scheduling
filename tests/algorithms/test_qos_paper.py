@@ -1,14 +1,16 @@
 """QOS follows its paper and code: fidelity estimates per QPU, pairs bundled by
 compatibility on a shared best QPU, and the balanced scheduling score."""
 
+from itertools import pairwise
+
 import pytest
 from qiskit import QuantumCircuit
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 from qsched.algorithms.heuristics.qos import QOS, entanglement_ratio, parallelism
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
 
 def _job(name, qubits, benchmark="ghz"):
@@ -91,7 +93,7 @@ def test_jobs_on_one_qpu_run_one_unit_at_a_time():
     for machine in ("belem", "jakarta"):
         queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
         assert [j.dispatch_order for j in queue] == list(range(len(queue)))
-        for previous, current in zip(queue, queue[1:]):
+        for previous, current in pairwise(queue):
             assert any(dep is previous.job_info for dep in current.depends_on)
 
 

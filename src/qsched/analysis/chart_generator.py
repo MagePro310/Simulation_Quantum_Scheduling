@@ -78,7 +78,7 @@ def _plot_metric_bars(
     ax.set_axisbelow(True)
     ax.grid(axis="y", linestyle="--", alpha=0.5, zorder=0)
 
-    for bar, val in zip(bars, values):
+    for bar, val in zip(bars, values, strict=True):
         ax.annotate(
             format_value_for_display(val),
             xy=(bar.get_x() + bar.get_width() / 2, bar.get_height()),

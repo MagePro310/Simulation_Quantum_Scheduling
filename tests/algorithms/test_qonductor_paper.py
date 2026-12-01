@@ -1,14 +1,16 @@
 """Qonductor follows its paper: NSGA-II over job-to-QPU vectors minimising mean JCT and
 mean error (Eq. 1), then pseudo-weight selection by a user preference (Eq. 2)."""
 
+from itertools import pairwise
+
 import numpy as np
 import pytest
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 from qsched.algorithms.optimizers.qonductor import Qonductor, _CycleProblem, pseudo_weight_choice
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
 
 def _job(name, qubits, benchmark="ghz"):
@@ -66,7 +68,7 @@ def test_jobs_beyond_one_cycle_see_the_earlier_cycles_as_waiting_time():
     assert all(c["objectives"][0] > 0 for c in algorithm.cycles)
     for machine in ("belem", "jakarta"):
         queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
-        for previous, current in zip(queue, queue[1:]):
+        for previous, current in pairwise(queue):
             assert any(dep is previous.job_info for dep in current.depends_on)
 
 

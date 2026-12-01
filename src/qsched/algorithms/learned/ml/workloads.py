@@ -14,33 +14,15 @@ a trained model never sees an evaluation workload.
 from __future__ import annotations
 
 import contextlib
-import copy
 import io
 import itertools
 import random
-from pathlib import Path
-from qsched.paths import MATRIX_PATH
-from typing import Any, Iterable
+from collections.abc import Iterable
 
-import yaml
-
+from qsched.matrix import load_matrix, parse_seeds, workload_config
 
 TRAIN_SEEDS = range(10_000, 20_000)
 VALIDATION_SEEDS = range(20_000, 30_000)
-
-
-def load_matrix(path: str | Path = MATRIX_PATH) -> dict:
-    with open(path, encoding="utf-8") as handle:
-        return yaml.safe_load(handle)
-
-
-def _seeds(spec: Any) -> list[int]:
-    if isinstance(spec, list):
-        return [int(s) for s in spec]
-    if isinstance(spec, int):
-        return [spec]
-    low, high = (int(x) for x in str(spec).split("-"))
-    return list(range(low, high + 1))
 
 
 def evaluation_seeds(matrix: dict) -> set[int]:
@@ -49,7 +31,7 @@ def evaluation_seeds(matrix: dict) -> set[int]:
         seed
         for experiments in matrix["suites"].values()
         for experiment in experiments
-        for seed in _seeds(experiment["seeds"])
+        for seed in parse_seeds(experiment["seeds"])
     }
 
 
@@ -82,33 +64,6 @@ def scenario_specs(matrix: dict, max_machines: int | None = None, max_jobs: int 
     ]
 
 
-def workload_config(spec: dict, benchmark: str, seed: int, matrix: dict) -> dict:
-    """The SimulationConfig dict of one workload, with run_experiments.expand's bounds."""
-    from qsched.backends import get_fake_backend
-
-    defaults = matrix["defaults"]
-    machines = list(matrix["machine_sets"][spec["machines"]])
-    largest = max(get_fake_backend(name).num_qubits for name in machines)
-    options = matrix["benchmarks"].get(benchmark) or {}
-    low, high = spec["qubits"]
-    if options.get("max_qubits") == "fit":
-        high = min(high, largest)
-    elif options.get("max_qubits") is not None:
-        high = min(high, int(options["max_qubits"]))
-    low = min(low, high)
-    return {
-        "workload": {
-            "benchmark": benchmark,
-            "generator": {"num_jobs": spec["num_jobs"], "min_qubits": low, "max_qubits": high,
-                          "shots": defaults["shots"]},
-        },
-        "machines": machines,
-        "scheduling": copy.deepcopy(defaults["scheduling"]),
-        "execution": {**copy.deepcopy(defaults["execution"]), "seed": seed},
-        "batch": {"auto_compare": False},
-    }
-
-
 def sample_config(seed: int, matrix: dict, max_machines: int | None = None, max_jobs: int | None = None,
                   num_machines: int | None = None) -> dict:
     """Seed -> (scenario, family) uniformly over the matrix's, then its workload config."""
@@ -126,13 +81,31 @@ def build_workload(config: dict):
 
     Jobs the mandatory cut rejects (over the cut budget) are left out, as for every algorithm.
     """
+    from qsched.core.schedule_result import ResultOfSchedule
     from qsched.pipeline.input.input_phase import InputPhase
     from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
     from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
-    from qsched.core.schedule_result import ResultOfSchedule
 
-    with contextlib.redirect_stdout(io.StringIO()):
+    scheduling = config["scheduling"]
+    # The run's cut budget and cut type apply only inside this block, as in SchedulePhase
+    with contextlib.redirect_stdout(io.StringIO()), SchedulingCutterHelper.session(
+        max_subexperiments=scheduling["max_subexperiments"],
+        cut_type=scheduling.get("cut_type", "gate"),
+    ):
         jobs, machines = InputPhase(config=config).create_input(ResultOfSchedule())
-        SchedulingCutterHelper.max_subexperiments = config["scheduling"]["max_subexperiments"]
-        scheduler_job = PreSchedulePhase(config["scheduling"]["cutting_policy"]).execute(jobs, machines)
+        scheduler_job = PreSchedulePhase(scheduling["cutting_policy"]).execute(jobs, machines)
     return scheduler_job, machines
+
+
+def draw_workload(seed: int, **sample_kwargs) -> tuple[dict, dict, dict]:
+    """(config, scheduler jobs, machines) of workload `seed`; see `sample_config` for the limits."""
+    config = sample_config(seed, load_matrix(), **sample_kwargs)
+    jobs, machines = build_workload(config)
+    return config, jobs, machines
+
+
+def describe_workload(env, seed: int, config: dict, jobs: dict, machines: dict):
+    """Record which workload an episode environment holds (`env.workload`, read by the training logs)."""
+    env.workload = {"seed": seed, "benchmark": config["workload"]["benchmark"], "jobs": len(jobs),
+                    "machines": len(machines)}
+    return env

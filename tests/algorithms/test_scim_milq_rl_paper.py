@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
 from qsched.algorithms.learned.ml.scim_env import CUT, INFEASIBLE_TERMINATION, MOVE, SWAP, TERMINATE
+from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 
@@ -103,7 +103,7 @@ def test_rollout_returns_a_feasible_schedule_deterministically(policy_path):
     assert all(job.assigned_machine in machines for job in first.values())
     for machine in machines:
         orders = {}
-        for name, job in first.items():
+        for _name, job in first.items():
             if job.assigned_machine == machine:
                 orders.setdefault(job.dispatch_order, []).append(job.job_info.num_qubits)
         assert all(sum(widths) <= machines[machine].capacity for widths in orders.values())

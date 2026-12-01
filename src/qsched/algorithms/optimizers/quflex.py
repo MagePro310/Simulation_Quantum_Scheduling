@@ -58,15 +58,25 @@ Choices where the paper leaves a value open, or where this framework differs:
 - A group MILP that hits QGroup's time limit falls back to QGroup's greedy
   FastSchedule (QGroup's paper left those runs empty).
 - eta = 1.0 and the workload overhead d, as in this repository's QGroup.
+
+Notation in the code:
+    J, M         `current` (jobs, cut parents replaced by their subcircuits), `qmachines`
+    S            `plan` (a `QGroupPlan`, from `generate_schedule`)
+    TryCut(j)    `try_cut` -> sizes [a, n - a] (`_cheapest_cut`); `sub`: the `children` of `_cut`
+    N_slots      `free_slots(plan, qmachines, max(sizes))`; Q_max_sub = `max(sizes)`
+    G, d(g)      `groups` from `eq6_partition`, whose DP holds the Eq. (6) cost
+    T_j          `runtimes[j]`: QGroup's per-shot runtime, averaged over the machines j fits
+    T_finish(m)  `finish[machine.id]`; makespan of g on m: `sched.duration` (`_group_schedule`)
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from math import ceil, floor, isfinite, log
-from typing import Sequence
 
 import numpy as np
 
+from qsched.algorithms.estimators import processing_time
 from qsched.algorithms.optimizers.qgroup import (
     QGroup,
     QGroupAssignment,
@@ -78,11 +88,10 @@ from qsched.algorithms.optimizers.qgroup import (
     fast_schedule,
     schedule,
 )
-from qsched.algorithms.estimators import processing_time
 from qsched.algorithms.registry import register_algorithm
-from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 
 # What cutting writes on the parent job, undone when QuFlex rejects a tried cut
 _CUT_FIELDS = ("cutting_overhead", "cutting_context", "children_jobs")
@@ -160,6 +169,7 @@ class QuFlex(QGroup):
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Algorithm 1: schedule, cut the first job that fits idle slots, repeat while it helps."""
         if not scheduler_job:
             return scheduler_job
         current = dict(scheduler_job)
@@ -315,7 +325,7 @@ class QuFlex(QGroup):
         if not SchedulingCutterHelper.can_cut(job):
             return None
         info = job.job_info
-        n = info.num_qubits or info.circuit.num_qubits
+        n = info.width
         best = None
         for a in range(ceil(n / 2), n):
             plan = SchedulingCutterHelper.estimate_cut(job, [a, n - a])

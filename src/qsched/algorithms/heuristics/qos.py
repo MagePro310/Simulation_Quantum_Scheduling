@@ -48,18 +48,31 @@ Choices where paper and code leave a value open, or where this environment diffe
   (trivialConstFunction) has neither, and the fake backends have no crosstalk data.
 - Execution: one unit at a time per QPU, FIFO; a bundle's jobs share a dispatch order,
   so the engine runs them as one composite batch.
+
+Notation in the code:
+    matching list     `_Unit.matching`: (QPU, fidelity, run seconds), best fidelity first
+                      (`_estimate` for a job, `_bundle_matching` for a bundle)
+    unit              `_Unit`: one job or a bundle of two (`names`, `width`)
+    N, D, N_QPU       `num_qubits`, `depth()` of `long` / `short`, and `size` in `compatibility`
+    u_eff, ER_b, PA_b `u_eff`, `er_b`, `pa_b`;  alpha, beta, gamma: same names
+    qc                `compatibility(first, second, qpu)`; bundling threshold 0.75: `threshold`
+    buffer            `buffer_qubits`
+    c, b              `fid_weight`, `util_weight`
+    f_j, t_j, u_j     `f1`/`f2`, `t1`/`t2` (queue wait + 1 ns), `u1`/`u2` in `score`;
+                      queue wait per QPU: `wait[q]` (`_schedule`)
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import pairwise
 
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.common import merge_dependencies
+from qsched.algorithms.common import queue_batches
 from qsched.algorithms.estimators import (
-    compile_alone,
     compile_jobs,
+    estimated_fidelity,
     fits,
     is_calibrated,
     processing_time,
@@ -130,6 +143,7 @@ class QOS:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Estimate, bundle compatible pairs, then route each unit along its matching list."""
         if not scheduler_job:
             return scheduler_job
         self._machines = machines
@@ -158,10 +172,7 @@ class QOS:
         for qpu, machine in self._machines.items():
             if not fits(info, machine):
                 continue
-            fidelity = (
-                success_probability(compile_alone(info, machine), machine.quantum_machine.target)
-                if is_calibrated(machine) else 1.0
-            )
+            fidelity = estimated_fidelity(info, machine)
             options.append((qpu, fidelity, processing_time(info, machine)))
         if not options:
             raise ValueError(f"QOS: job '{name}' fits no QPU.")
@@ -204,29 +215,40 @@ class QOS:
         return self.alpha * u_eff + self.beta * er_b + self.gamma * pa_b
 
     def _multiprogram(self, names: list[str], matching) -> list[_Unit]:
-        position = {name: i for i, name in enumerate(names)}
+        """Bundle compatible pairs (most compatible first), then list the units in FIFO order."""
         bundled: dict[str, list[str]] = {}
         self.bundles = []
         if self.multiprogramming:
-            candidates = []
-            for i, first in enumerate(names):
-                for second in names[i + 1:]:
-                    qpu = matching[first][0][0]
-                    if matching[second][0][0] != qpu:
-                        continue
-                    capacity = self._machines[qpu].capacity
-                    if self._width(first) + self._width(second) + self.buffer_qubits > capacity:
-                        continue
-                    score = self.compatibility(first, second, qpu)
-                    if score >= self.threshold:
-                        candidates.append((score, first, second))
-            for score, first, second in sorted(candidates, key=lambda c: (-c[0], position[c[1]], position[c[2]])):
+            position = {name: i for i, name in enumerate(names)}
+            ranked = sorted(self._compatible_pairs(names, matching),
+                            key=lambda c: (-c[0], position[c[1]], position[c[2]]))
+            for _score, first, second in ranked:
                 if first in bundled or second in bundled:
                     continue
                 pair = [first, second]
                 bundled[first] = bundled[second] = pair
                 self.bundles.append((first, second))
+        return self._units(names, bundled, matching)
 
+    def _compatible_pairs(self, names: list[str], matching) -> list[tuple[float, str, str]]:
+        """(qc, first, second) for pairs sharing a best QPU that fit it with the buffer and
+        reach the threshold."""
+        candidates = []
+        for i, first in enumerate(names):
+            for second in names[i + 1:]:
+                qpu = matching[first][0][0]
+                if matching[second][0][0] != qpu:
+                    continue
+                capacity = self._machines[qpu].capacity
+                if self._width(first) + self._width(second) + self.buffer_qubits > capacity:
+                    continue
+                score = self.compatibility(first, second, qpu)
+                if score >= self.threshold:
+                    candidates.append((score, first, second))
+        return candidates
+
+    def _units(self, names: list[str], bundled: dict[str, list[str]], matching) -> list[_Unit]:
+        """One unit per bundle or unbundled job, at the position of its first job."""
         units, seen = [], set()
         for name in names:
             if name in seen:
@@ -261,7 +283,7 @@ class QOS:
         self.placement = {}
         for unit in units:
             chosen = unit.matching[-1]
-            for current, candidate in zip(unit.matching, unit.matching[1:]):
+            for current, candidate in pairwise(unit.matching):
                 if self.score(current, candidate, wait, unit.width) <= 0:
                     chosen = current
                     break
@@ -273,12 +295,6 @@ class QOS:
         return queues
 
     def _apply(self, queues: dict[str, list[_Unit]]) -> None:
+        """Each unit (a job or a bundle) is one batch on its QPU, in queue order."""
         for qpu, units in queues.items():
-            previous: list[JobInfo] = []
-            for order, unit in enumerate(units):
-                for name in unit.names:
-                    job = self._jobs[name]
-                    job.assigned_machine = qpu
-                    job.dispatch_order = order
-                    job.depends_on = merge_dependencies(job.depends_on or [], previous)
-                previous = [self._info(name) for name in unit.names]
+            queue_batches(self._jobs, qpu, (unit.names for unit in units))

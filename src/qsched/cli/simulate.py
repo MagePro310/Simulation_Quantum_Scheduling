@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from qsched.algorithms.registry import list_algorithms
+from qsched.log import add_quiet_option, apply_quiet_option
 from qsched.pipeline.runner import run_pipeline
 
 
@@ -48,7 +49,9 @@ def main() -> int:
         default=None,
         help="Optional custom path to export Gantt chart image",
     )
+    add_quiet_option(parser)
     args = parser.parse_args()
+    apply_quiet_option(args)
 
     if args.list:
         print("Registered scheduling algorithms:")

@@ -7,9 +7,9 @@ its jobs one at a time (each depends on the previous one), so LPT never co-locat
 from dataclasses import dataclass
 
 from qsched.algorithms.common import estimate_job_duration, merge_dependencies
+from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qsched.algorithms.registry import register_algorithm
 
 
 @dataclass
@@ -45,9 +45,6 @@ class LPT:
     Inputs are assumed to be valid, with every job fitting at least one machine.
     """
 
-    def __init__(self, **kwargs):
-        pass
-
     def execute(
         self,
         scheduler_job: dict[str, SchedulerJobInfo],
@@ -82,12 +79,8 @@ class LPT:
         job_durations: dict[str, float] = {}
         job_qubits: dict[str, int] = {}
         for job_name, job in scheduler_job.items():
-            job_durations[job_name] = self._estimated_duration(job)
-            job_info = job.job_info
-            if job_info.num_qubits is not None:
-                job_qubits[job_name] = job_info.num_qubits
-            else:
-                job_qubits[job_name] = job_info.circuit.num_qubits
+            job_durations[job_name] = estimate_job_duration(job)
+            job_qubits[job_name] = job.job_info.width
 
         # 2. Longest first: sort jobs by duration in descending order.
         jobs_longest_first = sorted(
@@ -154,7 +147,7 @@ class LPT:
 
                 # Each job waits for the previous job on this machine.
                 if previous_job is not None:
-                    job.depends_on = self._merge_dependencies(
+                    job.depends_on = merge_dependencies(
                         job.depends_on or [], [previous_job]
                     )
                 else:
@@ -162,16 +155,3 @@ class LPT:
                     job.depends_on = job.depends_on or []
 
                 previous_job = job.job_info
-
-    @staticmethod
-    def _estimated_duration(job: SchedulerJobInfo) -> float:
-        """Estimate duration using default shots and a minimum depth of one."""
-        return estimate_job_duration(job)
-
-    @staticmethod
-    def _merge_dependencies(
-        existing_dependencies: list[JobInfo | None],
-        previous_jobs: list[JobInfo],
-    ) -> list[JobInfo | None]:
-        """Keep dependency order and deduplicate by identity, not dataclass values."""
-        return merge_dependencies(existing_dependencies, previous_jobs)

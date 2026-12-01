@@ -52,6 +52,17 @@ Choices made here, all constructor parameters:
   the slot (the last slot may grow), else it opens a new slot after the last one; it
   takes the earliest such start. Qubit connectivity is left to the engine's layout.
   Slots become batches: dispatch order = slot index, each slot waits for the previous.
+
+Notation in the code (`_score`, `_estimate`, `_assign`):
+    plan p, score(p)       `_Plan` (`kind` "A", "B" or "C"), `_Plan.score`
+    W + X                  `time_term`: max over used QPUs of `first_start[q] + per_shot[q]`
+    X, F_hat               the first and second values of `_estimate(info, q)`;
+                           a plan's F_hat: `quality`
+    F_p, n_l, k            `fragmentation`, `labels`, `cuts`;  C_p: `coordination`
+    w_T, w_F, w_C, w_Q     same names, as are `delta_F`, `delta_w`, `delta_C`, `w_qual`, `top_k`
+    eps_1q, eps_2q         `self._errors[qpu]`;  n_1q, n_2q: `gate_counts(compiled)`
+    Alg. 1                 c(l, q): `cost[(n, q)]` (full run seconds);  lambda_q: `load[q]`;
+                           kappa'_q: `room[q]`
 """
 
 from __future__ import annotations
@@ -60,7 +71,7 @@ import itertools
 import math
 from dataclasses import dataclass, field
 
-from qsched.algorithms.common import merge_dependencies
+from qsched.algorithms.common import queue_batches
 from qsched.algorithms.estimators import (
     UNCALIBRATED_LAYER_TIME,
     compile_alone,
@@ -72,10 +83,9 @@ from qsched.algorithms.estimators import (
     representative_circuit,
 )
 from qsched.algorithms.registry import register_algorithm
-from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-
+from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 
 # Fields cutting writes on the parent job (cutter_pipeline.py)
 _CUT_FIELDS = ("cutting_overhead", "cutting_context", "children_jobs")
@@ -161,6 +171,7 @@ class ResourceAware:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Choose plan A, B or C for each job in FIFO order and reserve its batch slots."""
         if not scheduler_job:
             return scheduler_job
         self._machines = machines
@@ -228,32 +239,46 @@ class ResourceAware:
     # ------------------------------------------------------------------
 
     def _choose_plan(self, unit: str, members: dict[str, SchedulerJobInfo], timeline: _Timeline) -> _Plan:
-        qpus = list(self._machines)
-        candidates: list[_Plan] = []
-
+        """Alg. 3: every feasible plan A, then B, then C; the lowest score wins (first on ties)."""
         whole = unit in members and members[unit].job_info.parent_job is None
-        if whole:
-            info = members[unit].job_info
-            for q in qpus:
-                if fits(info, self._machines[q]):
-                    candidates.append(self._score(unit, "A", [(unit, q)], members, timeline, cuts=0, children=None))
+        candidates = self._plans_a(unit, members, timeline) if whole else []
 
         pieces, cuts, children = self._partition(unit, members, whole)
         if pieces is not None:
-            for q in qpus:  # Plan B
-                if all(fits(pieces[n].job_info, self._machines[q]) for n in pieces):
-                    placement = [(n, q) for n in pieces]
-                    candidates.append(self._score(unit, "B", placement, pieces, timeline, cuts, children))
-            ranked = sorted(qpus, key=timeline.available_at)[: self.top_k]
-            for size in range(2, len(ranked) + 1):  # Plan C
-                for subset in itertools.combinations(ranked, size):
-                    placement = self._assign(pieces, list(subset))
-                    if placement is not None:
-                        candidates.append(self._score(unit, "C", placement, pieces, timeline, cuts, children))
+            candidates += self._plans_b(unit, pieces, timeline, cuts, children)
+            candidates += self._plans_c(unit, pieces, timeline, cuts, children)
 
         if not candidates:
             raise ValueError(f"ResourceAware: no feasible plan for job '{unit}'.")
         return min(candidates, key=lambda plan: plan.score)
+
+    def _plans_a(self, unit, members, timeline: _Timeline) -> list[_Plan]:
+        """Plan A on every QPU the uncut job fits."""
+        info = members[unit].job_info
+        return [
+            self._score(unit, "A", [(unit, q)], members, timeline, cuts=0, children=None)
+            for q in self._machines if fits(info, self._machines[q])
+        ]
+
+    def _plans_b(self, unit, pieces, timeline: _Timeline, cuts, children) -> list[_Plan]:
+        """Plan B on every QPU all the pieces fit, run one after another."""
+        plans = []
+        for q in self._machines:
+            if all(fits(pieces[n].job_info, self._machines[q]) for n in pieces):
+                placement = [(n, q) for n in pieces]
+                plans.append(self._score(unit, "B", placement, pieces, timeline, cuts, children))
+        return plans
+
+    def _plans_c(self, unit, pieces, timeline: _Timeline, cuts, children) -> list[_Plan]:
+        """Plan C on every subset (2 or more) of the top-k QPUs by availability (Alg. 1 placement)."""
+        plans = []
+        ranked = sorted(self._machines, key=timeline.available_at)[: self.top_k]
+        for size in range(2, len(ranked) + 1):
+            for subset in itertools.combinations(ranked, size):
+                placement = self._assign(pieces, list(subset))
+                if placement is not None:
+                    plans.append(self._score(unit, "C", placement, pieces, timeline, cuts, children))
+        return plans
 
     def _partition(self, unit, members, whole):
         """Subcircuits of the job, its cut count, and the new subcircuits if it was cut here."""
@@ -351,11 +376,4 @@ class ResourceAware:
     def _apply(scheduled: dict[str, SchedulerJobInfo], timeline: _Timeline) -> None:
         """Each slot becomes one batch: dispatch order = slot index, behind the previous slot."""
         for qpu, slots in timeline.slots.items():
-            previous: list[JobInfo] = []
-            for order, slot in enumerate(slots):
-                for name in slot.members:
-                    job = scheduled[name]
-                    job.assigned_machine = qpu
-                    job.dispatch_order = order
-                    job.depends_on = merge_dependencies(job.depends_on or [], previous)
-                previous = [scheduled[name].job_info for name in slot.members]
+            queue_batches(scheduled, qpu, (slot.members for slot in slots))

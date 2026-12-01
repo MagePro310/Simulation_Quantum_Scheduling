@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.utils.timing import estimate_job_duration
 
@@ -48,4 +50,23 @@ def queue_one_at_a_time(scheduler_job: dict[str, SchedulerJobInfo], assignment: 
         order[machine] = job.dispatch_order + 1
 
 
-__all__ = ["arrival_order", "estimate_job_duration", "merge_dependencies", "queue_one_at_a_time"]
+def queue_batches(
+    scheduler_job: dict[str, SchedulerJobInfo], machine: str, batches: Iterable[Iterable[str]]
+) -> None:
+    """Queue batches of jobs on one machine, to run one batch after another.
+
+    The jobs of a batch share a dispatch order (the batch's index) and may run together;
+    each waits for every job of the previous batch. Existing dependencies are kept.
+    """
+    previous: list[JobInfo] = []
+    for order, batch in enumerate(batches):
+        names = list(batch)
+        for name in names:
+            job = scheduler_job[name]
+            job.assigned_machine = machine
+            job.dispatch_order = order
+            job.depends_on = merge_dependencies(job.depends_on or [], previous)
+        previous = [scheduler_job[name].job_info for name in names]
+
+
+__all__ = ["arrival_order", "estimate_job_duration", "merge_dependencies", "queue_batches", "queue_one_at_a_time"]

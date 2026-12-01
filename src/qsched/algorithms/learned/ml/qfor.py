@@ -26,6 +26,15 @@ Choices where the paper leaves a value open:
   "circuit structure", the two-qubit share of the gates. QNode features: queue length,
   next available time (the paper's), qubits, mean one- and two-qubit gate error and
   duration (its QNode tuple, Eq. 2). Padding QNodes are all zeros.
+
+Notation in the code (`QFOREnv.fidelity_score`, `success_reward`):
+    F_ij              `d["fidelity"][machine]` (`d` = the task's data, from `QFOR.make_env`)
+    F'_ij             `expected`, from `e1_bar`, `e2_bar` and the compiled counts g1, g2
+    R_rf, R_cb, R_rb  `relative`, `complexity`, `rank`
+    w_d, w_g          `complexity_weights`;  D_max, G_max: `DEPTH_BOUND`, `GATE_BOUND`
+    0.8, 0.1, 0.1     `weights` (a1, a2, a3);  F_score: `fidelity_score(task, machine)`
+    T_ij              wait + duration in `success_reward`;  T_bound: `time_bound`
+    beta, P_fail      `beta`, `p_fail`
 """
 
 from __future__ import annotations
@@ -57,6 +66,7 @@ class QFOREnv(PlacementEnv):
         super().__init__(tasks, len(nodes), max_machines, max_attempts)
 
     def observation(self, task: int) -> np.ndarray:
+        """Task features and every QNode's, in [0, 1] (Eq. 14)."""
         d = self.tasks[task].data
         gates = d["g1"] + d["g2"]
         task_part = [
@@ -72,6 +82,7 @@ class QFOREnv(PlacementEnv):
         return np.clip(np.concatenate([task_part, node_part.ravel()]), 0.0, 1.0)
 
     def fidelity_score(self, task: int, machine: int) -> float:
+        """F_score of the task on the machine (Eqs. 4-7)."""
         d = self.tasks[task].data
         fidelity = d["fidelity"][machine]
         g1, g2 = d["compiled_counts"][machine]
@@ -86,25 +97,26 @@ class QFOREnv(PlacementEnv):
         return a1 * relative + a2 * complexity + a3 * rank
 
     def success_reward(self, task, machine, wait, duration) -> float:
+        """F_score - beta T / T_bound (Eq. 17)."""
         return self.fidelity_score(task, machine) - self.beta * (wait + duration) / self.time_bound
 
     def failure_reward(self, task) -> float:
+        """P_fail, for a QNode that cannot hold the task."""
         return self.p_fail
 
 
 def workload_env(seed: int, max_machines: int = 6, max_jobs: int | None = None, beta: float = 0.5,
-                 max_attempts: int = 10) -> QFOREnv:
-    """The QFOR episode of training or validation workload `seed` (see `workloads.py`)."""
+                 max_attempts: int = 10) -> QFOREnv | None:
+    """The QFOR episode of training or validation workload `seed` (see `workloads.py`);
+    None if the mandatory cut rejected every job."""
+    from qsched.algorithms.learned.ml.workloads import describe_workload, draw_workload
     from qsched.algorithms.learned.qfor import QFOR
-    from qsched.algorithms.learned.ml.workloads import build_workload, load_matrix, sample_config
 
-    config = sample_config(seed, load_matrix(), max_machines=max_machines, max_jobs=max_jobs)
-    jobs, machines = build_workload(config)
-    env = QFOR(beta=beta, max_attempts=max_attempts).make_env(jobs, machines, max_machines) if jobs else None
-    if env is not None:
-        env.workload = {"seed": seed, "benchmark": config["workload"]["benchmark"], "jobs": len(jobs),
-                        "machines": len(machines)}
-    return env
+    config, jobs, machines = draw_workload(seed, max_machines=max_machines, max_jobs=max_jobs)
+    if not jobs:
+        return None
+    env = QFOR(beta=beta, max_attempts=max_attempts).make_env(jobs, machines, max_machines)
+    return describe_workload(env, seed, config, jobs, machines)
 
 
 def load_policy(path: str | Path):

@@ -14,8 +14,11 @@ makes on its own (optional cuts) happen later, inside the algorithm.
 from typing import Any
 
 from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.log import get_logger
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
+
+logger = get_logger(__name__)
 
 
 class PreSchedulePhase:
@@ -70,7 +73,7 @@ class PreSchedulePhase:
                 # cut whose subcircuits fit max_capacity
                 sub_jobs = SchedulingCutterHelper.cut_to_fit(job_info, max_capacity, cluster_sizes=cluster_sizes)
             except CutBudgetExceeded as reason:
-                print(f"  -> Rejected: {reason}")
+                logger.warning(f"  -> Rejected: {reason}")
                 self.rejected[job_name] = (job_info, f"uncuttable: {reason}")
                 continue
             scheduler_job.update(sub_jobs)

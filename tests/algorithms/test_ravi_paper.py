@@ -1,13 +1,15 @@
 """Ravi follows its paper: per job, the machine maximising a signed sum of predicted
 fidelity and queue time (Sec. V-C), with the Only-Fid and Only-WT baselines."""
 
+from itertools import pairwise
+
 import pytest
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 from qsched.algorithms.heuristics.ravi import Ravi
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
 
 def _job(name, qubits, benchmark="ghz"):
@@ -63,7 +65,7 @@ def test_jobs_wider_than_a_machine_go_where_they_fit_and_run_one_at_a_time():
     assert result["wide"].assigned_machine == "jakarta"
     for machine in ("belem", "jakarta"):
         queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
-        for previous, current in zip(queue, queue[1:]):
+        for previous, current in pairwise(queue):
             assert any(dep is previous.job_info for dep in current.depends_on)
 
 

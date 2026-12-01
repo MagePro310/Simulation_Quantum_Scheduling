@@ -18,11 +18,14 @@ from typing import Any
 
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.schedule_result import ResultOfSchedule
+from qsched.log import get_logger
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import (
     DEFAULT_MAX_SUBEXPERIMENTS,
     SchedulingCutterHelper,
 )
 from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
+
+logger = get_logger(__name__)
 
 
 class SchedulePhase:
@@ -34,7 +37,6 @@ class SchedulePhase:
         exceed_cutting_policy: str = "greedy",
         max_subexperiments: int | None = DEFAULT_MAX_SUBEXPERIMENTS,
         cut_type: str = "gate",
-        **kwargs,
     ):
         self.algorithm = algorithm
         self.exceed_cutting_policy = exceed_cutting_policy.lower()
@@ -73,7 +75,7 @@ class SchedulePhase:
             pre_cut_time = cut_session.generation_seconds
 
             # 2. Algorithm setup (loading trained models), outside the latency clock
-            print(f"Executing scheduling algorithm: {type(self.algorithm).__name__}")
+            logger.info(f"Executing scheduling algorithm: {type(self.algorithm).__name__}")
             capture_result_schedule.setup_time = self._prepare_algorithm(machines)
 
             # 3. The algorithm's decisions, timed
@@ -115,7 +117,7 @@ class SchedulePhase:
             if self.algorithm:
                 scheduler_job = self.algorithm.execute(scheduler_job, machines)
             elapsed = time.perf_counter() - start_time
-        print(held_output.getvalue(), end="")
+        print(held_output.getvalue(), end="")  # noqa: T201 - replays the algorithm's own output
         return scheduler_job, elapsed
 
     def _capture(

@@ -51,10 +51,17 @@ Choices where the paper leaves a value open or assumes a setting this benchmark 
 - Solver: HiGHS via scipy.optimize.milp (the paper uses CPLEX), `time_limit` seconds per
   ILP. If the first ILP finds no solution in time, tau* comes from LPT on the t units.
 - Order on a device: arrival, then input order (the paper gives none).
+
+Notation in the code (`execute`; note the device index is `k`, the paper's j):
+    i, j           job index into `names`, device index `k` into `machine_names`
+    H_i            the pairs (i, k) of `pairs`: devices job i fits
+    X_ij           `chosen[p]` for pair p = (i, k), from `_place`
+    eta_i, t_i     `eta[i]`, `t[i]` (`level_time` with `t1`, `t2`);  eta_i t_i = `weight[i]`
+    tau_j          `tau` (one bound for every device); tau* from `_min_tau`, then `tau_slack`
+    Q_ij           `score[p]` (`_score`);  A_i: `areas[i]` (`area`, normalised)
 """
 
 from __future__ import annotations
-
 
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
@@ -62,9 +69,9 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 from qsched.algorithms.common import arrival_order, queue_one_at_a_time
 from qsched.algorithms.estimators import compile_alone, fits, is_calibrated, representative_circuit, success_probability
 from qsched.algorithms.registry import register_algorithm
-from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 from qsched.utils.timing import num_circuit_runs
 
 _NOT_GATES = {"measure", "barrier", "delay", "reset"}
@@ -121,6 +128,7 @@ class NoTaDS:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Cut every eligible job in two, then place every piece by the noise-score ILP."""
         if not scheduler_job:
             return scheduler_job
         jobs = scheduler_job
@@ -156,7 +164,7 @@ class NoTaDS:
 
         assignment = {}
         self.decisions = {}
-        for (i, k), value, q in zip(pairs, chosen, score):
+        for (i, k), value, q in zip(pairs, chosen, score, strict=True):
             if value > 0.5:
                 assignment[names[i]] = machine_names[k]
                 self.decisions[names[i]] = {"machine": machine_names[k], "score": float(q),

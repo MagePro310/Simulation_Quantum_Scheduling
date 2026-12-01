@@ -9,12 +9,11 @@ import sys
 import numpy as np
 import pytest
 
-from qsched.paths import PROJECT_ROOT as ROOT
 from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
 from qsched.algorithms.learned.ml.fidelity_dataset import device_names, label, matrix_devices, stratified_split
 from qsched.algorithms.learned.ml.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
+from qsched.paths import PROJECT_ROOT as ROOT
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
-
 
 
 def test_labels_are_eq1_on_devices_the_circuit_fits():

@@ -7,21 +7,22 @@ all parameters from YAML/JSON and ensuring identical environments across all alg
 from __future__ import annotations
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor, TimeoutError
 import csv
-from datetime import datetime, timezone
 import json
-from pathlib import Path
 import sys
+from concurrent.futures import ProcessPoolExecutor, TimeoutError
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from qsched.core.simulation_config import SimulationConfig
+from qsched.log import add_quiet_option, apply_quiet_option
 from qsched.paths import PROJECT_ROOT
 
 
 def get_batch_timestamp() -> str:
     """Return current UTC timestamp with microseconds."""
-    return datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
+    return datetime.now(UTC).strftime("%Y%m%d_%H%M%S_%f")
 
 
 def _worker_task(algo_name: str, config: dict[str, Any]) -> dict[str, Any]:
@@ -173,7 +174,9 @@ def main() -> int:
         default=None,
         help="Path to YAML/JSON simulation config file (default: configs/default_batch.yaml if present)",
     )
+    add_quiet_option(parser)
     args = parser.parse_args()
+    apply_quiet_option(args)
 
     config = SimulationConfig.resolve(args.config)
     config_dict = config.to_dict()
@@ -193,9 +196,9 @@ def main() -> int:
     with ProcessPoolExecutor(max_workers=1) as executor:
         for run_index, algo_name in enumerate(algorithms_to_run, start=1):
             print(f"\n[{run_index}/{len(algorithms_to_run)}] Running {algo_name}...")
-            start_time = datetime.now(timezone.utc).isoformat()
+            start_time = datetime.now(UTC).isoformat()
             result_data, status, error = _run_in_worker(executor, algo_name, config_dict, timeout)
-            end_time = datetime.now(timezone.utc).isoformat()
+            end_time = datetime.now(UTC).isoformat()
 
             print(f"  Status: {status}")
             if error:

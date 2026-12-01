@@ -5,7 +5,8 @@ orchestrator and batch executors focused purely on scheduling logic.
 """
 
 from typing import Any
-from qsched.core.job import ExecutionResult
+
+from qsched.core.job import ExecutionResult, JobStatus
 
 
 class ConsoleTimelineReporter:
@@ -22,11 +23,11 @@ class ConsoleTimelineReporter:
         machine_states: dict[str, Any],
     ) -> None:
         """Print current execution timeline status card."""
-        if not any(r.status in {"PENDING", "RUNNING"} for r in results.values()):
+        if not any(r.status in {JobStatus.PENDING, JobStatus.RUNNING} for r in results.values()):
             return
 
         print(f"\n┌─ Time: {now:.3f}s ─────────────────────────────────────")
-        if pending := [name for name, r in results.items() if r.status == "PENDING"]:
+        if pending := [name for name, r in results.items() if r.status == JobStatus.PENDING]:
             print(f"│ Queue    : {', '.join(pending)}")
 
         for machine_name, state in machine_states.items():
@@ -61,6 +62,7 @@ class SilentTimelineReporter:
     """Silent reporter that suppresses console output (ideal for high-throughput batch benchmarks)."""
 
     def print_start(self) -> None:
+        """Print nothing."""
         pass
 
     def print_timeline_status(
@@ -69,6 +71,7 @@ class SilentTimelineReporter:
         results: dict[str, ExecutionResult],
         machine_states: dict[str, Any],
     ) -> None:
+        """Print nothing."""
         pass
 
     def print_dispatch(
@@ -78,6 +81,7 @@ class SilentTimelineReporter:
         shots: int,
         is_cut: bool = False,
     ) -> None:
+        """Print nothing."""
         pass
 
     def print_completion(
@@ -86,5 +90,6 @@ class SilentTimelineReporter:
         execution_time: float,
         fidelity: Any,
     ) -> None:
+        """Print nothing."""
         pass
 

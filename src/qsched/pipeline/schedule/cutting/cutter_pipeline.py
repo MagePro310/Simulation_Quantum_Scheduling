@@ -2,16 +2,15 @@
 
 import itertools
 import math
+from collections import Counter
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 from qiskit import QuantumCircuit
-from qiskit.quantum_info import PauliList
-from collections import Counter
-
 from qiskit.circuit import Qubit
+from qiskit.quantum_info import PauliList
 from qiskit_addon_cutting import (
     DeviceConstraints,
     OptimizationParameters,
@@ -23,8 +22,8 @@ from qiskit_addon_cutting import (
 from qiskit_addon_cutting.instructions import Move
 from qiskit_addon_cutting.qpd import TwoQubitQPDGate
 
-from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded, CutPlan, plan_cut
 from qsched.core.job import JobInfo
+from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded, CutPlan, plan_cut
 
 
 def _label_name(index: int) -> str:
@@ -202,18 +201,6 @@ class CircuitCutter:
             return None
         return plan_cut(clean_circuit, partition_sizes)
 
-    def estimate_overhead_by_partition_sizes(
-        self,
-        parent_job: JobInfo,
-        partition_sizes: list[int],
-    ) -> float:
-        """Sampling overhead of the cheapest cut for these sizes (0.0 if not cuttable).
-
-        Fast, lightweight method allowing algorithms to evaluate cutting costs before deciding.
-        """
-        plan = self.plan_by_partition_sizes(parent_job, partition_sizes)
-        return plan.overhead if plan is not None else 0.0
-
     # -------------------------------------------------------------------------
     # Cuts that only need every subcircuit to fit a width (gate, wire or both)
     # -------------------------------------------------------------------------
@@ -390,7 +377,7 @@ class CircuitCutter:
             Full quasi-probability distribution reconstruction and Hellinger fidelity computation
             require the complete computational Z-basis expectations (all 2^n Pauli strings) to perform
             the inverse Walsh-Hadamard transform. For cost estimation without reconstruction, use
-            `estimate_overhead_by_partition_sizes` which skips observable generation entirely.
+            `plan_by_partition_sizes`, which skips observable generation entirely.
         """
         all_z_strings = ["".join(s) for s in itertools.product(["I", "Z"], repeat=num_qubits)]
         return PauliList(all_z_strings), all_z_strings

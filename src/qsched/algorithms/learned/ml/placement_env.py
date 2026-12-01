@@ -16,22 +16,27 @@ cluster is an unusable QNode (a failure).
 from __future__ import annotations
 
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
+from qsched.algorithms.common import queue_one_at_a_time
+
 
 @dataclass
 class PlacementTask:
+    """One task to place: its name, run time per machine (None if it does not fit) and features."""
     name: str
     exec_time: list[float | None]  # per machine of the cluster, None where it does not fit
     data: dict[str, Any] = field(default_factory=dict)  # algorithm-specific estimates
 
 
 class PlacementEnv(gym.Env):
+    """Gym environment placing one task per step on a QNode; subclasses add rewards and features."""
     metadata: dict[str, Any] = {"render_modes": []}
     obs_dim: int = 0
 
@@ -48,6 +53,7 @@ class PlacementEnv(gym.Env):
     # ------------------------------------------------------------------
 
     def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):
+        """Start an episode: every task queued, every QNode free at time 0."""
         super().reset(seed=seed)
         self.queue = deque(range(len(self.tasks)))
         self.attempts = [0] * len(self.tasks)
@@ -59,9 +65,11 @@ class PlacementEnv(gym.Env):
 
     @property
     def current(self) -> int | None:
+        """Index of the task to place next, or None once all are placed."""
         return self.queue[0] if self.queue else None
 
     def valid(self, task: int, machine: int) -> bool:
+        """Whether the machine exists in the cluster and can hold the task."""
         return 0 <= machine < self.num_machines and self.tasks[task].exec_time[machine] is not None
 
     def fallback(self, task: int) -> int:
@@ -70,6 +78,7 @@ class PlacementEnv(gym.Env):
         return min(fitting, key=lambda m: (self.free_at[m], m))
 
     def step(self, action):
+        """Place the current task on the chosen QNode, or requeue it if that QNode cannot hold it."""
         machine = int(action)
         task = self.queue[0]
         if not self.valid(task, machine):
@@ -96,12 +105,15 @@ class PlacementEnv(gym.Env):
     # ------------------------------------------------------------------ subclass hooks
 
     def observation(self, task: int) -> np.ndarray:
+        """Feature vector of the task to place and the cluster (subclass hook)."""
         raise NotImplementedError
 
     def success_reward(self, task: int, machine: int, wait: float, duration: float) -> float:
+        """Reward for placing the task (subclass hook)."""
         raise NotImplementedError
 
     def failure_reward(self, task: int) -> float:
+        """Reward for choosing a QNode that cannot hold the task (subclass hook)."""
         raise NotImplementedError
 
 
@@ -118,3 +130,21 @@ def run_policy(env: PlacementEnv, act: Callable[[np.ndarray], int]) -> list[str]
             forced.append(env.tasks[task].name)
         observation, *_ = env.step(action)
     return forced
+
+
+def schedule_with_policy(
+    env: PlacementEnv,
+    act: Callable[[np.ndarray], int],
+    machine_names: list[str],
+    scheduler_job: dict,
+) -> tuple[list[str], dict[str, int]]:
+    """Run the policy on the episode and queue each job, one at a time, on its machine.
+
+    Jobs are queued in placement order (`queue_one_at_a_time`). Returns
+    (names of the tasks forced to `env.fallback`, placement attempts per task name).
+    """
+    forced = run_policy(env, act)
+    attempts = {env.tasks[i].name: env.attempts[i] for i in range(len(env.tasks))}
+    assignment = {env.tasks[task].name: machine_names[machine] for task, machine, _, _ in env.placements}
+    queue_one_at_a_time(scheduler_job, assignment)
+    return forced, attempts

@@ -71,6 +71,16 @@ differs:
 - The best solution is only replaced by a feasible one; elite and diverse members may be
   infeasible, as in the paper.
 - A cut over `scheduling.max_subexperiments` leaves the job whole in that scheme.
+
+Notation in the code:
+    job i        a proxy id `pid`: `self._proxies[pid]`, a whole job or a planned subcircuit
+    p(i, m)      `_Proxy.times[m]` (`_time(pid, m)`), None where i does not fit m
+    rho_i        `_Proxy.priority`;  alpha: `alpha`;  depth ratio (Eq. 3): `_Proxy.depth_ratio`
+    schedule     `_Schedule.machines[m][b]`: the proxy ids of timeslot b on machine m
+    c_i          `start + t` in `_cost`;  P_m, P_max: `_cost(schedule)` -> (P_max, [P_m])
+    l(m)         not represented: always 0
+    b_i, d       timeslot index `slot_index` and distance (Eqs. 9-10) in `_most_diverse`
+    N, k         `num_iterations`, `num_elite_solutions`
 """
 
 from __future__ import annotations
@@ -80,13 +90,13 @@ from dataclasses import dataclass
 import numpy as np
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.common import merge_dependencies
+from qsched.algorithms.common import queue_batches
 from qsched.algorithms.estimators import fits, processing_time
 from qsched.algorithms.registry import register_algorithm
-from qsched.pipeline.schedule.cutting.cutter_pipeline import _label_name
-from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.pipeline.schedule.cutting.cutter_pipeline import _label_name
+from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 
 SCHEMES = ("greedy", "even", "random", "choice", "fixed")
 AGGREGATIONS = ("max", "sum")
@@ -166,6 +176,7 @@ class SCIM_MILQ_Meta:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Scatter search from the cut-seeded FFD population; run the best schedule's timeslots."""
         if not scheduler_job:
             return scheduler_job
         self._setup(machines)
@@ -245,7 +256,7 @@ class SCIM_MILQ_Meta:
         times = tuple(processing_time(info, machines[m]) if fits(info, machines[m]) else None for m in self._machine_names)
         if all(t is None for t in times):
             raise ValueError(f"SCIM_MILQ_Meta: job '{name}' fits no machine.")
-        width = info.num_qubits or info.circuit.num_qubits
+        width = info.width
         return self._register((name,), _Proxy(name, width, times, float(info.priority or 1), name))
 
     def _sizes(self, scheme: str, job: SchedulerJobInfo) -> list[int] | None:
@@ -253,7 +264,7 @@ class SCIM_MILQ_Meta:
         info = job.job_info
         if not SchedulingCutterHelper.can_cut(job):
             return None
-        n = info.num_qubits or info.circuit.num_qubits
+        n = info.width
         largest = max(self._capacity)
         if scheme == "greedy":
             sizes = self._big_to_small(n) if n > largest else [n]
@@ -374,7 +385,7 @@ class SCIM_MILQ_Meta:
             start, total = 0.0, 0.0
             for slot in slots:
                 times = [self._time(pid, m) for pid in slot]
-                for pid, t in zip(slot, times):
+                for pid, t in zip(slot, times, strict=True):
                     value = (start + t) * self._proxies[pid].priority * self.alpha
                     total = total + value if self.aggregation == "sum" else max(total, value)
                 start += max(times, default=0.0)
@@ -530,14 +541,8 @@ class SCIM_MILQ_Meta:
             result.update(children)
 
         for m, slots in enumerate(best.machines):
-            previous: list[JobInfo] = []
-            for order, slot in enumerate(slots):
-                for pid in slot:
-                    job = result[self._proxies[pid].name]
-                    job.assigned_machine = self._machine_names[m]
-                    job.dispatch_order = order
-                    job.depends_on = merge_dependencies(job.depends_on or [], previous)
-                previous = [result[self._proxies[pid].name].job_info for pid in slot]
+            batches = ([self._proxies[pid].name for pid in slot] for slot in slots)
+            queue_batches(result, self._machine_names[m], batches)
         return result
 
 

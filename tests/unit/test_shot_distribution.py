@@ -3,7 +3,12 @@
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
 from qiskit.primitives.containers import BitArray, DataBin, PrimitiveResult, PubResult
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
+from qsched.core.execution import BatchExecutionRecord
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.schedule_result import ResultOfSchedule
 from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.batch_executor import BatchExecutor
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
@@ -11,11 +16,6 @@ from qsched.pipeline.execution.shot_merger import merge_counts, merge_primitive_
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 from qsched.pipeline.schedule.shots import ShotDistributionHelper
-from qsched.core.execution import BatchExecutionRecord
-from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
-from qsched.core.schedule_result import ResultOfSchedule
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
 
 def _ghz(name: str, qubits: int, shots: int = 1024) -> JobInfo:

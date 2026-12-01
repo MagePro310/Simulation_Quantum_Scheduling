@@ -4,10 +4,10 @@ import pytest
 from qiskit import QuantumCircuit
 
 from qsched.algorithms.optimizers.milq import MILQ
-from qsched.pipeline.runner import run_pipeline
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.simulation_config import SchedulingConfig, SimulationConfig, WorkloadConfig
+from qsched.pipeline.runner import run_pipeline
 
 
 def _jobs(*specs: tuple[str, int, int]) -> dict[str, SchedulerJobInfo]:

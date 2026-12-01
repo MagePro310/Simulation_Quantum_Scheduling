@@ -7,6 +7,7 @@ Features:
 """
 
 from typing import Any
+
 from qiskit.primitives.containers import DataBin, PrimitiveResult, PubResult
 from qiskit_aer.primitives import SamplerV2 as AerSamplerV2
 
@@ -15,15 +16,18 @@ from qsched.core.execution import (
     BatchExecutionRecord,
     PreparedBatch,
 )
-from qsched.core.job import ExecutionResult, SchedulerJobInfo
+from qsched.core.job import ExecutionResult, JobStatus, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.log import get_logger
 from qsched.pipeline.execution.circuit_composer import CircuitPreparation, build_pass_manager
 from qsched.pipeline.execution.crosstalk import apply_crosstalk, noisy_simulator
 from qsched.pipeline.execution.interfaces import DefaultLayoutStrategy, LayoutStrategy
 from qsched.pipeline.execution.quantum_simulator import QuantumExecutor
+from qsched.utils.ideal_distribution import ideal_counts
 from qsched.utils.seeding import derive_seed
 from qsched.utils.timing import shots_duration
-from qsched.utils.ideal_distribution import ideal_counts
+
+logger = get_logger(__name__)
 
 
 class BatchExecutor:
@@ -85,6 +89,28 @@ class BatchExecutor:
             now, machine, active_jobs, scheduler_job, results, prepared_batch, batch_record, seed, batch_id
         )
 
+    def _start_jobs(
+        self,
+        now: float,
+        machine: MachineCharacteristic,
+        active_jobs: list[str],
+        results: dict[str, ExecutionResult],
+        batch_record: BatchExecutionRecord,
+        *,
+        is_cut: bool,
+    ) -> None:
+        """Mark the batch's jobs RUNNING (keeping an earlier start time) and report the dispatch."""
+        for name in active_jobs:
+            if results[name].start_time is None:
+                results[name].start_time = now
+            results[name].status = JobStatus.RUNNING
+
+        if self.reporter:
+            self.reporter.print_dispatch(machine.name, batch_record.job_ids, batch_record.shots, is_cut=is_cut)
+        else:
+            detail = ", cut subcircuits" if is_cut else ""
+            logger.info(f"│ Dispatch : {machine.name:<15} → {', '.join(active_jobs)} ({batch_record.shots} shots{detail})")
+
     # =========================================================================
     # Branch A: True Joint Execution (with Subcircuits)
     # =========================================================================
@@ -101,15 +127,7 @@ class BatchExecutor:
         batch_id: int,
     ) -> tuple[BatchExecutionRecord, dict[str, BatchCounts] | None, str | None, PreparedBatch | None]:
         """Execute batch with True Joint Execution (subexperiments composed on backend topology)."""
-        for name in active_jobs:
-            if results[name].start_time is None:
-                results[name].start_time = now
-            results[name].status = "RUNNING"
-
-        if self.reporter:
-            self.reporter.print_dispatch(machine.name, batch_record.job_ids, batch_record.shots, is_cut=True)
-        else:
-            print(f"│ Dispatch : {machine.name:<15} → {', '.join(active_jobs)} ({batch_record.shots} shots, cut subcircuits)")
+        self._start_jobs(now, machine, active_jobs, results, batch_record, is_cut=True)
 
         try:
             jobs_dict = {name: scheduler_job[name].job_info for name in active_jobs}
@@ -135,7 +153,7 @@ class BatchExecutor:
                 for c in isa_composed
             ]
             total_duration = sum(durations)
-            qubit_time = sum(qc.num_qubits * d for qc, d in zip(joint_circuits, durations))
+            qubit_time = sum(qc.num_qubits * d for qc, d in zip(joint_circuits, durations, strict=True))
 
             noisy_circuits = []
             for circuit in isa_composed:
@@ -251,15 +269,7 @@ class BatchExecutor:
             prepared_batch.duration_per_shot, batch_record.shots, machine.rep_delay
         )
 
-        for name in active_jobs:
-            if results[name].start_time is None:
-                results[name].start_time = now
-            results[name].status = "RUNNING"
-
-        if self.reporter:
-            self.reporter.print_dispatch(machine.name, batch_record.job_ids, batch_record.shots, is_cut=False)
-        else:
-            print(f"│ Dispatch : {machine.name:<15} → {', '.join(active_jobs)} ({batch_record.shots} shots)")
+        self._start_jobs(now, machine, active_jobs, results, batch_record, is_cut=False)
 
         try:
             merged_counts = self.quantum_runner.execute_batch(

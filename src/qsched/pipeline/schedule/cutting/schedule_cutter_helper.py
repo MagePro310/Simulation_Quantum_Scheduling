@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import math
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-import math
-import time
-from typing import Any, Dict, List
+from typing import Any
 
 from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.log import get_logger
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded, CutPlan
 from qsched.pipeline.schedule.cutting.cutter_pipeline import CUT_TYPES, CircuitCutter, FitPlan
+
+logger = get_logger(__name__)
 
 # Default budget: subexperiments per subcircuit, 6^3 (three cut CNOTs)
 DEFAULT_MAX_SUBEXPERIMENTS = 216
@@ -45,7 +48,6 @@ class SchedulingCutterHelper:
     # Fallback defaults when called outside `SchedulingCutterHelper.session(...)`
     max_subexperiments: int | None = DEFAULT_MAX_SUBEXPERIMENTS
     cut_type: str = "gate"
-    _generation_seconds: float = 0.0
 
     @classmethod
     @contextmanager
@@ -79,28 +81,13 @@ class SchedulingCutterHelper:
 
     @classmethod
     def _record_generation_time(cls, elapsed: float) -> None:
+        """Add subexperiment generation time to the active session (untimed outside one)."""
         active = _ACTIVE_SESSION.get()
         if active is not None:
             active.generation_seconds += elapsed
-        else:
-            cls._generation_seconds += elapsed
-
-    @classmethod
-    def reset_generation_time(cls) -> None:
-        active = _ACTIVE_SESSION.get()
-        if active is not None:
-            active.generation_seconds = 0.0
-        else:
-            cls._generation_seconds = 0.0
-
-    @classmethod
-    def generation_time(cls) -> float:
-        """Seconds spent in subexperiment generation since the last reset."""
-        active = _ACTIVE_SESSION.get()
-        return active.generation_seconds if active is not None else cls._generation_seconds
 
     @staticmethod
-    def get_max_capacity(machines: Dict[str, Any] | None) -> int:
+    def get_max_capacity(machines: dict[str, Any] | None) -> int:
         """Extract the maximum qubit capacity across available machines."""
         if not machines:
             return 0
@@ -117,13 +104,12 @@ class SchedulingCutterHelper:
         job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
         if not job_info:
             return False
-        if getattr(job_info, "shot_parent", None) is not None or getattr(job_info, "shot_shards", None):
+        if job_info.shot_parent is not None or job_info.shot_shards:
             return False
-        qubits = getattr(job_info, "num_qubits", 0) or getattr(getattr(job_info, "circuit", None), "num_qubits", 0)
-        return getattr(job_info, "parent_job", None) is None and qubits >= min_qubits
+        return job_info.parent_job is None and job_info.width >= min_qubits
 
     @classmethod
-    def _resolve_sizes(cls, num_qubits: int, cluster_sizes: List[int] | int | None) -> List[int]:
+    def _resolve_sizes(cls, num_qubits: int, cluster_sizes: list[int] | int | None) -> list[int]:
         if cluster_sizes is None:
             half = math.ceil(num_qubits / 2)
             return [half, num_qubits - half]
@@ -135,7 +121,7 @@ class SchedulingCutterHelper:
     def estimate_cut(
         cls,
         job: SchedulerJobInfo | JobInfo,
-        cluster_sizes: List[int] | int | None = None,
+        cluster_sizes: list[int] | int | None = None,
     ) -> CutPlan | None:
         """Cheapest cut for these sizes and its cost, without generating subexperiments.
 
@@ -144,7 +130,7 @@ class SchedulingCutterHelper:
         job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
         if not job_info or not job_info.circuit or not cls.can_cut(job):
             return None
-        num_qubits = getattr(job_info, "num_qubits", 0) or getattr(job_info.circuit, "num_qubits", 0)
+        num_qubits = job_info.width
         resolved_sizes = cls._resolve_sizes(num_qubits, cluster_sizes)
         if sum(resolved_sizes) != num_qubits:
             return None
@@ -165,7 +151,7 @@ class SchedulingCutterHelper:
     def estimate_overhead(
         cls,
         job: SchedulerJobInfo | JobInfo,
-        cluster_sizes: List[int] | int | None = None,
+        cluster_sizes: list[int] | int | None = None,
     ) -> float:
         """Estimate QPD sampling overhead factor before committing to cut.
 
@@ -185,7 +171,7 @@ class SchedulingCutterHelper:
         num_qubits: int,
         target_qubits: int,
         mode: str = "half",
-    ) -> List[int]:
+    ) -> list[int]:
         """Calculate desired cluster sizes for cutting a circuit.
 
         Args:
@@ -226,10 +212,10 @@ class SchedulingCutterHelper:
     def cut_job(
         cls,
         job: SchedulerJobInfo | JobInfo,
-        cluster_sizes: List[int] | int | None = None,
+        cluster_sizes: list[int] | int | None = None,
         *,
         max_subexperiments: int | None = _UNSET,
-    ) -> Dict[str, SchedulerJobInfo]:
+    ) -> dict[str, SchedulerJobInfo]:
         """Cut a single circuit job and automatically update all constraints and metadata.
 
         Args:
@@ -249,12 +235,12 @@ class SchedulingCutterHelper:
         if not job_info or not job_info.circuit:
             raise ValueError(f"Job {getattr(job_info, 'job_name', 'unknown')} has no valid circuit to cut.")
 
-        num_qubits = job_info.num_qubits or job_info.circuit.num_qubits
+        num_qubits = job_info.width
         cutter = cls._cutter
         resolved_sizes = cls._resolve_sizes(num_qubits, cluster_sizes)
         budget = cls._current_max_subexperiments(max_subexperiments)
 
-        print(
+        logger.info(
             f"[Circuit Cutting Tool] Cutting {job_info.job_name} ({num_qubits} qubits) "
             f"into clusters {resolved_sizes}..."
         )
@@ -272,9 +258,9 @@ class SchedulingCutterHelper:
         return cls._wrap_children(s_job, children_jobs)
 
     @staticmethod
-    def _wrap_children(s_job: SchedulerJobInfo, children_jobs: Dict[str, JobInfo]) -> Dict[str, SchedulerJobInfo]:
+    def _wrap_children(s_job: SchedulerJobInfo, children_jobs: dict[str, JobInfo]) -> dict[str, SchedulerJobInfo]:
         sub_sizes = [c.num_qubits for c in children_jobs.values()]
-        print(
+        logger.info(
             f"  -> Generated {len(children_jobs)} subcircuits: "
             f"{sub_sizes} qubits (overhead: {s_job.job_info.cutting_overhead:g})"
         )
@@ -293,7 +279,7 @@ class SchedulingCutterHelper:
         cls,
         job: SchedulerJobInfo | JobInfo,
         max_width: int,
-        cluster_sizes: List[int] | int | None = None,
+        cluster_sizes: list[int] | int | None = None,
         *,
         cut_type: str = _UNSET,
     ) -> FitPlan | None:
@@ -305,7 +291,7 @@ class SchedulingCutterHelper:
         job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
         if not job_info or not job_info.circuit or not cls.can_cut(job):
             return None
-        num_qubits = getattr(job_info, "num_qubits", 0) or job_info.circuit.num_qubits
+        num_qubits = job_info.width
         sizes = cls._resolve_sizes(num_qubits, cluster_sizes if cluster_sizes is not None else max_width)
         return cls._cutter.plan_to_fit(job_info, max_width, sizes, cls._current_cut_type(cut_type))
 
@@ -314,11 +300,11 @@ class SchedulingCutterHelper:
         cls,
         job: SchedulerJobInfo | JobInfo,
         max_width: int,
-        cluster_sizes: List[int] | int | None = None,
+        cluster_sizes: list[int] | int | None = None,
         *,
         cut_type: str = _UNSET,
         max_subexperiments: int | None = _UNSET,
-    ) -> Dict[str, SchedulerJobInfo]:
+    ) -> dict[str, SchedulerJobInfo]:
         """Cut a job so every subcircuit fits max_width qubits, with the configured cut_type.
 
         With cut_type "gate" this is cut_job(job, cluster_sizes). With "wire" or "auto" the
@@ -342,9 +328,9 @@ class SchedulingCutterHelper:
         job_info = s_job.job_info
         if not job_info or not job_info.circuit:
             raise ValueError(f"Job {getattr(job_info, 'job_name', 'unknown')} has no valid circuit to cut.")
-        num_qubits = job_info.num_qubits or job_info.circuit.num_qubits
+        num_qubits = job_info.width
         sizes = cls._resolve_sizes(num_qubits, cluster_sizes if cluster_sizes is not None else max_width)
-        print(
+        logger.info(
             f"[Circuit Cutting Tool] Cutting {job_info.job_name} ({num_qubits} qubits) "
             f"into subcircuits of <= {max_width} qubits ({active_cut_type} cuts)..."
         )
@@ -369,7 +355,7 @@ class SchedulingCutterHelper:
         partition_labels: list | None = None,
         *,
         max_subexperiments: int | None = _UNSET,
-    ) -> Dict[str, SchedulerJobInfo]:
+    ) -> dict[str, SchedulerJobInfo]:
         """Cut a job at the CutWire markers of `marked_circuit` (see CircuitCutter.cut_marked_wires).
 
         For algorithms with their own wire-cut placement (FitCut). Respects max_subexperiments.
@@ -377,7 +363,7 @@ class SchedulingCutterHelper:
         s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_info=job)
         job_info = s_job.job_info
         budget = cls._current_max_subexperiments(max_subexperiments)
-        print(f"[Circuit Cutting Tool] Cutting {job_info.job_name} at the algorithm's wire cuts...")
+        logger.info(f"[Circuit Cutting Tool] Cutting {job_info.job_name} at the algorithm's wire cuts...")
         started = time.perf_counter()
         try:
             children_jobs = cls._cutter.cut_marked_wires(
@@ -390,13 +376,13 @@ class SchedulingCutterHelper:
     @classmethod
     def cut_jobs(
         cls,
-        jobs: Dict[str, SchedulerJobInfo],
+        jobs: dict[str, SchedulerJobInfo],
         target_qubits: int | None = None,
         min_qubits: int = 2,
         *,
         cut_type: str = _UNSET,
         max_subexperiments: int | None = _UNSET,
-    ) -> Dict[str, SchedulerJobInfo]:
+    ) -> dict[str, SchedulerJobInfo]:
         """Cut all eligible uncut circuits in the jobs pool and update constraints.
 
         Args:
@@ -413,7 +399,7 @@ class SchedulingCutterHelper:
         """
         active_cut_type = cls._current_cut_type(cut_type)
         budget = cls._current_max_subexperiments(max_subexperiments)
-        updated_jobs: Dict[str, SchedulerJobInfo] = {}
+        updated_jobs: dict[str, SchedulerJobInfo] = {}
         for job_name, s_job in jobs.items():
             if cls.can_cut(s_job, min_qubits=min_qubits):
                 try:
@@ -422,7 +408,7 @@ class SchedulingCutterHelper:
                             cls.cut_job(s_job, cluster_sizes=target_qubits, max_subexperiments=budget)
                         )
                     else:
-                        num_qubits = s_job.job_info.num_qubits or s_job.job_info.circuit.num_qubits
+                        num_qubits = s_job.job_info.width
                         sizes = cls._resolve_sizes(num_qubits, target_qubits)
                         updated_jobs.update(
                             cls.cut_to_fit(
@@ -434,7 +420,7 @@ class SchedulingCutterHelper:
                             )
                         )
                 except CutBudgetExceeded as reason:
-                    print(f"  -> Left uncut: {reason}")
+                    logger.warning(f"  -> Left uncut: {reason}")
                     updated_jobs[job_name] = s_job  # optional cut over budget: run whole
             else:
                 updated_jobs[job_name] = s_job

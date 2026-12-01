@@ -19,10 +19,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from qsched.core.execution import BatchCompletion
-from qsched.core.job import ExecutionResult, SchedulerJobInfo
+from qsched.core.job import DEFAULT_SHOTS, ExecutionResult, JobStatus, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ExecutionSummary
-
+from qsched.log import get_logger
+from qsched.paths import CHARTS_DIR
 from qsched.pipeline.execution.batch_executor import BatchExecutor
 from qsched.pipeline.execution.interfaces import (
     DefaultLayoutStrategy,
@@ -34,7 +35,8 @@ from qsched.pipeline.execution.job_dispatcher import JobDispatcher
 from qsched.pipeline.execution.metrics_calculator import MetricsCalculator
 from qsched.pipeline.execution.reconstruction_handler import ReconstructionHandler
 from qsched.pipeline.execution.timeline_reporter import ConsoleTimelineReporter
-from qsched.paths import CHARTS_DIR
+
+logger = get_logger(__name__)
 
 DEFAULT_CHART_DIR = CHARTS_DIR
 
@@ -167,10 +169,10 @@ class ExecutionPhase:
             self.execution_summary.batches.append(batch_record)
 
             if error:
-                batch_record.status = "FAILED"
+                batch_record.status = JobStatus.FAILED
                 batch_record.error_reason = error
                 for job_name in state.active:
-                    results[job_name].status = "FAILED"
+                    results[job_name].status = JobStatus.FAILED
                     results[job_name].error_reason = error
                 state.active = []
                 state.prepared = None
@@ -192,7 +194,7 @@ class ExecutionPhase:
             _, _, completion = heapq.heappop(events)
             state = machine_states[completion.batch_record.machine_name]
 
-            completion.batch_record.status = "FAILED" if completion.error else "SUCCEEDED"
+            completion.batch_record.status = JobStatus.FAILED if completion.error else JobStatus.SUCCEEDED
             completion.batch_record.error_reason = completion.error
 
             state.active = self.reconstruction_handler.update_job_results(completion, results, seed=seed)
@@ -206,7 +208,7 @@ class ExecutionPhase:
         Cut subcircuits are not reported.
         """
         for job_name in job_ids:
-            if results[job_name].status != "SUCCEEDED":
+            if results[job_name].status != JobStatus.SUCCEEDED:
                 continue
             info = results[job_name].job_info
             shot_parent = getattr(info, "shot_parent", None)
@@ -263,7 +265,7 @@ class ExecutionPhase:
                 distribution_no_noise={},
                 distribution_with_noise={},
                 execution_time=0.0,
-                requested_shots=job.job_info.shots or 1024,
+                requested_shots=job.job_info.shots or DEFAULT_SHOTS,
             )
             for name, job in scheduler_job.items()
         }
@@ -278,8 +280,8 @@ class ExecutionPhase:
                 distribution_no_noise={},
                 distribution_with_noise={},
                 execution_time=0.0,
-                requested_shots=job_info.shots or 1024,
-                status="FAILED",
+                requested_shots=job_info.shots or DEFAULT_SHOTS,
+                status=JobStatus.FAILED,
                 error_reason=reason,
             )
             for name, (job_info, reason) in rejected_jobs.items()
@@ -293,7 +295,7 @@ class ExecutionPhase:
         next_times.extend(
             job.job_info.arrival_time
             for name, job in scheduler_job.items()
-            if results[name].status == "PENDING"
+            if results[name].status == JobStatus.PENDING
             and job.job_info.arrival_time
             and job.job_info.arrival_time > now
         )
@@ -309,11 +311,11 @@ class ExecutionPhase:
 
     def _has_unfinished_jobs(self, results) -> bool:
         """Check if any jobs are pending or running."""
-        return any(r.status in {"PENDING", "RUNNING"} for r in results.values())
+        return any(r.status in {JobStatus.PENDING, JobStatus.RUNNING} for r in results.values())
 
     def _all_jobs_done(self, results) -> bool:
         """Check if all jobs are in a terminal state."""
-        return all(r.status in {"SUCCEEDED", "FAILED", "BLOCKED"} for r in results.values())
+        return all(r.status in {JobStatus.SUCCEEDED, JobStatus.FAILED, JobStatus.BLOCKED} for r in results.values())
 
     def _generate_gantt_safely(self, capture_result_schedule, gantt_output_path, results, machines) -> None:
         """Generate Gantt chart visualization safely without interrupting execution flow."""
@@ -326,4 +328,4 @@ class ExecutionPhase:
             gantt = GanttChart(title=f"{algo_name} Schedule Gantt Chart")
             gantt.display(results, machines, output_path=gantt_output_path, execution_summary=self.execution_summary)
         except Exception as err:
-            print(f"Failed to generate Gantt chart: {err}")
+            logger.warning(f"Failed to generate Gantt chart: {err}")

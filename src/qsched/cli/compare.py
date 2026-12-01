@@ -7,10 +7,11 @@ Markdown report with PNG comparison charts.
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from qsched.analysis.report_generator import run_comparison
+from qsched.log import add_quiet_option, apply_quiet_option
 
 
 def main() -> int:
@@ -28,7 +29,9 @@ def main() -> int:
         action="store_true",
         help="Generate the report even if rows come from different setups",
     )
+    add_quiet_option(parser)
     args = parser.parse_args()
+    apply_quiet_option(args)
 
     try:
         run_comparison(args.csv_file, allow_incompatible=args.allow_incompatible)

@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
 import hashlib
-from importlib import metadata
 import json
 import subprocess
+from collections.abc import Iterable, Mapping
+from importlib import metadata
 
 from qsched.core.job import JobInfo
 from qsched.paths import PROJECT_ROOT
-
 
 TRACKED_PACKAGES = (
     "matplotlib",

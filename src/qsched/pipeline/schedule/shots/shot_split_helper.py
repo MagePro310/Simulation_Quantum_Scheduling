@@ -11,7 +11,6 @@ split again.
 """
 
 from dataclasses import replace
-from typing import Dict, List
 
 from qsched.core.job import JobInfo, SchedulerJobInfo
 
@@ -34,7 +33,7 @@ class ShotDistributionHelper:
         return (job_info.shots or 0) >= 2 * max(min_shots_per_shard, 1)
 
     @staticmethod
-    def resolve_shares(total_shots: int, shares: List[int] | int) -> List[int]:
+    def resolve_shares(total_shots: int, shares: list[int] | int) -> list[int]:
         """Turn a shard count or an explicit list of shot counts into a list of shot counts.
 
         An integer k splits the shots as evenly as possible into k shards, with the
@@ -61,8 +60,8 @@ class ShotDistributionHelper:
     def split_shots(
         cls,
         job: SchedulerJobInfo | JobInfo,
-        shares: List[int] | int,
-    ) -> Dict[str, SchedulerJobInfo]:
+        shares: list[int] | int,
+    ) -> dict[str, SchedulerJobInfo]:
         """Split a job's shots into shard jobs.
 
         Args:
@@ -83,7 +82,7 @@ class ShotDistributionHelper:
 
         shot_counts = cls.resolve_shares(job_info.shots, shares)
 
-        shards: Dict[str, JobInfo] = {}
+        shards: dict[str, JobInfo] = {}
         for index, shots in enumerate(shot_counts):
             shard_name = f"{job_info.job_name}_shot{index}"
             shards[shard_name] = replace(

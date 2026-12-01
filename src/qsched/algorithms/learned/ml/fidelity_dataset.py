@@ -23,7 +23,6 @@ from __future__ import annotations
 import contextlib
 import io
 import math
-from dataclasses import dataclass
 
 import numpy as np
 from qiskit import QuantumCircuit
@@ -33,17 +32,9 @@ MIN_QUBITS = 2
 MAX_OPERATIONS = 3000  # leave out MQT circuits too deep to be worth scheduling on 5-7 qubit devices
 
 
-@dataclass
-class LabelledCircuit:
-    name: str
-    category: str
-    circuit: QuantumCircuit
-    labels: list[float]  # per device of DEVICE_NAMES, NaN where it does not fit
-
-
 def matrix_devices() -> list[str]:
     """Backend class names of every machine set in the matrix, in first-seen order."""
-    from qsched.algorithms.learned.ml.workloads import load_matrix
+    from qsched.matrix import load_matrix
 
     names: list[str] = []
     for machines in load_matrix()["machine_sets"].values():
@@ -58,8 +49,8 @@ def _machines(classes: tuple[str, ...]):
     """MachineCharacteristic per backend, built as the input phase builds them (cached per process)."""
     global _MACHINES
     if _MACHINES is None or tuple(_MACHINES[0]) != classes:
-        from qsched.pipeline.input.input_phase import InputPhase
         from qsched.core.schedule_result import ResultOfSchedule
+        from qsched.pipeline.input.input_phase import InputPhase
 
         config = {"workload": {"benchmark": "ghz", "jobs": {"j": {"qubits": 2}}}, "machines": list(classes)}
         with contextlib.redirect_stdout(io.StringIO()):
@@ -114,6 +105,7 @@ def mqt_circuits() -> list[tuple[str, str, QuantumCircuit]]:
 
 
 def random_circuits(count: int, seed: int = 0) -> list[tuple[str, str, QuantumCircuit]]:
+    """`count` random circuits of 2-7 qubits, measured, as (name, category, circuit)."""
     from qiskit.circuit.random import random_circuit
 
     rng = np.random.default_rng(seed)

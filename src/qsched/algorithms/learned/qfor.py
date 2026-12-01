@@ -21,13 +21,14 @@ Choices where the paper leaves a value open, or where this environment differs:
 - PPO (the paper: RLlib with lr 1e-4, gamma 0.9, lambda 0.95, clip 0.3, entropy 0.01,
   batch 180, otherwise RLlib defaults) is trained by `experiments/train/qfor.py`;
   without a policy at `model_path` the algorithm stops with an error.
+
+Notation in the code: see `ml/qfor.py`, where the environment and its equations live.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from qsched.algorithms.common import queue_one_at_a_time
 from qsched.algorithms.estimators import (
     DEFAULT_SHOTS,
     UNCALIBRATED_LAYER_TIME,
@@ -44,8 +45,8 @@ from qsched.algorithms.estimators import (
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qsched.utils.timing import num_circuit_runs
 from qsched.paths import CHECKPOINTS_DIR
+from qsched.utils.timing import num_circuit_runs
 
 DEFAULT_MODEL_PATH = CHECKPOINTS_DIR / "QFOR" / "model.zip"
 
@@ -130,15 +131,13 @@ class QFOR:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Place every task with the trained PPO policy and queue each QNode's tasks in order."""
         if not scheduler_job:
             return scheduler_job
-        from qsched.algorithms.learned.ml.placement_env import run_policy
+        from qsched.algorithms.learned.ml.placement_env import schedule_with_policy
 
         self.prepare(machines)
         act, max_machines = self._policy
         env = self.make_env(scheduler_job, machines, max_machines)
-        self.forced = run_policy(env, act)
-        self.attempts = {env.tasks[i].name: env.attempts[i] for i in range(len(env.tasks))}
-        assignment = {env.tasks[task].name: self._machine_names[machine] for task, machine, _, _ in env.placements}
-        queue_one_at_a_time(scheduler_job, assignment)
+        self.forced, self.attempts = schedule_with_policy(env, act, self._machine_names, scheduler_job)
         return scheduler_job

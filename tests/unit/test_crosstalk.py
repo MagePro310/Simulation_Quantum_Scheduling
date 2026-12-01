@@ -4,7 +4,11 @@ import pytest
 from qiskit import QuantumCircuit
 from qiskit.quantum_info import Kraus, average_gate_fidelity
 from qiskit_aer.noise import depolarizing_error
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.simulation_config import ExecutionConfig
 from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.circuit_composer import build_pass_manager
 from qsched.pipeline.execution.crosstalk import (
@@ -14,10 +18,6 @@ from qsched.pipeline.execution.crosstalk import (
     two_qubit_gate_timeline,
 )
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
-from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
-from qsched.core.simulation_config import ExecutionConfig
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
 
 def _machine(backend, factor: float = 2.0) -> MachineCharacteristic:

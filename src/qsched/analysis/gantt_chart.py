@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
-import math
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +16,10 @@ import matplotlib.pyplot as plt  # noqa: E402
 import matplotlib.ticker as ticker  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
+from qsched.log import get_logger
 from qsched.paths import CHARTS_DIR  # noqa: E402
+
+logger = get_logger(__name__)
 
 DEFAULT_OUTPUT_PATH = CHARTS_DIR / "gantt_chart.png"
 
@@ -436,4 +439,4 @@ class GanttChart:
         out.parent.mkdir(parents=True, exist_ok=True)
         plt.savefig(out, dpi=300, bbox_inches="tight")
         plt.close(fig)
-        print(f"Gantt chart saved to: {out}")
+        logger.info(f"Gantt chart saved to: {out}")

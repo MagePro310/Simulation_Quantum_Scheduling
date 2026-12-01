@@ -4,16 +4,16 @@ for every algorithm."""
 import time
 
 from mqt.bench import BenchmarkLevel, get_benchmark
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.schedule_result import ResultOfSchedule
 from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.circuit_composer import CircuitPreparation
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
-from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
-from qsched.core.schedule_result import ResultOfSchedule
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
 
 def _ghz(name: str, qubits: int) -> JobInfo:

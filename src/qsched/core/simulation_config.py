@@ -6,16 +6,15 @@ scheduling, execution, and batch parameters, loaded from YAML or JSON.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
 import json
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from qsched.core.machine import DEFAULT_CROSSTALK_FACTOR
-from qsched.paths import DEFAULT_CONFIG_PATH
-
 import yaml
 
+from qsched.core.machine import DEFAULT_CROSSTALK_FACTOR
+from qsched.paths import DEFAULT_CONFIG_PATH
 
 VALID_CUTTING_POLICIES = {"greedy", "half"}
 VALID_CUT_TYPES = {"gate", "wire", "auto"}
@@ -48,6 +47,7 @@ class WorkloadConfig:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> WorkloadConfig:
+        """Build from the `workload` section of a config (defaults for missing keys)."""
         if not data:
             return cls()
         default_inst = cls()
@@ -95,6 +95,7 @@ class SchedulingConfig:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> SchedulingConfig:
+        """Build from the `scheduling` section of a config (defaults for missing keys)."""
         if not data:
             return cls()
         return cls(
@@ -140,6 +141,7 @@ class ExecutionConfig:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> ExecutionConfig:
+        """Build from the `execution` section of a config (defaults for missing keys)."""
         if not data:
             return cls()
         return cls(
@@ -169,6 +171,7 @@ class BatchConfig:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> BatchConfig:
+        """Build from the `batch` section of a config (defaults for missing keys)."""
         if not data:
             return cls()
         return cls(
@@ -210,7 +213,7 @@ class SimulationConfig:
     @classmethod
     def from_json(cls, path: Path | str) -> SimulationConfig:
         """Load configuration from JSON file."""
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         return cls.from_dict(data)
 
@@ -222,7 +225,7 @@ class SimulationConfig:
     @classmethod
     def from_yaml(cls, path: Path | str) -> SimulationConfig:
         """Load configuration from YAML file."""
-        with open(path, "r", encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
         return cls.from_dict(data)
 

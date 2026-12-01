@@ -4,16 +4,16 @@ from collections import defaultdict
 
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2, FakeJakartaV2
 
 from qsched.algorithms.heuristics.cut_and_shoot import CutAndShoot
 from qsched.algorithms.registry import get_algorithm, list_algorithms
-from qsched.pipeline.runner import run_pipeline
-from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 from qsched.core.job import JobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.core.simulation_config import ExecutionConfig, SimulationConfig, WorkloadConfig
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2, FakeJakartaV2
+from qsched.pipeline.runner import run_pipeline
+from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 
 
 def _ghz(name: str, qubits: int, shots: int = 1024) -> JobInfo:

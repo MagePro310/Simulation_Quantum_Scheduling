@@ -1,16 +1,16 @@
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
+from qsched.algorithms.baselines.adaptive_ffd import Adaptive_FFD
+from qsched.algorithms.baselines.ffd import FFD
+from qsched.algorithms.baselines.ffd_v2 import FFD_v2
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 from qsched.pipeline.schedule.cutting import CircuitCutter, SchedulingCutterHelper
 from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
-from qsched.algorithms.baselines.ffd import FFD
-from qsched.algorithms.baselines.ffd_v2 import FFD_v2
-from qsched.algorithms.baselines.adaptive_ffd import Adaptive_FFD
 
 
 def test_circuit_cutter_decomposition():
@@ -209,9 +209,9 @@ def test_ffd_v2_end_to_end_flow():
 
 
 def test_cutting_overhead_aggregation():
+    from qsched.core.job import ExecutionResult
     from qsched.core.schedule_result import ExecutionSummary
     from qsched.pipeline.execution.metrics_calculator import MetricsCalculator
-    from qsched.core.job import ExecutionResult
 
     summary = ExecutionSummary()
     # Simulate two cut jobs: one with overhead 81, another with overhead 30, and one uncut job (overhead 0)
@@ -253,9 +253,10 @@ def test_cutter_pipeline_helpers():
 
 
 def test_pre_schedule_phase_decomposed_helpers():
+    from qiskit_ibm_runtime.fake_provider import FakeBelemV2
+
     from qsched.core.job import JobInfo
     from qsched.core.machine import MachineCharacteristic
-    from qiskit_ibm_runtime.fake_provider import FakeBelemV2
 
     machines = {"belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5)}
     assert SchedulingCutterHelper.get_max_capacity(machines) == 5

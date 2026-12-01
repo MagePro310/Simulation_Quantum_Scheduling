@@ -68,7 +68,3 @@ class ResultOfSchedule:
     git_commit: str = ""
     config: dict = field(default_factory=dict)
     execution_summary: ExecutionSummary | None = None
-
-    def capture_execution(self, summary: ExecutionSummary) -> None:
-        """Attach the execution report to this schedule result."""
-        self.execution_summary = summary

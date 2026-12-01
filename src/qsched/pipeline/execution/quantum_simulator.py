@@ -1,8 +1,8 @@
 """Quantum simulator execution."""
 
-from qsched.pipeline.execution.crosstalk import apply_crosstalk, noisy_simulator
 from qsched.core.execution import BatchCounts, PreparedBatch
 from qsched.core.machine import MachineCharacteristic
+from qsched.pipeline.execution.crosstalk import apply_crosstalk, noisy_simulator
 
 
 class QuantumExecutor:

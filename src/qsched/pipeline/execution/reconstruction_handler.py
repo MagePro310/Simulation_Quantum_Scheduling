@@ -1,11 +1,8 @@
 """Reconstruction handler: update job results, merge shot shards, and reconstruct cut circuits."""
 
 from qsched.core.execution import BatchCompletion
-from qsched.core.job import ExecutionResult, JobInfo
-from qsched.utils.fidelity import (
-    compute_hellinger_fidelity,
-    compute_total_variation_distance,
-)
+from qsched.core.job import DEFAULT_SHOTS, ExecutionResult, JobInfo, JobStatus
+from qsched.log import get_logger
 from qsched.pipeline.execution.circuit_reconstructor import CircuitReconstructor
 from qsched.pipeline.execution.shot_merger import (
     SHOT_MERGE_MACHINE,
@@ -15,6 +12,15 @@ from qsched.pipeline.execution.shot_merger import (
     merged_busy_time,
     shard_results_of,
 )
+from qsched.utils.fidelity import (
+    compute_hellinger_fidelity,
+    compute_total_variation_distance,
+)
+
+logger = get_logger(__name__)
+
+# assigned_machine of a cut parent's result: it ran on no machine of its own
+CUT_RECONSTRUCTION_MACHINE = "cut_reconstruction"
 
 
 def _leaf_results(child_results: list[ExecutionResult], results: dict[str, ExecutionResult]) -> list[ExecutionResult]:
@@ -49,7 +55,7 @@ class ReconstructionHandler:
             result.execution_time += record.end_time - record.start_time
 
             if completion.error:
-                result.status = "FAILED"
+                result.status = JobStatus.FAILED
                 result.error_reason = completion.error
                 continue
 
@@ -62,7 +68,7 @@ class ReconstructionHandler:
 
             # Check if job completed its required shots
             if result.completed_shots >= result.requested_shots:
-                result.status = "SUCCEEDED"
+                result.status = JobStatus.SUCCEEDED
                 result.fidelity = compute_hellinger_fidelity(
                     result.distribution_no_noise,
                     result.distribution_with_noise,
@@ -73,7 +79,7 @@ class ReconstructionHandler:
                 )
                 self._on_job_succeeded(result, results, seed=seed)
             else:
-                result.status = "RUNNING"
+                result.status = JobStatus.RUNNING
                 remaining.append(job_name)
 
         return remaining
@@ -105,11 +111,11 @@ class ReconstructionHandler:
 
         child_results = [
             r for r in results.values()
-            if r.job_info and getattr(r.job_info, "parent_job", None) is parent_job
+            if r.job_info.parent_job is parent_job
         ]
         all_done = (
             len(child_results) == len(ctx.subcircuits)
-            and all(r.status == "SUCCEEDED" for r in child_results)
+            and all(r.status == JobStatus.SUCCEEDED for r in child_results)
             and all(label in ctx.sub_results for label in ctx.subcircuits.keys())
         )
         if all_done and not getattr(ctx, "reconstructed", False):
@@ -128,7 +134,7 @@ class ReconstructionHandler:
             return
 
         shards = shard_results_of(logical_job, results)
-        if len(shards) != len(logical_job.shot_shards or {}) or any(r.status != "SUCCEEDED" for r in shards):
+        if len(shards) != len(logical_job.shot_shards or {}) or any(r.status != JobStatus.SUCCEEDED for r in shards):
             return
 
         merged = build_logical_result(logical_job, shards)
@@ -144,7 +150,7 @@ class ReconstructionHandler:
         """Reconstruct parent job output distribution and evaluate fidelity."""
         parent_name = parent_job.job_name or "parent_job"
         ctx = parent_job.cutting_context
-        shots = parent_job.shots or 1024
+        shots = parent_job.shots or DEFAULT_SHOTS
 
         try:
             uncut_counts, recon_counts, fidelity, tvd, _ = CircuitReconstructor.reconstruct_distribution(
@@ -154,7 +160,7 @@ class ReconstructionHandler:
             # Store in parent execution result
             child_results = [
                 r for r in results.values()
-                if r.job_info and getattr(r.job_info, "parent_job", None) is parent_job
+                if r.job_info.parent_job is parent_job
             ]
             p_start = min((r.start_time for r in child_results if r.start_time is not None), default=0.0)
             p_end = max((r.end_time for r in child_results if r.end_time is not None), default=0.0)
@@ -163,7 +169,7 @@ class ReconstructionHandler:
 
             results[parent_name] = ExecutionResult(
                 job_info=parent_job,
-                assigned_machine="cut_reconstruction",
+                assigned_machine=CUT_RECONSTRUCTION_MACHINE,
                 distribution_no_noise=uncut_counts,  # exact ideal, as for uncut jobs
                 distribution_with_noise=recon_counts,
                 execution_time=p_duration,
@@ -172,17 +178,17 @@ class ReconstructionHandler:
                 requested_shots=shots,
                 completed_shots=shots,
                 fidelity=fidelity,
-                status="SUCCEEDED",
+                status=JobStatus.SUCCEEDED,
                 tvd=tvd,
                 uncut_distribution=uncut_counts,
                 reconstructed_distribution=recon_counts,
                 cutting_overhead=overhead,
             )
         except Exception as e:
-            print(f"│ Circuit reconstruction failed for {parent_name}: {e}")
+            logger.error(f"│ Circuit reconstruction failed for {parent_name}: {e}")
             results[parent_name] = ExecutionResult(
                 job_info=parent_job,
-                assigned_machine="cut_reconstruction",
+                assigned_machine=CUT_RECONSTRUCTION_MACHINE,
                 distribution_no_noise={},
                 distribution_with_noise={},
                 execution_time=0.0,
@@ -191,7 +197,7 @@ class ReconstructionHandler:
                 requested_shots=shots,
                 completed_shots=0,
                 fidelity=0.0,
-                status="FAILED",
+                status=JobStatus.FAILED,
                 error_reason=f"Circuit reconstruction failed: {e}",
                 cutting_overhead=getattr(parent_job, "cutting_overhead", 0.0),
             )
@@ -205,7 +211,7 @@ class ReconstructionHandler:
         """
         logical_jobs: dict[int, JobInfo] = {}
         for result in list(results.values()):
-            shot_parent = getattr(result.job_info, "shot_parent", None)
+            shot_parent = result.job_info.shot_parent
             if shot_parent is not None:
                 logical_jobs[id(shot_parent)] = shot_parent
 
@@ -215,23 +221,13 @@ class ReconstructionHandler:
                 continue
 
             shards = shard_results_of(logical_job, results)
-            status = "FAILED" if any(r.status == "FAILED" for r in shards) else "BLOCKED"
-            reasons = sorted({r.error_reason for r in shards if r.error_reason})
-            starts = [r.start_time for r in shards if r.start_time is not None]
-            ends = [r.end_time for r in shards if r.end_time is not None]
-            results[logical_name] = ExecutionResult(
-                job_info=logical_job,
-                assigned_machine=SHOT_MERGE_MACHINE,
-                distribution_no_noise={},
-                distribution_with_noise={},
+            results[logical_name] = _unfinished_group_result(
+                logical_job,
+                shards,
+                machine_label=SHOT_MERGE_MACHINE,
+                member_kind="Shot shard",
                 execution_time=merged_busy_time(shards),
-                start_time=min(starts, default=None),
-                end_time=max(ends, default=None),
-                requested_shots=logical_job.shots or 1024,
-                completed_shots=sum(r.completed_shots for r in shards if r.status == "SUCCEEDED"),
-                status=status,
-                error_reason="; ".join(reasons) or f"Shot shard {status.lower()}",
-                cutting_overhead=logical_job.cutting_overhead,
+                completed_shots=sum(r.completed_shots for r in shards if r.status == JobStatus.SUCCEEDED),
             )
 
     @staticmethod
@@ -244,7 +240,7 @@ class ReconstructionHandler:
         children_by_parent: dict[int, list[ExecutionResult]] = {}
         parents: dict[int, JobInfo] = {}
         for result in results.values():
-            parent_job = getattr(result.job_info, "parent_job", None)
+            parent_job = result.job_info.parent_job
             if parent_job is not None:
                 parents[id(parent_job)] = parent_job
                 children_by_parent.setdefault(id(parent_job), []).append(result)
@@ -255,20 +251,44 @@ class ReconstructionHandler:
                 continue
 
             children = children_by_parent[key]
-            status = "FAILED" if any(r.status == "FAILED" for r in children) else "BLOCKED"
-            reasons = sorted({r.error_reason for r in children if r.error_reason})
-            starts = [r.start_time for r in children if r.start_time is not None]
-            ends = [r.end_time for r in children if r.end_time is not None]
-            results[parent_name] = ExecutionResult(
-                job_info=parent_job,
-                assigned_machine="cut_reconstruction",
-                distribution_no_noise={},
-                distribution_with_noise={},
+            results[parent_name] = _unfinished_group_result(
+                parent_job,
+                children,
+                machine_label=CUT_RECONSTRUCTION_MACHINE,
+                member_kind="Subcircuit",
                 execution_time=merged_busy_time(_leaf_results(children, results)),
-                start_time=min(starts, default=None),
-                end_time=max(ends, default=None),
-                requested_shots=parent_job.shots or 1024,
-                status=status,
-                error_reason="; ".join(reasons) or f"Subcircuit {status.lower()}",
-                cutting_overhead=parent_job.cutting_overhead,
             )
+
+
+def _unfinished_group_result(
+    job: JobInfo,
+    members: list[ExecutionResult],
+    *,
+    machine_label: str,
+    member_kind: str,
+    execution_time: float,
+    completed_shots: int = 0,
+) -> ExecutionResult:
+    """Result of a job whose shards or subcircuits did not all succeed.
+
+    FAILED if any member failed, else BLOCKED. Times span the members that ran;
+    the error lists the members' reasons, or says which kind of member did not finish.
+    """
+    status = JobStatus.FAILED if any(r.status == JobStatus.FAILED for r in members) else JobStatus.BLOCKED
+    reasons = sorted({r.error_reason for r in members if r.error_reason})
+    starts = [r.start_time for r in members if r.start_time is not None]
+    ends = [r.end_time for r in members if r.end_time is not None]
+    return ExecutionResult(
+        job_info=job,
+        assigned_machine=machine_label,
+        distribution_no_noise={},
+        distribution_with_noise={},
+        execution_time=execution_time,
+        start_time=min(starts, default=None),
+        end_time=max(ends, default=None),
+        requested_shots=job.shots or DEFAULT_SHOTS,
+        completed_shots=completed_shots,
+        status=status,
+        error_reason="; ".join(reasons) or f"{member_kind} {status.lower()}",
+        cutting_overhead=job.cutting_overhead,
+    )

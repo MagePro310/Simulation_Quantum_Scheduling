@@ -1,15 +1,17 @@
 """QCOEM follows its paper: NSGA-II/III over task-to-node vectors, three objectives
 (Eqs. 1-7) from calibration data, and AASF selection (Eqs. 12-13)."""
 
+from itertools import pairwise
+
 import numpy as np
 import pytest
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 from qsched.algorithms.estimators import compile_alone, critical_path_gate_time, success_probability
 from qsched.algorithms.optimizers.qcoem import QCOEM, WEIGHT_PRESETS, _AssignmentProblem, aasf
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
 
 def _job(name, qubits, benchmark="ghz"):
@@ -68,7 +70,7 @@ def test_chosen_schedule_is_on_the_pareto_front_and_tasks_run_one_at_a_time():
     for machine in ("belem", "jakarta"):
         queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
         assert [j.dispatch_order for j in queue] == list(range(len(queue)))
-        for previous, current in zip(queue, queue[1:]):
+        for previous, current in pairwise(queue):
             assert any(dep is previous.job_info for dep in current.depends_on)
     assert algorithm.last_result["pareto_size"] >= 1
 

@@ -13,7 +13,7 @@ import math
 
 from qiskit import QuantumCircuit
 
-from qsched.core.job import JobInfo
+from qsched.core.job import DEFAULT_SHOTS, JobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.utils.timing import num_circuit_runs, shots_duration
 
@@ -21,12 +21,11 @@ from qsched.utils.timing import num_circuit_runs, shots_duration
 ESTIMATE_SEED = 0
 # Per-shot time (seconds per layer) for a machine without calibration data (unit tests)
 UNCALIBRATED_LAYER_TIME = 1e-7
-DEFAULT_SHOTS = 1024
 
 
 def representative_circuit(job_info: JobInfo) -> QuantumCircuit:
     """The circuit run per shot: a cut subcircuit's first subexperiment, else the job's."""
-    if getattr(job_info, "subexperiments", None):
+    if job_info.subexperiments:
         return job_info.subexperiments[0]
     return job_info.circuit
 
@@ -123,6 +122,13 @@ def compile_alone(job_info: JobInfo, machine: MachineCharacteristic) -> QuantumC
     circuit = representative_circuit(job_info)
     single = JobInfo(job_name=job_info.job_name, circuit=circuit, num_qubits=circuit.num_qubits)
     return compile_jobs(machine, {job_info.job_name or "job": single}).transpiled_circuit
+
+
+def estimated_fidelity(job_info: JobInfo, machine: MachineCharacteristic) -> float:
+    """Success probability of the job compiled alone for the machine (1.0 without calibration)."""
+    if not is_calibrated(machine):
+        return 1.0
+    return success_probability(compile_alone(job_info, machine), machine.quantum_machine.target)
 
 
 _NOT_GATES = ("barrier", "delay", "measure", "reset")

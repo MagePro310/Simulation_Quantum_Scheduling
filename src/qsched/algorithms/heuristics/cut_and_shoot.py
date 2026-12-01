@@ -36,23 +36,30 @@ Adaptations, since this framework schedules a batch of jobs on small QPUs:
   machine that fits it.
 - Only the uniform split is implemented; the Hellinger and MISE policies of the
   shot-wise tool need calibration runs, which this static setting lacks.
+
+Notation in the code:
+    S, F           `total` (the parent's shots) and the number of fragments `len(frags)`
+    q_i, g_i       `_num_qubits(fragment)`, `_num_2q_gates(fragment)`
+    alpha          `TWO_QUBIT_ALPHA` (0.8)
+    policies       `FRAGMENT_SHOT_POLICIES`, chosen by `fragment_shot_policy`
+    uniform split  `split_policy="fair"` -> `ShotDistributionHelper.split_shots`
 """
 
 from __future__ import annotations
 
 import math
-from typing import Callable
+from collections.abc import Callable
 
 from qsched.algorithms.registry import register_algorithm
+from qsched.core.job import DEFAULT_SHOTS, JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 from qsched.pipeline.schedule.shots import ShotDistributionHelper
-from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
 from qsched.utils.timing import num_circuit_runs
 
 
 def _num_qubits(info: JobInfo) -> int:
-    return info.num_qubits or info.circuit.num_qubits
+    return info.width
 
 
 def _num_2q_gates(info: JobInfo) -> int:
@@ -114,7 +121,6 @@ class CutAndShoot:
         shot_wise: bool = True,
         fragment_shot_policy: str = "multiplier",
         split_policy: str = "fair",
-        **kwargs,
     ):
         """Configure the Cut&Shoot pipeline.
 
@@ -187,8 +193,8 @@ class CutAndShoot:
                 fragments_by_parent.setdefault(id(parent), []).append(s_job.job_info)
 
         for key, fragments in fragments_by_parent.items():
-            total = parents[key].shots or 1024
-            for fragment, shots in zip(fragments, policy(fragments, total)):
+            total = parents[key].shots or DEFAULT_SHOTS
+            for fragment, shots in zip(fragments, policy(fragments, total), strict=True):
                 fragment.shots = max(int(shots), 1)  # Every fragment must still be sampled
 
     def _split_and_assign(
@@ -213,7 +219,8 @@ class CutAndShoot:
             if self.shot_wise and shards_count >= 2 and ShotDistributionHelper.can_split(s_job):
                 # Fair split: equal shares, the first machines take the remainder
                 pieces = ShotDistributionHelper.split_shots(s_job, shards_count)
-                placements = zip(pieces.items(), eligible)
+                # min(machines, shots) shards: with few shots the first machines take them
+                placements = zip(pieces.items(), eligible, strict=False)
             else:
                 # No shot split: the job, or every fragment of its cut parent (the paper's
                 # cut-only runs all fragments on one QPU), on the least-loaded machine

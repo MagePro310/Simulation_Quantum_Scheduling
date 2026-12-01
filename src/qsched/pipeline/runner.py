@@ -17,11 +17,14 @@ from typing import Any
 from qsched.algorithms.registry import get_algorithm
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.core.simulation_config import SimulationConfig
+from qsched.log import get_logger
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
 from qsched.pipeline.input.input_phase import InputPhase
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 from qsched.utils.provenance import git_commit, workload_fingerprint
 from qsched.utils.serialization import print_schedule_result, serialize_result
+
+logger = get_logger(__name__)
 
 
 def run_pipeline(
@@ -81,7 +84,7 @@ def run_pipeline(
     result_data = serialize_result(capture)
     if json_output:
         Path(json_output).write_text(json.dumps(result_data, indent=2), encoding="utf-8")
-        print(f"\nJSON output written to: {json_output}")
+        logger.info(f"\nJSON output written to: {json_output}")
     return result_data
 
 

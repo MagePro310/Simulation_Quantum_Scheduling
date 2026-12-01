@@ -26,16 +26,17 @@ Choices where the paper leaves a value open, or where this environment differs:
   cluster of N machines loads machines_<N>/model.pt. A path to a .pt file loads that
   network for every cluster up to its size (padding QNodes have no qubits). Without a
   checkpoint the algorithm stops with an error.
+
+Notation in the code: see `ml/drlq.py`, where the environment and its equations live.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from qsched.algorithms.common import queue_one_at_a_time
 from qsched.algorithms.estimators import (
-    UNCALIBRATED_LAYER_TIME,
     DEFAULT_SHOTS,
+    UNCALIBRATED_LAYER_TIME,
     compile_alone,
     fits,
     is_calibrated,
@@ -45,8 +46,8 @@ from qsched.algorithms.estimators import (
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qsched.utils.timing import num_circuit_runs
 from qsched.paths import CHECKPOINTS_DIR
+from qsched.utils.timing import num_circuit_runs
 
 DEFAULT_MODEL_PATH = CHECKPOINTS_DIR / "DRLQ"
 
@@ -104,7 +105,7 @@ class DRLQ:
             info = scheduler_job[name].job_info
             shots, runs = info.shots or DEFAULT_SHOTS, num_circuit_runs(info)
             exec_time = []
-            for m, speed in zip(self._machine_names, speeds):
+            for m, speed in zip(self._machine_names, speeds, strict=True):
                 machine = machines[m]
                 if not fits(info, machine):
                     exec_time.append(None)
@@ -115,7 +116,7 @@ class DRLQ:
                 raise ValueError(f"DRLQ: job '{name}' fits no machine.")
             data = {"qubits": representative_circuit(info).num_qubits, "layers": representative_circuit(info).depth()}
             tasks.append(PlacementTask(name, exec_time, data))
-        nodes = [(machines[m].capacity, s) for m, s in zip(self._machine_names, speeds)]
+        nodes = [(machines[m].capacity, s) for m, s in zip(self._machine_names, speeds, strict=True)]
         return DRLQEnv(tasks, nodes, max_machines=max_machines, **self.env_params)
 
     def execute(
@@ -123,15 +124,13 @@ class DRLQ:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Place every task with the trained Rainbow network and queue each QNode's tasks in order."""
         if not scheduler_job:
             return scheduler_job
-        from qsched.algorithms.learned.ml.placement_env import run_policy
+        from qsched.algorithms.learned.ml.placement_env import schedule_with_policy
 
         self.prepare(machines)
         act, max_machines = self._policies[len(machines)]
         env = self.make_env(scheduler_job, machines, max_machines)
-        self.forced = run_policy(env, act)
-        self.attempts = {env.tasks[i].name: env.attempts[i] for i in range(len(env.tasks))}
-        assignment = {env.tasks[task].name: self._machine_names[machine] for task, machine, _, _ in env.placements}
-        queue_one_at_a_time(scheduler_job, assignment)
+        self.forced, self.attempts = schedule_with_policy(env, act, self._machine_names, scheduler_job)
         return scheduler_job

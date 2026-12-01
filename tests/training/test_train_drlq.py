@@ -9,11 +9,10 @@ import numpy as np
 import pytest
 import torch
 
-from qsched.paths import PROJECT_ROOT as ROOT
 from qsched.algorithms.learned.drlq import DRLQ
 from qsched.algorithms.learned.ml.rainbow import NStepBuffer, PrioritizedReplay, RainbowConfig, RainbowLearner
 from qsched.algorithms.learned.ml.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
-
+from qsched.paths import PROJECT_ROOT as ROOT
 
 
 def _learner(**overrides) -> RainbowLearner:

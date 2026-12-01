@@ -18,21 +18,22 @@ from __future__ import annotations
 import argparse
 import copy
 import csv
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timezone
 import itertools
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import yaml
 
 from qsched.cli.batch import RESULT_HEADERS, build_result_row
+from qsched.matrix import parse_seeds, qubit_bounds, workload_config
 from qsched.paths import PROJECT_ROOT
 
 MATRIX = Path(__file__).resolve().parent / "matrix.yaml"
@@ -51,29 +52,6 @@ EXTRA_HEADERS = [
     "wall_time_s",
 ]
 HEADERS = EXTRA_HEADERS + RESULT_HEADERS
-
-_CAPACITY_CACHE: dict[str, int] = {}
-
-
-# ----------------------------------------------------------------------
-# Expansion
-# ----------------------------------------------------------------------
-
-def _capacity(backend_name: str) -> int:
-    if backend_name not in _CAPACITY_CACHE:
-        from qsched.backends import get_fake_backend
-
-        _CAPACITY_CACHE[backend_name] = get_fake_backend(backend_name).num_qubits
-    return _CAPACITY_CACHE[backend_name]
-
-
-def _seeds(spec: Any) -> list[int]:
-    if isinstance(spec, list):
-        return [int(s) for s in spec]
-    if isinstance(spec, int):
-        return [spec]
-    low, high = (int(x) for x in str(spec).split("-"))
-    return list(range(low, high + 1))
 
 
 def _set_path(config: dict, dotted: str, value: Any) -> None:
@@ -127,37 +105,13 @@ def expand(matrix: dict, suite: str, only: set[str] | None = None) -> list[dict]
         for scenario_name, scenario in _scenarios(experiment, matrix):
             machine_set = scenario["machines"]
             machines = matrix["machine_sets"][machine_set]
-            largest = max(_capacity(name) for name in machines)
             for benchmark in experiment["benchmarks"]:
-                options = matrix["benchmarks"].get(benchmark) or {}
-                low, high = scenario["qubits"]
-                if options.get("max_qubits") == "fit":
-                    high = min(high, largest)
-                elif options.get("max_qubits") is not None:
-                    high = min(high, int(options["max_qubits"]))
-                low = min(low, high)
+                low, high = qubit_bounds(scenario, benchmark, matrix)
                 for values in itertools.product(*(vary[name] for name in factor_names)) or [()]:
-                    factors = dict(zip(factor_names, values))
-                    for seed in _seeds(experiment["seeds"]):
-                        config = {
-                            "workload": {
-                                "benchmark": benchmark,
-                                "generator": {
-                                    "num_jobs": scenario["num_jobs"],
-                                    "min_qubits": low,
-                                    "max_qubits": high,
-                                    "shots": defaults["shots"],
-                                },
-                            },
-                            "machines": list(machines),
-                            "scheduling": copy.deepcopy(defaults["scheduling"]),
-                            "execution": {
-                                **copy.deepcopy(defaults["execution"]),
-                                "seed": seed,
-                                "timeout": defaults["timeout"],
-                            },
-                            "batch": {"auto_compare": False},
-                        }
+                    factors = dict(zip(factor_names, values, strict=True))
+                    for seed in parse_seeds(experiment["seeds"]):
+                        config = workload_config(scenario, benchmark, seed, matrix)
+                        config["execution"]["timeout"] = defaults["timeout"]
                         for path, value in factors.items():
                             _set_path(config, path, value)
                         factor_tag = "_".join(f"{p.split('.')[-1]}-{_slug(v)}" for p, v in factors.items()) or "base"
@@ -217,7 +171,7 @@ def _execute(run: dict, out: Path, timeout: int, keep_gantt: bool) -> dict:
     if keep_gantt:
         command += ["--gantt", str(out / "gantt" / f"{run_id}.png")]
 
-    start = datetime.now(timezone.utc).isoformat()
+    start = datetime.now(UTC).isoformat()
     began = time.monotonic()
     status, error, data = "FAILED", None, None
     env = {**os.environ, "PYTHONPATH": str(PROJECT_ROOT / "src")}
@@ -233,7 +187,7 @@ def _execute(run: dict, out: Path, timeout: int, keep_gantt: bool) -> dict:
                 error = f"exit code {completed.returncode}; see logs/{run_id}.log"
         except subprocess.TimeoutExpired:
             error = f"timeout ({timeout}s)"
-    end = datetime.now(timezone.utc).isoformat()
+    end = datetime.now(UTC).isoformat()
 
     row = build_result_row(0, run["algorithm"], start, end, status, error, data)
     row.update(run["coordinates"])

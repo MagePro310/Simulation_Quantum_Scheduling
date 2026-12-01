@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
 import itertools
 import json
 import math
-from pathlib import Path
 import re
+from collections import defaultdict
+from pathlib import Path
 
 import numpy as np
-from scipy import stats
 import yaml
-
+from scipy import stats
 from summarize import METRICS, _float
 
 HERE = Path(__file__).resolve().parent

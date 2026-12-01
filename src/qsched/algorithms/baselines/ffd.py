@@ -11,9 +11,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from qsched.algorithms.common import estimate_job_duration, merge_dependencies
+from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qsched.algorithms.registry import register_algorithm
 
 
 @dataclass
@@ -39,6 +39,7 @@ class FFDBin:
 
     @property
     def remaining_qubits(self) -> int:
+        """Qubits of the machine still free in this bin."""
         return self.num_qubits - self.used_qubits
 
     def add(self, job_name: str, job: SchedulerJobInfo, qubits: int) -> None:
@@ -71,9 +72,6 @@ class FFD:
     Arrival times and priorities do not affect this batch schedule.
     Inputs are assumed to be valid, with every job fitting at least one machine.
     """
-
-    def __init__(self, **kwargs):
-        pass
 
     def execute(
         self,
@@ -112,13 +110,7 @@ class FFD:
         by bins with free capacity, including empty bins.
         """
         # 1. Read how many qubits each job needs.
-        job_qubits: dict[str, int] = {}
-        for job_name, job in scheduler_job.items():
-            job_info = job.job_info
-            if job_info.num_qubits is not None:
-                job_qubits[job_name] = job_info.num_qubits
-            else:
-                job_qubits[job_name] = job_info.circuit.num_qubits
+        job_qubits = {job_name: job.job_info.width for job_name, job in scheduler_job.items()}
 
         # 2. Decreasing: largest jobs first; equal sizes keep their input order.
         jobs_largest_first = sorted(
@@ -180,7 +172,7 @@ class FFD:
         job. These times only order bins; they are not stored on the jobs.
         """
         job_durations = {
-            job_name: self._estimated_duration(job)
+            job_name: estimate_job_duration(job)
             for job_name, job in scheduler_job.items()
         }
         machine_available_at = {machine_name: 0.0 for machine_name in machines}
@@ -215,7 +207,7 @@ class FFD:
             # All jobs here wait for the preceding bin on this same machine.
             # Existing dependencies are also retained.
             for job in packed_bin.jobs.values():
-                dependencies = self._merge_dependencies(
+                dependencies = merge_dependencies(
                     job.depends_on or [], previous_bin_jobs[machine_name]
                 )
                 job.assigned_machine = machine_name
@@ -229,16 +221,3 @@ class FFD:
                 for job in packed_bin.jobs.values()
                 if job.job_info is not None
             ]
-
-    @staticmethod
-    def _estimated_duration(job: SchedulerJobInfo) -> float:
-        """Estimate duration using default shots and a minimum depth of one."""
-        return estimate_job_duration(job)
-
-    @staticmethod
-    def _merge_dependencies(
-        existing_dependencies: list[JobInfo | None],
-        previous_bin_jobs: list[JobInfo],
-    ) -> list[JobInfo | None]:
-        """Keep dependency order and deduplicate by identity, not dataclass values."""
-        return merge_dependencies(existing_dependencies, previous_bin_jobs)

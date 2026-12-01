@@ -26,13 +26,17 @@ differs:
   cuts are kept with it.
 - Training is `experiments/train/scim_milq_rl.py`; without a policy at `model_path` the
   algorithm stops with an error. PPO uses SB3's MlpPolicy defaults, as the prototype.
+
+Notation in the code: the environment's symbols are listed in `ml/scim_env.py`, the
+shared cost's in `optimizers/scim_milq_meta.py`. Here f_i (Eq. 4) of a root job is
+`_noise(info, machines)`.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from qsched.algorithms.estimators import compile_alone, fits, is_calibrated, success_probability
+from qsched.algorithms.estimators import estimated_fidelity, fits, is_calibrated
 from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
@@ -91,6 +95,7 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Roll out the trained policy from the FFD schedule and run its final timeslots."""
         if not scheduler_job:
             return scheduler_job
         self.prepare(machines)
@@ -131,7 +136,7 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
     def _noise(info, machines) -> float:
         """Eq. 4 at the root: the worst error over the machines the job fits."""
         errors = [
-            1.0 - success_probability(compile_alone(info, machine), machine.quantum_machine.target)
+            1.0 - estimated_fidelity(info, machine)
             for machine in machines.values() if fits(info, machine) and is_calibrated(machine)
         ]
         return max(errors, default=0.0)

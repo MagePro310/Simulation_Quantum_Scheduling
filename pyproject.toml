@@ -62,7 +62,24 @@ src = ["src", "tests"]
 extend-exclude = ["experiments/results"]
 
 [tool.ruff.lint]
-select = ["E", "F"]
+# E, F: errors. I: sorted imports. UP: current syntax for Python 3.12. B: likely bugs
+# (zip without strict=, closures over loop variables, ...). C90: functions too complex to
+# read (see max-complexity). T20: no print in library code, use qsched.log instead.
+# D101-D103: public classes, methods and functions have a docstring.
+select = ["E", "F", "I", "UP", "B", "C90", "T20", "D101", "D102", "D103"]
 # E501: docstrings cite papers in long lines. E701/E731: compact one-liners used in the
-# algorithms. Import sorting ("I") is not enforced yet.
+# algorithms.
 ignore = ["E501", "E701", "E731"]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 10
+
+[tool.ruff.lint.per-file-ignores]
+# Printing is the job of these: the CLIs, the result report and the execution timeline
+"src/qsched/cli/*" = ["T20"]
+"src/qsched/utils/serialization.py" = ["T20"]
+"src/qsched/pipeline/execution/timeline_reporter.py" = ["T20"]
+"src/qsched/pipeline/execution/metrics_calculator.py" = ["T20"]
+# Tests and experiment scripts are not library code
+"tests/*" = ["T20", "D101", "D102", "D103"]
+"experiments/*" = ["T20", "D101", "D102", "D103"]

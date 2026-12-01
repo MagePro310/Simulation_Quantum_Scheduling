@@ -13,9 +13,26 @@ estimates, but the jobs the pipeline creates always fill the fields marked "alwa
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import Any
 
 from qiskit import QuantumCircuit
+
+# Shots of a job that doesn't specify them
+DEFAULT_SHOTS = 1024
+
+
+class JobStatus(StrEnum):
+    """Status of a job's result, and of a batch (RUNNING, then SUCCEEDED or FAILED).
+
+    A StrEnum: each member is equal to, hashes like and prints as its plain string.
+    """
+
+    PENDING = "PENDING"  # waiting for its machine, arrival time or dependencies
+    RUNNING = "RUNNING"
+    SUCCEEDED = "SUCCEEDED"
+    FAILED = "FAILED"
+    BLOCKED = "BLOCKED"  # never ran: a dependency failed or was blocked
 
 
 @dataclass
@@ -101,7 +118,7 @@ class ExecutionResult:
     start_time: float | None = None
     end_time: float | None = None
     execution_time: float | None = None
-    status: str = "PENDING"
+    status: str = JobStatus.PENDING
     error_reason: str | None = None
     requested_shots: int = 0
     completed_shots: int = 0

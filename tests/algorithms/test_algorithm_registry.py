@@ -73,3 +73,15 @@ def test_custom_algorithm_registration():
     assert result["j1"].dispatch_order == 0
     assert result["j2"].assigned_machine == "m1"
     assert result["j2"].dispatch_order == 1
+
+
+@pytest.mark.parametrize("name", ["FFD", "FFD_v2", "Adaptive_FFD", "LPT", "CutAndShoot", "Vanilla", "QGroup", "QuFlex"])
+def test_unknown_algorithm_param_is_rejected(name):
+    """A misspelt key in scheduling.algorithm_params.<Name> must fail, not be ignored."""
+    with pytest.raises(TypeError):
+        get_algorithm(name, max_overhead_treshold=50.0)
+
+
+def test_known_algorithm_params_still_accepted():
+    assert get_algorithm("Adaptive_FFD", max_overhead_threshold=50.0).max_overhead_threshold == 50.0
+    assert get_algorithm("Vanilla", fragment_shot_policy="multiplier") is not None

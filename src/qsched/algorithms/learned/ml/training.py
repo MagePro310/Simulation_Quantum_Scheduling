@@ -16,9 +16,10 @@ import json
 import multiprocessing
 import platform
 import time
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Sequence
+from typing import Any
 
 import gymnasium as gym
 import numpy as np
@@ -53,6 +54,7 @@ class EnvPool(gym.Env):
         self.active = first
 
     def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):
+        """Start an episode on one of the pooled environments, drawn at random."""
         super().reset(seed=seed)
         if seed is not None:
             self._rng = np.random.default_rng(seed)
@@ -60,6 +62,7 @@ class EnvPool(gym.Env):
         return self.active.reset()
 
     def step(self, action):
+        """Step the environment of the current episode."""
         return self.active.step(action)
 
 
@@ -151,6 +154,7 @@ class CsvLog:
         self.fields: list[str] | None = None
 
     def write(self, row: dict[str, Any]) -> None:
+        """Append one row, writing the header on the first call."""
         if self.fields is None:
             self.fields = list(row)
             with self.path.open("w", newline="", encoding="utf-8") as handle:

@@ -7,11 +7,12 @@ into shards on different machines (see ShotDistributionHelper).
 from __future__ import annotations
 
 from collections import Counter
-from typing import Any, Iterable
+from collections.abc import Iterable
+from typing import Any
 
 from qiskit.primitives.containers import BitArray, DataBin, PrimitiveResult, PubResult
 
-from qsched.core.job import ExecutionResult, JobInfo
+from qsched.core.job import ExecutionResult, JobInfo, JobStatus
 from qsched.utils.fidelity import (
     compute_hellinger_fidelity,
     compute_total_variation_distance,
@@ -105,7 +106,7 @@ def build_logical_result(
         start_time=min(starts, default=None),
         end_time=max(ends, default=None),
         execution_time=merged_busy_time(shard_results),
-        status="SUCCEEDED",
+        status=JobStatus.SUCCEEDED,
         requested_shots=logical_job.shots or sum(r.requested_shots for r in shard_results),
         completed_shots=sum(r.completed_shots for r in shard_results),
         sub_result=merge_primitive_results(r.sub_result for r in shard_results),

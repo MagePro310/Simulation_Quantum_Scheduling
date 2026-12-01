@@ -117,8 +117,8 @@ The engine adds no scheduling decisions: it keeps each job's machine, dispatch o
 dependencies, and only batches jobs the schedule lets run together. Multi-programming
 comes from the algorithm's constraints, never from the engine overriding them.
 
-- **Job states:** `PENDING → RUNNING → SUCCEEDED | FAILED`. Jobs whose dependencies failed
-  become `BLOCKED`.
+- **Job states** (`core/job.py::JobStatus`, a `StrEnum`): `PENDING → RUNNING → SUCCEEDED |
+  FAILED`. Jobs whose dependencies failed become `BLOCKED`. Batches use the same values.
 - **Keys:** the `machines` dict is keyed by the backend's own name (`fake_belem`), not the
   config's class name (`FakeBelemV2`).
 
@@ -191,8 +191,9 @@ comes from the algorithm's constraints, never from the engine overriding them.
 - Every simulator run (Aer noisy, `SamplerV2`, the ideal fallback) takes its seed from
   `utils/seeding.py::derive_seed(execution.seed, <stream>)`: the batch id for batch runs,
   `("reconstruction", parent_name)` for the baseline.
-- The same config and environment gives identical results, and different batches draw
-  independent samples, which shot shards and multi-batch jobs rely on.
+- The same config and environment gives identical results, except where the transpiler's
+  `VF2PostLayout` meets a tie (see Known gotchas), and different batches draw independent
+  samples, which shot shards and multi-batch jobs rely on.
 - Never pass `execution.seed` straight to a simulator; add a new stream for any new
   simulator call. The transpiler uses `execution.seed` directly, since it does not sample
   shots.
@@ -268,6 +269,17 @@ Outputs go to `experiments/results/<suite>/` (gitignored by the `results/` rule)
     `SchedulePhase.rejected`, passed to `ExecutionPhase.execute(rejected_jobs=...)`, gets a
     FAILED result with reason `uncuttable: ...` and counts in `rejected_jobs` (CSV column)
     as well as `failed_jobs`.
+- **Some runs are not reproducible across processes.** `build_pass_manager` keeps Qiskit's
+  `VF2PostLayout` (noise-aware layout refinement after routing) on purpose. When two
+  layouts score exactly the same error (physical qubits used symmetrically), which one it
+  picks depends on hash and iteration order in the process, so it changes with
+  `PYTHONHASHSEED` and even with unrelated code changes. The two layouts differ in gate
+  durations and noise, so fidelity and batch duration change, and algorithms whose
+  estimates compile the same way (`estimators.compile_jobs`, e.g. QGroup and QuFlex) can
+  schedule differently. Seen on `configs/qft_experiment.yaml` with `FFD_v2`, `QGroup` and
+  `QuFlex` (two possible outcomes each); the other algorithms and configs were stable
+  over repeated 96-run comparisons.
+  Compare such cases by their set of outcomes, not by a single run.
 - **Reconstruction is O(4ⁿ)** in the parent's qubit count (a direct inverse Walsh-Hadamard
   sum, not a fast transform), which limits how large a cut circuit can be.
 - **Dependencies:** `requirements.txt` is a verified clean install (Qiskit 2.3.1:

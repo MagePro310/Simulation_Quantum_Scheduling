@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from qsched.core.job import DEFAULT_SHOTS
+
 
 def num_circuit_runs(job: Any) -> int:
     """Number of distinct circuits the engine runs for a job, each for the job's full shots.
@@ -39,7 +41,7 @@ def estimate_job_duration(job: Any) -> float:
     if info is None or getattr(info, "circuit", None) is None:
         return 0.0
 
-    shots = getattr(info, "shots", 1024) or 1024
+    shots = getattr(info, "shots", DEFAULT_SHOTS) or DEFAULT_SHOTS
     depth = getattr(info.circuit, "depth", lambda: 1)()
     return float(max(depth, 1) * shots * num_circuit_runs(info))
 

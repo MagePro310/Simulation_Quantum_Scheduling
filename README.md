@@ -106,6 +106,8 @@ The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained
 │   ├── analysis/            # comparison report, charts, Gantt chart
 │   ├── utils/               # timing, fidelity, ideal distributions, seeding, provenance
 │   ├── backends.py          # IBM fake backend loader
+│   ├── log.py               # progress messages (logging; --quiet hides them)
+│   ├── matrix.py            # experiment matrix: loading it, one workload's config
 │   └── paths.py             # default locations (configs, checkpoints, results)
 ├── configs/                 # simulation configs (YAML)
 ├── checkpoints/             # trained models of the learned algorithms
@@ -140,6 +142,8 @@ After that, [docs/architecture.md](docs/architecture.md) covers what the engine 
 ## Documentation
 
 - [docs/concepts.md](docs/concepts.md): the terms of quantum scheduling and circuit cutting.
+- [CONTRIBUTING.md](CONTRIBUTING.md): where each kind of change belongs, the shared helpers to use,
+  and how to check that a change left results unchanged.
 
 - [docs/architecture.md](docs/architecture.md): the pipeline, the execution model, batch results
   and known pitfalls.
@@ -182,7 +186,7 @@ Import it in `src/qsched/algorithms/__init__.py` (registration happens at import
 ```bash
 pytest tests                  # full suite (about 3 minutes)
 pytest tests/unit             # engine, cutting and utilities only
-ruff check src tests          # lint
+ruff check src tests experiments   # lint (rules in pyproject.toml)
 ```
 
 Commit messages use an `[add]` / `[update]` / `[refactor]` prefix.

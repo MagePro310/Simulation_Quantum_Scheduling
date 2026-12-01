@@ -12,7 +12,10 @@ from qsched.algorithms.baselines.ffd import FFD, FFDBin, close_if_full, first_fi
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.log import banner, get_logger
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
+
+logger = get_logger(__name__)
 
 
 @register_algorithm("Adaptive_FFD")
@@ -25,8 +28,7 @@ class Adaptive_FFD(FFD):
     [slack, remainder] to fill the machine capacity 100% without leaving wasted gaps.
     """
 
-    def __init__(self, max_overhead_threshold: float = 81.0, **kwargs):
-        super().__init__(**kwargs)
+    def __init__(self, max_overhead_threshold: float = 81.0):
         self.max_overhead_threshold = max_overhead_threshold
 
     def execute(
@@ -38,9 +40,7 @@ class Adaptive_FFD(FFD):
         if not scheduler_job:
             return scheduler_job
 
-        print("\n" + "=" * 65)
-        print("  [Adaptive_FFD] On-The-Fly Slack-Driven Cutting & Bin Packing")
-        print("=" * 65)
+        logger.info(banner("[Adaptive_FFD] On-The-Fly Slack-Driven Cutting & Bin Packing"))
 
         # 1. Pack with dynamic on-the-fly cutting
         packed_bins, updated_jobs = self.adaptive_pack(scheduler_job, machines)
@@ -73,10 +73,7 @@ class Adaptive_FFD(FFD):
         current_jobs: dict[str, SchedulerJobInfo] = dict(scheduler_job)
 
         def get_qubits(job_name: str) -> int:
-            job_info = current_jobs[job_name].job_info
-            if job_info.num_qubits is not None:
-                return job_info.num_qubits
-            return getattr(job_info.circuit, "num_qubits", 0)
+            return current_jobs[job_name].job_info.width
 
         pending_jobs: list[str] = sorted(current_jobs, key=get_qubits, reverse=True)
         round_index = 0
@@ -100,7 +97,7 @@ class Adaptive_FFD(FFD):
             if slack_bin is not None:
                 slack = slack_bin.remaining_qubits
                 cluster_sizes = [slack, required_qubits - slack]
-                print(
+                logger.info(
                     f"  [Adaptive_FFD] On-the-fly cutting {job_name} ({required_qubits}q) -> "
                     f"{cluster_sizes} to fill slack in {slack_bin.machine_name}..."
                 )

@@ -45,6 +45,18 @@ Choices where the paper and code leave a value open, or where this environment d
 - A job that no device passes is not dropped, which would favour this scheduler over
   the others on identical workloads: it goes to its highest-ESP_hat device instead and is
   listed in `below_threshold`. The paper would mark it unschedulable.
+
+Notation in the code (`estimate_esp`, `esp`, `Appel._bind`):
+    N1, N2, n, w    `stats.n1`, `stats.n2`, `circuit.num_qubits`, `stats.interaction[(u, v)]`
+                    (`circuit_stats`, on the {u, cx} circuit)
+    phi, d          `placement(stats, device)`, `device.distance`
+    S, DN_2q        `swaps`, `added_2q`;  k_swap: `k_swap`;  r_gate: `r_gate` (`NATIVE_RULES`)
+    e1, e2, e_ro    `device.e1`, `device.e2`, `device.e_ro`;  T2: `device.t2` (`device_telemetry`)
+    t_hat           `depth * layer + device.t_meas`
+    ESP_hat         `estimate_esp(...)`, per candidate device `predicted[m]`;
+                    the re-check after compiling: `compiled_esp`
+    tau, margin     `tau`, `margin`;  alpha: `alpha`
+    QPU time        `service[m]`;  a device's free time: `free_at[m]`
 """
 
 from __future__ import annotations
@@ -103,6 +115,7 @@ def _mean(values) -> float:
 
 
 def device_telemetry(machine: MachineCharacteristic) -> _Device:
+    """The device means Appel's formulas need (errors, durations, T2, coupling distances)."""
     backend = machine.quantum_machine
     target = backend.target
 
@@ -259,6 +272,7 @@ class Appel:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Bind each job, in arrival order, to a device that passes the ESP filter (see module docstring)."""
         if not scheduler_job:
             return scheduler_job
         devices = {name: device_telemetry(m) for name, m in machines.items() if is_calibrated(m)}

@@ -5,17 +5,17 @@ from math import prod
 
 import numpy as np
 import pytest
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2
 
 from qsched.algorithms.optimizers.qgroup import QGroup, QGroupJob, QGroupMachine, QGroupSchedule, _workload_segments
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.machine import MachineCharacteristic
+from qsched.core.schedule_result import ResultOfSchedule
 from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
-from qsched.core.job import JobInfo, SchedulerJobInfo
-from qsched.core.machine import MachineCharacteristic
-from qsched.core.schedule_result import ResultOfSchedule
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2
 
 
 def _job(name: str, benchmark: str, qubits: int, shots: int = 1024) -> SchedulerJobInfo:
@@ -97,7 +97,7 @@ def test_execution_follows_the_workloads_of_x():
 
     # Every piece belongs to one workload; shards of a job add up to its shots
     shots_by_job: dict[str, int] = {}
-    for name, piece in scheduled.items():
+    for _name, piece in scheduled.items():
         root = piece.job_info.shot_parent or piece.job_info
         shots_by_job[root.job_name] = shots_by_job.get(root.job_name, 0) + piece.job_info.shots
     assert shots_by_job == {"long": 2048, "s1": 1024, "s2": 1024}

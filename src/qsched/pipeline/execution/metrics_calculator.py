@@ -6,7 +6,7 @@ Times are virtual seconds; utilization is qubit space-time, i.e. the qubit-secon
 used by successful batches over capacity x makespan.
 """
 
-from qsched.core.job import ExecutionResult
+from qsched.core.job import ExecutionResult, JobStatus
 from qsched.core.schedule_result import ExecutionSummary, MachineExecutionResult
 
 
@@ -24,14 +24,14 @@ class MetricsCalculator:
         summary.makespan = now
         submitted = [r for r in results.values() if _is_submitted_job(r)]
 
-        summary.succeeded_jobs = sum(1 for r in submitted if r.status == "SUCCEEDED")
-        summary.failed_jobs = sum(1 for r in submitted if r.status == "FAILED")
-        summary.blocked_jobs = sum(1 for r in submitted if r.status == "BLOCKED")
+        summary.succeeded_jobs = sum(1 for r in submitted if r.status == JobStatus.SUCCEEDED)
+        summary.failed_jobs = sum(1 for r in submitted if r.status == JobStatus.FAILED)
+        summary.blocked_jobs = sum(1 for r in submitted if r.status == JobStatus.BLOCKED)
         summary.total_cutting_overhead = sum(_cutting_overhead(r) for r in submitted)
 
         finished = [
             r for r in submitted
-            if r.status == "SUCCEEDED" and r.start_time is not None and r.end_time is not None
+            if r.status == JobStatus.SUCCEEDED and r.start_time is not None and r.end_time is not None
         ]
         if finished:
             summary.average_turnaround_time = sum(_turnaround(r) for r in finished) / len(finished)
@@ -60,17 +60,14 @@ class MetricsCalculator:
 
 def _is_submitted_job(result: ExecutionResult) -> bool:
     """A job the user submitted: neither a cut subcircuit nor a shot shard."""
-    return (
-        getattr(result.job_info, "parent_job", None) is None
-        and getattr(result.job_info, "shot_parent", None) is None
-    )
+    return result.job_info.parent_job is None and result.job_info.shot_parent is None
 
 
 def _cutting_overhead(result: ExecutionResult) -> float:
     """The result's sampling overhead, else its job's (0 for an uncut job)."""
     if result.cutting_overhead:
         return result.cutting_overhead
-    return result.job_info.cutting_overhead if result.job_info else 0.0
+    return result.job_info.cutting_overhead
 
 
 def _turnaround(result: ExecutionResult) -> float:
@@ -91,10 +88,10 @@ def _qubit_weighted_fidelity(results: list[ExecutionResult]) -> float:
     for r in results:
         if r.fidelity is None:
             continue
-        if r.job_info and getattr(r.job_info, "circuit", None):
+        if r.job_info.circuit:
             qubits = r.job_info.circuit.num_qubits
         else:
-            qubits = getattr(r.job_info, "num_qubits", 1) or 1
+            qubits = r.job_info.num_qubits or 1
         weighted_sum += qubits * r.fidelity
         total_qubits += qubits
     return weighted_sum / total_qubits if total_qubits > 0 else 0.0
@@ -107,7 +104,7 @@ def _fill_utilization(summary: ExecutionSummary, machines: dict) -> None:
 
     for machine_name, machine in machines.items():
         capacity = getattr(machine, "capacity", 1) or 1
-        batches = [b for b in summary.batches if b.machine_name == machine_name and b.status == "SUCCEEDED"]
+        batches = [b for b in summary.batches if b.machine_name == machine_name and b.status == JobStatus.SUCCEEDED]
         busy_time = sum(b.end_time - b.start_time for b in batches)
         qubit_time = sum(b.occupied_qubit_time for b in batches)
         total_qubit_time += qubit_time
@@ -125,7 +122,7 @@ def _fill_utilization(summary: ExecutionSummary, machines: dict) -> None:
 
 def _crosstalk_exposure(batches: list) -> float:
     """Share of executed two-qubit gates (shot-weighted) that ran next to a simultaneous one."""
-    succeeded = [b for b in batches if b.status == "SUCCEEDED"]
+    succeeded = [b for b in batches if b.status == JobStatus.SUCCEEDED]
     gate_runs = sum(b.shots * b.two_qubit_gates for b in succeeded)
     exposed_runs = sum(b.shots * b.crosstalk_exposed_gates for b in succeeded)
     return exposed_runs / gate_runs if gate_runs > 0 else 0.0

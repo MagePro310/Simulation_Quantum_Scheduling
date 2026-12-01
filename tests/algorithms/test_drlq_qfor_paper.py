@@ -4,14 +4,14 @@ QNode too small for the task is a rescheduling attempt; DRLQ's Eq. 12 and QFOR's
 import numpy as np
 import pytest
 import torch
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 from qsched.algorithms.learned.drlq import DRLQ, d1cps
-from qsched.algorithms.learned.qfor import QFOR
 from qsched.algorithms.learned.ml.drlq import RainbowNetwork, save_checkpoint
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.algorithms.learned.qfor import QFOR
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
 
 def _job(name, qubits):

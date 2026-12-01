@@ -23,8 +23,8 @@ from __future__ import annotations
 import argparse
 import csv
 import itertools
-from pathlib import Path
 import sys
+from pathlib import Path
 
 from analysis_plots import LABELS, draw_cd, run_gantt, run_pareto, run_scaling
 from analysis_stats import (

@@ -2,9 +2,12 @@
 graph and device means (Eqs. 1-2), filter by tau, earliest completion, compile and
 re-check the chosen device, roll back on failure."""
 
+from itertools import pairwise
+
 import numpy as np
 import pytest
 from qiskit import QuantumCircuit
+from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 from qsched.algorithms.estimators import compile_alone
 from qsched.algorithms.heuristics.appel import (
@@ -15,10 +18,9 @@ from qsched.algorithms.heuristics.appel import (
     estimate_esp,
     placement,
 )
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
 
 def _job(name, qubits, benchmark="ghz"):
@@ -102,7 +104,7 @@ def test_jobs_on_one_device_run_one_at_a_time():
     result = Appel(tau=0.0).execute({f"j{i}": _job(f"j{i}", 3) for i in range(5)}, _cluster())
     for machine in ("belem", "jakarta"):
         queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
-        for previous, current in zip(queue, queue[1:]):
+        for previous, current in pairwise(queue):
             assert any(dep is previous.job_info for dep in current.depends_on)
 
 

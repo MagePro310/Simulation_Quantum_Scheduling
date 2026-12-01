@@ -9,6 +9,7 @@ Provides two distinct circuit composition strategies:
 """
 
 from typing import Any
+
 from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister
 from qiskit.transpiler import PassManager, generate_preset_pass_manager
 

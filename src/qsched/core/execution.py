@@ -7,6 +7,8 @@ from typing import Any
 
 from qiskit import QuantumCircuit
 
+from qsched.core.job import JobStatus
+
 
 @dataclass
 class PreparedBatch:
@@ -43,7 +45,7 @@ class BatchExecutionRecord:
     start_time: float
     end_time: float
     logical_qubits: int
-    status: str = "RUNNING"
+    status: str = JobStatus.RUNNING
     error_reason: str | None = None
     # Logical qubit-seconds actually occupied. None means every qubit of the batch was
     # busy for its whole duration (logical_qubits * duration). A joint cutting batch sets

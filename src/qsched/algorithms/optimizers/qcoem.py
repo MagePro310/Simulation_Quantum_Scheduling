@@ -52,6 +52,17 @@ Choices where the paper leaves a value open, or where this environment differs:
 - Optimizer seed: the `seed` parameter (default 0), so a run is reproducible.
 - Execution: one task per batch; tasks on a node run in input order (FIFO), each waiting
   for the previous one, so the engine never packs two tasks together.
+
+Notation in the code (`_AssignmentProblem`, `aasf`):
+    i, j           task index into `names`, node index into `machine_names`
+    a (x_ij)       one row of pymoo's population matrix `X`: `X[p, i]` is task i's node;
+                   the chosen one is `assignment`
+    t_exec(i, j)   `exec_time[i, j]` (inf where i does not fit j), from `_estimates`
+    1 - F(i, j)    `error[i, j]`.  Not pymoo's `out["F"]`, which holds the objectives
+    L_j            `load[:, j]` in `objectives`;  H_j: not represented (always 0)
+    f1, f2, f3     the columns `objectives` returns
+    C3             `out["G"]`: qubits beyond the node's capacity
+    w, rho, S(X)   `weights`, `rho`, `aasf`
 """
 
 from __future__ import annotations
@@ -69,8 +80,8 @@ from pymoo.util.ref_dirs import get_reference_directions
 
 from qsched.algorithms.common import queue_one_at_a_time
 from qsched.algorithms.estimators import (
-    UNCALIBRATED_LAYER_TIME,
     DEFAULT_SHOTS,
+    UNCALIBRATED_LAYER_TIME,
     compile_alone,
     critical_path_gate_time,
     fits,
@@ -200,6 +211,7 @@ class QCOEM:
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
+        """Optimise the assignment with NSGA-II/III, pick one by AASF, queue tasks FIFO per node."""
         if not scheduler_job:
             return scheduler_job
 
@@ -209,18 +221,18 @@ class QCOEM:
         qubits = np.array([representative_circuit(scheduler_job[n].job_info).num_qubits for n in names])
         capacity = np.array([machines[m].capacity for m in machine_names])
         choices = [np.flatnonzero(np.isfinite(exec_time[i])) for i in range(len(names))]
-        for name, options in zip(names, choices):
+        for name, options in zip(names, choices, strict=True):
             if options.size == 0:
                 raise ValueError(f"QCOEM: task '{name}' fits no QNode.")
 
         problem = _AssignmentProblem(np.where(np.isfinite(exec_time), exec_time, 0.0), error, qubits, capacity)
         assignment, front = self._optimise(problem, choices)
         self.last_result = {
-            "assignment": dict(zip(names, (machine_names[j] for j in assignment))),
+            "assignment": dict(zip(names, (machine_names[j] for j in assignment), strict=True)),
             "objectives": problem.objectives(assignment[None, :])[0].tolist(),
             "pareto_size": len(front),
         }
-        queue_one_at_a_time(scheduler_job, {n: machine_names[int(j)] for n, j in zip(names, assignment)})
+        queue_one_at_a_time(scheduler_job, {n: machine_names[int(j)] for n, j in zip(names, assignment, strict=True)})
         return scheduler_job
 
     # ------------------------------------------------------------------

@@ -5,7 +5,7 @@ Handles candidate selection for quantum machines using configurable dispatching 
 - 'backfill': Skips blocked or oversized leading jobs to fit smaller queued jobs into remaining capacity.
 """
 
-from qsched.core.job import ExecutionResult, JobInfo, SchedulerJobInfo
+from qsched.core.job import ExecutionResult, JobInfo, JobStatus, SchedulerJobInfo
 
 
 class JobDispatcher:
@@ -37,15 +37,16 @@ class JobDispatcher:
             List of job IDs to run in the next batch.
         """
         policy_name = (policy or "strict").lower()
-        active_jobs = [name for name in active if results[name].status == "RUNNING"]
+        active_jobs = [name for name in active if results[name].status == JobStatus.RUNNING]
         used_qubits = sum(scheduler_job[name].job_info.circuit.num_qubits for name in active_jobs)
 
-        if policy_name == "backfill":
-            return cls._select_backfill(now, scheduler_job, results, queue, active_jobs, used_qubits, capacity)
-        return cls._select_strict(now, scheduler_job, results, queue, active_jobs, used_qubits, capacity)
+        return cls._select(
+            now, scheduler_job, results, queue, active_jobs, used_qubits, capacity,
+            stop_at_blocked=policy_name != "backfill",
+        )
 
     @classmethod
-    def _select_strict(
+    def _select(
         cls,
         now: float,
         scheduler_job: dict[str, SchedulerJobInfo],
@@ -54,59 +55,33 @@ class JobDispatcher:
         active_jobs: list[str],
         used_qubits: int,
         capacity: int,
+        *,
+        stop_at_blocked: bool,
     ) -> list[str]:
-        """Strict dispatch: stops immediately when head of queue cannot proceed (Head-of-Line)."""
+        """Walk the queue in order, adding each ready job that fits the free qubits.
+
+        A job that is not ready yet or does not fit either ends the scan
+        (`stop_at_blocked`, strict FIFO: no job overtakes the head of the queue) or is
+        skipped so smaller ready jobs behind it can fill the machine (backfill).
+        Jobs that are no longer PENDING are dropped from the queue.
+        """
         to_remove = []
         for job_name in queue:
-            if results[job_name].status != "PENDING":
+            if results[job_name].status != JobStatus.PENDING:
                 to_remove.append(job_name)
                 continue
 
-            # If any condition fails, stop scanning immediately
             if not cls._is_job_ready(now, job_name, scheduler_job, results):
-                break
-
-            qubits_needed = scheduler_job[job_name].job_info.circuit.num_qubits
-            if used_qubits + qubits_needed > capacity:
-                break
-
-            # Job is ready and fits capacity
-            active_jobs.append(job_name)
-            used_qubits += qubits_needed
-            to_remove.append(job_name)
-
-        for name in to_remove:
-            queue.remove(name)
-
-        return active_jobs
-
-    @classmethod
-    def _select_backfill(
-        cls,
-        now: float,
-        scheduler_job: dict[str, SchedulerJobInfo],
-        results: dict[str, ExecutionResult],
-        queue: list[str],
-        active_jobs: list[str],
-        used_qubits: int,
-        capacity: int,
-    ) -> list[str]:
-        """Backfill dispatch: skips blocked jobs and searches for smaller eligible jobs to fill capacity."""
-        to_remove = []
-        for job_name in queue:
-            if results[job_name].status != "PENDING":
-                to_remove.append(job_name)
-                continue
-
-            # If not ready, skip this job and continue searching behind it
-            if not cls._is_job_ready(now, job_name, scheduler_job, results):
+                if stop_at_blocked:
+                    break
                 continue
 
             qubits_needed = scheduler_job[job_name].job_info.circuit.num_qubits
             if used_qubits + qubits_needed > capacity:
+                if stop_at_blocked:
+                    break
                 continue
 
-            # Job is ready and fits remaining capacity
             active_jobs.append(job_name)
             used_qubits += qubits_needed
             to_remove.append(job_name)
@@ -148,7 +123,7 @@ class JobDispatcher:
         for dep_info in JobDispatcher._expand_dependencies(dependencies):
             for dep_name, dep_job in scheduler_job.items():
                 if dep_job.job_info is dep_info:
-                    if results[dep_name].status != "SUCCEEDED":
+                    if results[dep_name].status != JobStatus.SUCCEEDED:
                         return False
 
         return True
@@ -165,18 +140,18 @@ class JobDispatcher:
         while True:
             changed = False
             for job_name, job in scheduler_job.items():
-                if results[job_name].status != "PENDING":
+                if results[job_name].status != JobStatus.PENDING:
                     continue
 
                 failed_deps = [
                     dep_name
                     for dep_info in JobDispatcher._expand_dependencies(job.depends_on or [])
                     for dep_name, dep_job in scheduler_job.items()
-                    if dep_job.job_info is dep_info and results[dep_name].status in {"FAILED", "BLOCKED"}
+                    if dep_job.job_info is dep_info and results[dep_name].status in {JobStatus.FAILED, JobStatus.BLOCKED}
                 ]
 
                 if failed_deps:
-                    results[job_name].status = "BLOCKED"
+                    results[job_name].status = JobStatus.BLOCKED
                     results[job_name].error_reason = f"Dependencies failed: {failed_deps}"
                     changed = True
 

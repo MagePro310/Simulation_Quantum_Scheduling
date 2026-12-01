@@ -25,6 +25,13 @@ Choices that differ from the prototype:
 - The paper's reward sign (Eq. 11); the prototype adds the noise term (-P + 10 f).
 - Only an uncut root circuit can be cut (`SchedulingCutterHelper.can_cut`), at most
   once, into the cheapest placement for the two sizes, within the subexperiment budget.
+
+Notation in the code (`ScimSchedulingEnv`):
+    action            `action` = (kind, i, j, t), over `spaces.MultiDiscrete([4, max_jobs,
+                      max_jobs, max_slots])`; handled by `_cut`, `_move`, `_swap`
+    P_max             `core._cost(schedule)[0]` (SCIM_MILQ_Meta's Eq. 7)
+    f_i, sum_i f_i    `noise[root] * depth_ratio` per proxy, summed by `total_noise`
+    mu, nu, penalty   `mu`, `nu`, `penalty`;  R: `reward` in `step`
 """
 
 from __future__ import annotations
@@ -75,6 +82,7 @@ class ScimSchedulingEnv(gym.Env):
     # ------------------------------------------------------------------
 
     def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):
+        """Start an episode from the initial FFD schedule, no cuts."""
         super().reset(seed=seed)
         self.schedule = self._initial.copy()
         self.cuts: dict[str, list[int]] = {}
@@ -82,6 +90,7 @@ class ScimSchedulingEnv(gym.Env):
         return self._observation(), {}
 
     def step(self, action):
+        """Apply (kind, i, j, t) and return the Eq. 11 reward."""
         kind, i, j, t = (int(a) for a in action)
         valid = True
         if kind == CUT:
@@ -100,9 +109,11 @@ class ScimSchedulingEnv(gym.Env):
         return observation, float(reward), terminated, truncated, {"valid": valid}
 
     def feasible(self) -> bool:
+        """Whether every timeslot fits its machine."""
         return self.core._feasible(self.schedule)
 
     def total_noise(self) -> float:
+        """sum_i f_i of the current schedule (Eq. 4 per job or piece)."""
         proxies = self.core._proxies
         return sum(
             self.noise.get(proxies[pid].root, 0.0) * proxies[pid].depth_ratio
@@ -177,17 +188,14 @@ def workload_env(seed: int, max_jobs: int = 128, max_slots: int = 1024, max_mach
                  max_workload_jobs: int | None = None, **env_params) -> ScimSchedulingEnv | None:
     """The SCIM_MILQ_RL episode of training or validation workload `seed` (`workloads.py`);
     None if no job survived the mandatory cut or the workload exceeds the action space."""
+    from qsched.algorithms.learned.ml.workloads import describe_workload, draw_workload
     from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
-    from qsched.algorithms.learned.ml.workloads import build_workload, load_matrix, sample_config
 
-    config = sample_config(seed, load_matrix(), max_machines=max_machines, max_jobs=max_workload_jobs)
-    jobs, machines = build_workload(config)
+    config, jobs, machines = draw_workload(seed, max_machines=max_machines, max_jobs=max_workload_jobs)
     if not jobs or len(jobs) > max_jobs or len(jobs) * len(machines) > max_slots:
         return None
     env = SCIM_MILQ_RL(max_jobs=max_jobs, max_slots=max_slots, **env_params).make_env(jobs, machines)
-    env.workload = {"seed": seed, "benchmark": config["workload"]["benchmark"], "jobs": len(jobs),
-                    "machines": len(machines)}
-    return env
+    return describe_workload(env, seed, config, jobs, machines)
 
 
 def pool_env(seeds, pool_seed: int = 0, **kwargs):

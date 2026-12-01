@@ -15,7 +15,10 @@ from qsched.analysis.metrics import (
     safe_float,
     safe_int,
 )
+from qsched.log import get_logger
 from qsched.paths import PROJECT_ROOT
+
+logger = get_logger(__name__)
 
 
 def load_batch_results(csv_path: Path) -> list[dict[str, Any]]:
@@ -313,26 +316,26 @@ def run_comparison(csv_path: Path | str, allow_incompatible: bool = False) -> Pa
     analysis_dir = csv_file.parent / f"analysis_{csv_file.stem}"
     analysis_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"Loading results from: {csv_file}")
+    logger.info(f"Loading results from: {csv_file}")
     results = load_batch_results(csv_file)
-    print(f"  Loaded {len(results)} result rows")
+    logger.info(f"  Loaded {len(results)} result rows")
 
     is_compatible, warnings = check_compatibility(results)
     if warnings:
-        print("\nCompatibility warnings:")
+        logger.warning("\nCompatibility warnings:")
         for warning in warnings:
-            print(f"  ⚠️  {warning}")
+            logger.warning(f"  ⚠️  {warning}")
     if not is_compatible and not allow_incompatible:
         raise ValueError("Results come from different setups and can't be compared: " + "; ".join(warnings))
 
     report_path = analysis_dir / "comparison_report.md"
-    print(f"\nGenerating report: {report_path}")
+    logger.info(f"\nGenerating report: {report_path}")
     generate_markdown_report(results, report_path, warnings)
 
-    print("Generating charts...")
+    logger.info("Generating charts...")
     chart_paths = generate_charts(results, analysis_dir)
     for chart_path in chart_paths:
-        print(f"  Created: {chart_path}")
+        logger.info(f"  Created: {chart_path}")
 
-    print(f"\n✅ Analysis complete. Results in: {analysis_dir}")
+    logger.info(f"\n✅ Analysis complete. Results in: {analysis_dir}")
     return analysis_dir

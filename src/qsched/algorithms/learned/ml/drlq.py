@@ -18,6 +18,14 @@ results/DQN_qce_1000/*/params.json): MLP trunk (256, 256) tanh; dueling value an
 advantage heads of one 256 ReLU layer, noisy (factorised Gaussian, sigma0 = 0.5);
 distributional C51 over 10 atoms in [-10, 10] (the paper's tuned values). At inference
 the noise is off and the greedy action maximises the expected value of the atoms.
+
+Notation in the code (`DRLQEnv`; the placement loop is `placement_env.PlacementEnv`):
+    task, QNode     `tasks[i]` (`PlacementTask`), machine index into `nodes` = (qubits, d1cps)
+    kappa           `attempts[task]`: reschedulings so far
+    t_exec          `tasks[i].exec_time[m]` (built by `DRLQ.make_env`: layers x shots / D1CPS)
+    wait            the QNode's `free_at[m]` when the task is placed
+    Delta, alpha    `delta`, `alpha`;  Eq. 12: `success_reward`, `failure_reward`
+    bounds          `TASK_BOUNDS`, `NODE_BOUNDS` (`_rescale` maps [0, bound] to [-1, 1])
 """
 
 from __future__ import annotations
@@ -53,6 +61,7 @@ class DRLQEnv(PlacementEnv):
         super().__init__(tasks, len(nodes), max_machines, max_attempts)
 
     def observation(self, task: int) -> np.ndarray:
+        """Task features and every QNode's, rescaled to [-1, 1] (Eqs. 7-9)."""
         info = self.tasks[task].data
         task_part = _rescale([0.0, info["qubits"], info["layers"], self.attempts[task]], TASK_BOUNDS)
         node_part = np.full((self.max_machines, 3), -1.0)
@@ -61,9 +70,11 @@ class DRLQEnv(PlacementEnv):
         return np.concatenate([task_part, node_part.ravel()])
 
     def success_reward(self, task, machine, wait, duration) -> float:
+        """(1 / t) (1 - alpha kappa), t = wait + execution (Eq. 12)."""
         return (1.0 / max(wait + duration, 1e-9)) * (1.0 - self.alpha * self.attempts[task])
 
     def failure_reward(self, task) -> float:
+        """Delta (1 + alpha kappa) for a QNode that cannot hold the task (Eq. 12)."""
         return self.delta * (1.0 + self.alpha * self.attempts[task])
 
 
@@ -83,6 +94,7 @@ class NoisyLinear(nn.Module):
         return x.sign() * x.abs().sqrt()
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Linear layer whose weights get factorised Gaussian noise while training."""
         if not self.training:
             return functional.linear(x, self.weight_mu, self.bias_mu)
         eps_in, eps_out = self._noise(self.weight_mu.shape[1]), self._noise(self.weight_mu.shape[0])
@@ -108,18 +120,20 @@ class RainbowNetwork(nn.Module):
         self.register_buffer("support", torch.linspace(float(c["v_min"]), float(c["v_max"]), self.atoms))
 
     def forward(self, obs: torch.Tensor) -> torch.Tensor:
+        """Log-probabilities over the value atoms, per action."""
         h = self.trunk(obs)
         advantage = self.advantage(h).view(-1, self.num_actions, self.atoms)
         value = self.value(h).view(-1, 1, self.atoms)
         return functional.log_softmax(value + advantage - advantage.mean(dim=1, keepdim=True), dim=-1)
 
     def q_values(self, obs: torch.Tensor) -> torch.Tensor:
+        """Expected value of each action: the atom values weighted by their probabilities."""
         return (self(obs).exp() * self.support).sum(dim=-1)
 
 
 def cluster_sizes() -> list[int]:
     """Machine counts of the matrix's machine sets: one network is trained per size."""
-    from qsched.algorithms.learned.ml.workloads import load_matrix
+    from qsched.matrix import load_matrix
 
     return sorted({len(machines) for machines in load_matrix()["machine_sets"].values()})
 
@@ -129,19 +143,17 @@ def workload_env(seed: int, num_machines: int, max_jobs: int | None = None, max_
     """The DRLQ episode of training or validation workload `seed` (see `workloads.py`) on a
     cluster of exactly `num_machines` machines; None if the mandatory cut rejected every job."""
     from qsched.algorithms.learned.drlq import DRLQ
-    from qsched.algorithms.learned.ml.workloads import build_workload, load_matrix, sample_config
+    from qsched.algorithms.learned.ml.workloads import describe_workload, draw_workload
 
-    config = sample_config(seed, load_matrix(), max_jobs=max_jobs, num_machines=num_machines)
-    jobs, machines = build_workload(config)
+    config, jobs, machines = draw_workload(seed, max_jobs=max_jobs, num_machines=num_machines)
     if not jobs:
         return None
     env = DRLQ(max_attempts=max_attempts, delta=delta, alpha=alpha).make_env(jobs, machines, num_machines)
-    env.workload = {"seed": seed, "benchmark": config["workload"]["benchmark"], "jobs": len(jobs),
-                    "machines": len(machines)}
-    return env
+    return describe_workload(env, seed, config, jobs, machines)
 
 
 def save_checkpoint(path: str | Path, network: RainbowNetwork, max_machines: int, extra: dict | None = None) -> None:
+    """Save the network's weights with what `load_policy` needs to rebuild it."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({
