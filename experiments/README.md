@@ -108,7 +108,7 @@ It checks the environment and the trained models, runs `pytest` and the smoke su
 the hardware in `environment.txt` (Section 6 needs CPU, RAM and OS), runs the suite with one
 retry pass over failed runs, then `summarize.py` and `analyze.py`, and packs the results into
 `experiments/results/full_<timestamp>.tar.gz`. Settings are environment variables (`WORKERS`,
-`EXPERIMENTS`, `TIMEOUT`, `THREADS`, `PACK_JSON`, ...; see the script's header). Each run is
+`EXPERIMENTS`, `TIMEOUT`, `THREADS`, `HEARTBEAT`, `PACK_JSON`, ...; see the script's header). Each run is
 limited to one OpenMP/BLAS/Rayon thread by default, so parallel runs do not oversubscribe the
 CPU and `schedule_latency` stays comparable; the simulated results are the same either way.
 
@@ -208,6 +208,20 @@ source ~/miniconda3/etc/profile.d/conda.sh && conda activate scquan
 cd $SLURM_SUBMIT_DIR
 python experiments/run_experiments.py --suite full --workers 30
 ```
+
+**Progress on screen.** Each finished run prints one line: time, count and percentage,
+status, wall time, `run_id` and its key results (or the error):
+
+```
+14:05:12 [ 1234/44800   2.8%] OK        12.3s  rq1_rq2_rq4__S1__ghz__base__s3__FFD  | makespan 0.5253s  fidelity 0.898  jobs ok 4/4  latency 0.0496s
+```
+
+Every `--heartbeat` seconds (default 60, `0` turns it off) a block shows that the suite
+is alive even when no run finishes for minutes (S4 DJ runs take 5-10 min each): runs done
+and failed, runs in progress, throughput and ETA over the last 10 minutes, progress per
+experiment, the longest runs in progress (flagged past half the timeout), CPU load and
+available RAM (with a warning below 10%). A line marks the end of each experiment, and the
+end of the suite prints the failures grouped by algorithm and reason and the slowest runs.
 
 **Resuming.** Re-run the same command. Runs already in `runs.csv` with status SUCCESS are
 skipped; FAILED ones are retried (`--no-retry` to skip them too). The summarizer keeps the

@@ -28,6 +28,8 @@
 #   EXPERIMENTS    space-separated experiment names (default: all of the suite)
 #   TIMEOUT        seconds per run (default: matrix.yaml's defaults.timeout)
 #   RETRIES        extra passes over FAILED runs (default: 1)
+#   HEARTBEAT      seconds between progress reports of run_experiments.py (default: 60;
+#                  0 = off): done/total, throughput, ETA, longest runs in progress, load, RAM
 #   THREADS        threads per run for OpenMP/BLAS/Rayon (default: 1; empty = library
 #                  defaults). One thread keeps 30 parallel runs from oversubscribing the
 #                  CPU and makes schedule_latency comparable across runs; the simulated
@@ -50,6 +52,7 @@ OUT="${OUT:-experiments/results/$SUITE}"
 EXPERIMENTS="${EXPERIMENTS:-}"
 TIMEOUT="${TIMEOUT:-}"
 RETRIES="${RETRIES:-1}"
+HEARTBEAT="${HEARTBEAT:-60}"
 THREADS="${THREADS-1}"
 STAMP="$(date +%Y%m%d_%H%M%S)"
 
@@ -158,7 +161,7 @@ if [[ "${SKIP_SMOKE:-0}" != "1" && "$SUITE" != "smoke" ]]; then
 fi
 
 # ---------------------------------------------------------------------
-ARGS=(--suite "$SUITE" --workers "$WORKERS" --out "$OUT")
+ARGS=(--suite "$SUITE" --workers "$WORKERS" --out "$OUT" --heartbeat "$HEARTBEAT")
 [[ -n "$TIMEOUT" ]] && ARGS+=(--timeout "$TIMEOUT")
 for experiment in $EXPERIMENTS; do ARGS+=(--experiment "$experiment"); done
 

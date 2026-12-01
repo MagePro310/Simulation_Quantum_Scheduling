@@ -24,9 +24,12 @@ import os
 import re
 import subprocess
 import sys
+import threading
 import time
+from collections import Counter, deque
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -155,8 +158,12 @@ def _done(csv_path: Path, retry_failed: bool) -> set[str]:
         }
 
 
-def _execute(run: dict, out: Path, timeout: int, keep_gantt: bool) -> dict:
+def _execute(
+    run: dict, out: Path, timeout: int, keep_gantt: bool, on_start: Callable[[str], None] | None = None,
+) -> dict:
     run_id = run["run_id"]
+    if on_start:
+        on_start(run_id)
     config_path = out / "configs" / f"{run_id}.yaml"
     json_path = out / "json" / f"{run_id}.json"
     log_path = out / "logs" / f"{run_id}.log"
@@ -196,6 +203,202 @@ def _execute(run: dict, out: Path, timeout: int, keep_gantt: bool) -> dict:
     return row
 
 
+# ----------------------------------------------------------------------
+# Progress report
+# ----------------------------------------------------------------------
+
+RATE_WINDOW_S = 600  # the ETA uses the throughput of the last 10 minutes
+LONGEST_SHOWN = 3  # runs in progress listed by each heartbeat
+LOW_MEMORY = 0.10  # heartbeat warns below this fraction of RAM available
+
+
+def _clock(seconds: float) -> str:
+    """Seconds as H:MM:SS, with a day count past 24 h."""
+    days, rest = divmod(int(seconds), 86400)
+    text = f"{rest // 3600}:{rest % 3600 // 60:02d}:{rest % 60:02d}"
+    return f"{days}d {text}" if days else text
+
+
+def _number(value: Any, spec: str) -> str:
+    try:
+        return format(float(value), spec)
+    except (TypeError, ValueError):
+        return "-"
+
+
+def _memory_gib() -> tuple[float, float] | None:
+    """(available, total) RAM in GiB from /proc/meminfo; None off Linux."""
+    try:
+        with open("/proc/meminfo", encoding="utf-8") as f:
+            info = {key: int(value.split()[0]) for key, value in (line.split(":", 1) for line in f)}
+        return info["MemAvailable"] / 2**20, info["MemTotal"] / 2**20
+    except (OSError, KeyError, ValueError):
+        return None
+
+
+def _host_status() -> str:
+    parts = []
+    if hasattr(os, "getloadavg"):
+        parts.append(f"load {os.getloadavg()[0]:.1f} on {os.cpu_count()} CPUs")
+    memory = _memory_gib()
+    if memory:
+        available, total = memory
+        parts.append(f"RAM available {available:.1f}/{total:.1f} GiB")
+        if available < LOW_MEMORY * total:
+            parts.append("WARNING: low memory, consider fewer --workers")
+    return ", ".join(parts)
+
+
+def _outcome(row: dict) -> str:
+    """The run's key results, or its error."""
+    if row["process_status"] != "SUCCESS":
+        return f"error: {row['error_message']}"
+    return (
+        f"makespan {_number(row['makespan'], '.4g')}s  fidelity {_number(row['average_fidelity'], '.3f')}  "
+        f"jobs ok {row['succeeded_jobs']}/{row['num_circuits']}  latency {_number(row['schedule_latency'], '.3g')}s"
+    )
+
+
+class Progress:
+    """Console progress of a suite: a line per finished run, a periodic heartbeat, a final summary.
+
+    Worker threads call `run_started`; the main thread calls `run_finished`; the heartbeat
+    thread prints every `heartbeat` seconds, so a long stretch without finished runs (S4 DJ
+    runs take minutes each) still shows that the suite is alive and what it is running.
+    """
+
+    def __init__(self, pending: list[dict], timeout: int, heartbeat: float) -> None:
+        self.total = len(pending)
+        self.timeout = timeout
+        self.heartbeat = heartbeat
+        self.began = time.monotonic()
+        self.lock = threading.Lock()
+        self.running: dict[str, float] = {}
+        self.finished_at: deque[float] = deque()
+        self.done = 0
+        self.failed = 0
+        self.experiment_total = Counter(run["coordinates"]["experiment"] for run in pending)
+        self.experiment_done: Counter[str] = Counter()
+        self.experiment_failed: Counter[str] = Counter()
+        self.experiment_began: dict[str, float] = {}
+        self.failure_reasons: Counter[tuple[str, str]] = Counter()
+        self.slowest: list[tuple[float, str]] = []
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._beat, name="heartbeat", daemon=True)
+
+    def start(self) -> None:
+        if self.heartbeat > 0:
+            self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread.is_alive():
+            self._thread.join()
+
+    def run_started(self, run_id: str) -> None:
+        experiment = run_id.split("__", 1)[0]
+        with self.lock:
+            now = time.monotonic()
+            self.running[run_id] = now
+            self.experiment_began.setdefault(experiment, now)
+
+    def run_finished(self, run: dict, row: dict) -> None:
+        experiment = run["coordinates"]["experiment"]
+        ok = row["process_status"] == "SUCCESS"
+        with self.lock:
+            self.running.pop(run["run_id"], None)
+            self.finished_at.append(time.monotonic())
+            self.done += 1
+            self.experiment_done[experiment] += 1
+            if not ok:
+                self.failed += 1
+                self.experiment_failed[experiment] += 1
+                self.failure_reasons[(run["algorithm"], str(row["error_message"]).split(";")[0])] += 1
+            self.slowest = sorted([*self.slowest, (row["wall_time_s"], run["run_id"])], reverse=True)[:5]
+            print(
+                f"{datetime.now():%H:%M:%S} [{self.done:>{len(str(self.total))}}/{self.total} "
+                f"{100 * self.done / self.total:5.1f}%] {'OK' if ok else 'FAILED':6s} {row['wall_time_s']:>8.1f}s  "
+                f"{run['run_id']}  | {_outcome(row)}",
+                flush=True,
+            )
+            if self.experiment_done[experiment] == self.experiment_total[experiment]:
+                self._print_experiment_done(experiment)
+
+    def _print_experiment_done(self, experiment: str) -> None:
+        wall = time.monotonic() - self.experiment_began.get(experiment, self.began)
+        failed = self.experiment_failed[experiment]
+        print(
+            f"==== {datetime.now():%F %T} experiment {experiment} finished: "
+            f"{self.experiment_total[experiment] - failed} succeeded, {failed} failed, wall {_clock(wall)}",
+            flush=True,
+        )
+
+    def _rate(self, now: float) -> float:
+        """Finished runs per second over the last RATE_WINDOW_S (or since the start)."""
+        while self.finished_at and self.finished_at[0] < now - RATE_WINDOW_S:
+            self.finished_at.popleft()
+        window = min(RATE_WINDOW_S, now - self.began)
+        return len(self.finished_at) / window if window > 0 else 0.0
+
+    def _eta(self, now: float) -> str:
+        rate = self._rate(now)
+        if rate <= 0:
+            return "throughput: no run finished in the last 10 min; eta unknown"
+        remaining = (self.total - self.done) / rate
+        finish = datetime.now() + timedelta(seconds=remaining)
+        return (
+            f"throughput {60 * rate:.1f} runs/min (last 10 min); "
+            f"eta ~{_clock(remaining)} (around {finish:%a %H:%M})"
+        )
+
+    def _longest_running(self, now: float) -> str:
+        longest = sorted(self.running.items(), key=lambda item: item[1])[:LONGEST_SHOWN]
+        if not longest:
+            return "none"
+        return "; ".join(
+            f"{_clock(now - began)}{' (>50% of timeout)' if now - began > self.timeout / 2 else ''} {run_id}"
+            for run_id, began in longest
+        )
+
+    def report(self) -> None:
+        """Print one heartbeat block."""
+        with self.lock:
+            now = time.monotonic()
+            per_experiment = " | ".join(
+                f"{name} {self.experiment_done[name]}/{count}" for name, count in self.experiment_total.items()
+            )
+            lines = [
+                f"---- {datetime.now():%F %T} heartbeat: {self.done}/{self.total} done "
+                f"({100 * self.done / max(self.total, 1):.1f}%), {self.failed} failed, "
+                f"{len(self.running)} in progress, elapsed {_clock(now - self.began)}",
+                f"     {self._eta(now)}",
+                f"     experiments: {per_experiment}",
+                f"     longest in progress: {self._longest_running(now)}",
+                f"     host: {_host_status()}",
+            ]
+            print("\n".join(lines), flush=True)
+
+    def _beat(self) -> None:
+        while not self._stop.wait(self.heartbeat):
+            self.report()
+
+    def summary(self, csv_path: Path) -> None:
+        """Print the totals, the failures by algorithm and reason, and the slowest runs."""
+        print(
+            f"\n==== {datetime.now():%F %T} done in {_clock(time.monotonic() - self.began)}: "
+            f"{self.done - self.failed} succeeded, {self.failed} failed (of {self.total} run now)"
+        )
+        reasons = self.failure_reasons.most_common()
+        for (algorithm, reason), count in reasons[:15]:
+            print(f"     FAILED {count:5d}  {algorithm:20s} {reason}")
+        if len(reasons) > 15:
+            print(f"     ... and {len(reasons) - 15} more (algorithm, reason) pairs; see runs.csv and logs/")
+        if self.slowest:
+            print("     slowest runs: " + "; ".join(f"{_clock(t)} {run_id}" for t, run_id in self.slowest))
+        print(f"Results: {csv_path}")
+        print(f"Summarize: python experiments/summarize.py {csv_path}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--suite", required=True, help="smoke | local | full (suites in matrix.yaml)")
@@ -207,6 +410,10 @@ def main() -> int:
     parser.add_argument("--gantt", action="store_true", help="keep a Gantt chart per run")
     parser.add_argument("--no-retry", action="store_true", help="do not retry runs that FAILED before")
     parser.add_argument("--dry-run", action="store_true", help="list the runs and exit")
+    parser.add_argument(
+        "--heartbeat", type=float, default=60,
+        help="seconds between progress reports while runs are in progress (0: off; default 60)",
+    )
     args = parser.parse_args()
 
     matrix = yaml.safe_load(args.matrix.read_text(encoding="utf-8"))
@@ -242,25 +449,23 @@ def main() -> int:
         with open(csv_path, "w", newline="", encoding="utf-8") as f:
             csv.DictWriter(f, fieldnames=HEADERS).writeheader()
 
-    failures = 0
-    began = time.monotonic()
-    with ThreadPoolExecutor(max_workers=max(args.workers, 1)) as pool:
-        futures = {pool.submit(_execute, run, out, timeout, args.gantt): run for run in pending}
-        for count, future in enumerate(as_completed(futures), start=1):
-            row = future.result()
-            with open(csv_path, "a", newline="", encoding="utf-8") as f:
-                csv.DictWriter(f, fieldnames=HEADERS).writerow({k: row.get(k, "") for k in HEADERS})
-            failures += row["process_status"] != "SUCCESS"
-            elapsed = time.monotonic() - began
-            eta = elapsed / count * (len(pending) - count)
-            print(
-                f"[{count}/{len(pending)}] {row['process_status']:7s} {row['wall_time_s']:>7}s  {row['run_id']}"
-                f"  (elapsed {elapsed / 60:.1f} min, eta {eta / 60:.1f} min)",
-                flush=True,
-            )
+    progress = Progress(pending, timeout, args.heartbeat)
+    progress.start()
+    try:
+        with ThreadPoolExecutor(max_workers=max(args.workers, 1)) as pool:
+            futures = {
+                pool.submit(_execute, run, out, timeout, args.gantt, progress.run_started): run for run in pending
+            }
+            for future in as_completed(futures):
+                row = future.result()
+                with open(csv_path, "a", newline="", encoding="utf-8") as f:
+                    csv.DictWriter(f, fieldnames=HEADERS).writerow({k: row.get(k, "") for k in HEADERS})
+                progress.run_finished(futures[future], row)
+    finally:
+        progress.stop()
 
-    print(f"\nDone: {len(pending) - failures} succeeded, {failures} failed. Results: {csv_path}")
-    print(f"Summarize: python experiments/summarize.py {csv_path}")
+    progress.summary(csv_path)
+    failures = progress.failed
     return 1 if failures else 0
 
 
