@@ -150,7 +150,7 @@ def test_transpile_failure_is_recorded_as_failed_batch(monkeypatch):
 
     job = _ghz_job("only", 2)
     scheduled = {
-        "only": SchedulerJobInfo(job_information=job, assigned_machine="belem", dispatch_order=0)
+        "only": SchedulerJobInfo(job_info=job, assigned_machine="belem", dispatch_order=0)
     }
     capture = ResultOfSchedule()
     results = ExecutionPhase().execute(_machines(), scheduled, capture_result_schedule=capture)

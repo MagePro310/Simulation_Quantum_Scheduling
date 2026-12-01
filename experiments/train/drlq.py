@@ -14,10 +14,10 @@ then fall below v_min = -10 for every action, so the C51 values of all actions p
 on the lowest atom and the greedy action stops depending on the state (100k steps: a
 constant action, about 26 failed placements per workload).
 
-Episodes are DRLQ's placement environment (`src/qsched/algorithms/learning/drlq.py`) on
-workloads drawn like the experiment matrix's (`learning/workloads.py`): training seeds
+Episodes are DRLQ's placement environment (`src/qsched/algorithms/learned/ml/drlq.py`) on
+workloads drawn like the experiment matrix's (`learned/ml/workloads.py`): training seeds
 10000+, validation seeds 20000+, never an evaluation seed. The learner is
-`learning/rainbow.py`. Every `--eval-every` steps the noise-free network is rolled out
+`learned/ml/rainbow.py`. Every `--eval-every` steps the noise-free network is rolled out
 on the validation workloads. The checkpoint with the best mean validation return is
 `model.pt`, the last one `last.pt`. `train_log.csv` logs each evaluation next to the
 Greedy baseline, and `train_config.json` records the settings, seeds, versions and commit.
@@ -85,7 +85,7 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 def main(argv=None) -> int:
     args = parse_args(argv)
-    from qsched.algorithms.learning.drlq import cluster_sizes
+    from qsched.algorithms.learned.ml.drlq import cluster_sizes
 
     sizes = args.machines or cluster_sizes()
     for n in sizes:
@@ -97,10 +97,10 @@ def main(argv=None) -> int:
 def train_size(args, num_machines: int) -> None:
     import numpy as np
 
-    from qsched.algorithms.learning.drlq import DEFAULT_NETWORK, save_checkpoint, workload_env
-    from qsched.algorithms.learning.rainbow import RainbowConfig, RainbowLearner
-    from qsched.algorithms.learning.training import CsvLog, EnvPool, build_envs, evaluate, greedy_act, write_metadata
-    from qsched.algorithms.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
+    from qsched.algorithms.learned.ml.drlq import DEFAULT_NETWORK, save_checkpoint, workload_env
+    from qsched.algorithms.learned.ml.rainbow import RainbowConfig, RainbowLearner
+    from qsched.algorithms.learned.ml.training import CsvLog, EnvPool, build_envs, evaluate, greedy_act, write_metadata
+    from qsched.algorithms.learned.ml.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
 
     train_seeds = list(TRAIN_SEEDS[: args.train_workloads])
     val_seeds = list(VALIDATION_SEEDS[: args.val_workloads])

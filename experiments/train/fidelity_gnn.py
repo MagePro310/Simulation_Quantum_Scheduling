@@ -7,7 +7,7 @@
 Then run the algorithm with `algorithm_params.FidelityGNN.predictor: gnn`.
 
 Steps (the paper's Sec. IV-A/B where it says):
-1. Corpus and labels (`learning/fidelity_dataset.py`): MQT Bench families at 2-7 qubits,
+1. Corpus and labels (`learned/ml/fidelity_dataset.py`): MQT Bench families at 2-7 qubits,
    random circuits, and the subcircuits the mandatory cut makes in training workloads
    (seeds 10000+). Each is labelled with Eq. 1 on every matrix device; a device too
    small for the circuit gets no label.
@@ -60,8 +60,8 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 
 def build_dataset(args, classes: list[str]) -> dict:
-    from qsched.algorithms.learning import fidelity_dataset as fd
-    from qsched.algorithms.learning.workloads import TRAIN_SEEDS, check_disjoint, load_matrix
+    from qsched.algorithms.learned.ml import fidelity_dataset as fd
+    from qsched.algorithms.learned.ml.workloads import TRAIN_SEEDS, check_disjoint, load_matrix
 
     seeds = list(TRAIN_SEEDS[: args.subcircuit_workloads])
     check_disjoint(seeds, load_matrix())
@@ -89,9 +89,9 @@ def main(argv=None) -> int:
     import torch
     from torch_geometric.loader import DataLoader
 
-    from qsched.algorithms.learning.fidelity_dataset import device_names, matrix_devices, stratified_split
-    from qsched.algorithms.learning.fidelity_gnn import DEFAULT_PARAMS, FidelityGNNModel, circuit_graph, save_checkpoint
-    from qsched.algorithms.learning.training import CsvLog, write_metadata
+    from qsched.algorithms.learned.ml.fidelity_dataset import device_names, matrix_devices, stratified_split
+    from qsched.algorithms.learned.ml.fidelity_gnn import DEFAULT_PARAMS, FidelityGNNModel, circuit_graph, save_checkpoint
+    from qsched.algorithms.learned.ml.training import CsvLog, write_metadata
 
     torch.manual_seed(args.seed)
     device = torch.device("cuda" if args.device == "auto" and torch.cuda.is_available() else

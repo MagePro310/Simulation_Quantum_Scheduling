@@ -12,7 +12,7 @@ from qsched.core.machine import MachineCharacteristic
 
 
 def _job(name: str, circuit: QuantumCircuit) -> SchedulerJobInfo:
-    return SchedulerJobInfo(job_information=JobInfo(
+    return SchedulerJobInfo(job_info=JobInfo(
         job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=1024, arrival_time=0.0,
     ))
 
@@ -78,7 +78,7 @@ def test_eq8_gates_the_cut_on_free_slots(monkeypatch):
         assert all(job.assigned_machine == "m0" for job in result.values())
         if expect_cut:
             assert algorithm.cuts["big"] == [3, 1]
-            assert {j.job_information.num_qubits for j in result.values()} == {3, 1}
+            assert {j.job_info.num_qubits for j in result.values()} == {3, 1}
 
 
 def test_a_cut_that_does_not_shorten_the_makespan_is_undone(monkeypatch):
@@ -96,9 +96,9 @@ def test_a_cut_that_does_not_shorten_the_makespan_is_undone(monkeypatch):
     result = algorithm.execute({"big": job}, _machines(5))
 
     assert algorithm.cuts == {} and set(result) == {"big"}
-    assert not job.job_information.children_jobs
-    assert job.job_information.cutting_overhead == 0.0
-    assert job.job_information.cutting_context is None
+    assert not job.job_info.children_jobs
+    assert job.job_info.cutting_overhead == 0.0
+    assert job.job_info.cutting_context is None
 
 
 def test_rejects_invalid_parameters():
@@ -120,7 +120,7 @@ def test_engine_makespan_sums_each_workload_s_longest_member_per_machine():
     algorithm.execute(jobs, machines)
 
     from qsched.algorithms.estimators import processing_time
-    times = {n: processing_time(j.job_information, machines["m0"]) for n, j in jobs.items()}
+    times = {n: processing_time(j.job_info, machines["m0"]) for n, j in jobs.items()}
     segments = [s for rows in algorithm.plan.assignments.values() for a in rows for s in a.schedule.jobs]
     assert len(segments) == 2
     expected = max(times.values()) if len(algorithm.plan.assignments["m0"]) == 1 else sum(times.values())

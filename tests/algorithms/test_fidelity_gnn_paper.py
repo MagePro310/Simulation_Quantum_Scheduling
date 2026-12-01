@@ -6,7 +6,7 @@ import torch
 from qiskit import QuantumCircuit
 
 from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
-from qsched.algorithms.learning.fidelity_gnn import (
+from qsched.algorithms.learned.ml.fidelity_gnn import (
     NUM_FEATURES,
     FidelityGNNModel,
     FidelityPredictor,
@@ -24,7 +24,7 @@ def _jobs(n, qubits=2):
     for i in range(n):
         circuit = QuantumCircuit(qubits)
         circuit.h(0)
-        jobs[f"j{i}"] = SchedulerJobInfo(job_information=JobInfo(
+        jobs[f"j{i}"] = SchedulerJobInfo(job_info=JobInfo(
             job_name=f"j{i}", circuit=circuit, num_qubits=qubits, shots=100, arrival_time=0.0,
         ))
     return jobs
@@ -48,7 +48,7 @@ def _with_predictions(monkeypatch, table):
 def test_weight_zero_is_round_robin_skipping_machines_too_small():
     jobs = _jobs(4)
     jobs["wide"] = _jobs(1, qubits=4)["j0"]
-    jobs["wide"].job_information.job_name = "wide"
+    jobs["wide"].job_info.job_name = "wide"
     algorithm = FidelityGNN(fidelity_weight=0.0)
     algorithm.execute(jobs, _machines(5, 3, 5))
     # j0..j3 cycle m0, m1, m2, m0; 'wide' (4 qubits) skips m1 and lands on m2
@@ -80,12 +80,12 @@ def test_jobs_on_a_device_run_in_descending_predicted_fidelity(monkeypatch):
     result = FidelityGNN(fidelity_weight=1.0).execute(_jobs(3), _machines(5))
     order = sorted(result, key=lambda n: result[n].dispatch_order)
     assert order == ["j1", "j2", "j0"]
-    assert result["j1"].job_information in result["j2"].depends_on
+    assert result["j1"].job_info in result["j2"].depends_on
 
 
 def test_exact_predictor_prefers_the_device_with_the_higher_success_probability():
     circuit = load_benchmark_circuit("ghz", 3)
-    jobs = {"g": SchedulerJobInfo(job_information=JobInfo(job_name="g", circuit=circuit, num_qubits=3, shots=1024))}
+    jobs = {"g": SchedulerJobInfo(job_info=JobInfo(job_name="g", circuit=circuit, num_qubits=3, shots=1024))}
     machines = {
         "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
         "jakarta": MachineCharacteristic(name="jakarta", quantum_machine=FakeJakartaV2(), capacity=7),

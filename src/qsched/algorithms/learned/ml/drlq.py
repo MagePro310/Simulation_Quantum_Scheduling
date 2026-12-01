@@ -31,7 +31,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as functional
 
-from qsched.algorithms.learning.placement_env import PlacementEnv, PlacementTask
+from qsched.algorithms.learned.ml.placement_env import PlacementEnv, PlacementTask
 
 TASK_BOUNDS = (1e3, 500.0, 1e6, 1e3)  # arrival time, qubits, layers, rescheduling count
 NODE_BOUNDS = (500.0, 1e4, 1e3)  # qubits, D1CPS, next available time
@@ -119,7 +119,7 @@ class RainbowNetwork(nn.Module):
 
 def cluster_sizes() -> list[int]:
     """Machine counts of the matrix's machine sets: one network is trained per size."""
-    from qsched.algorithms.learning.workloads import load_matrix
+    from qsched.algorithms.learned.ml.workloads import load_matrix
 
     return sorted({len(machines) for machines in load_matrix()["machine_sets"].values()})
 
@@ -129,7 +129,7 @@ def workload_env(seed: int, num_machines: int, max_jobs: int | None = None, max_
     """The DRLQ episode of training or validation workload `seed` (see `workloads.py`) on a
     cluster of exactly `num_machines` machines; None if the mandatory cut rejected every job."""
     from qsched.algorithms.learned.drlq import DRLQ
-    from qsched.algorithms.learning.workloads import build_workload, load_matrix, sample_config
+    from qsched.algorithms.learned.ml.workloads import build_workload, load_matrix, sample_config
 
     config = sample_config(seed, load_matrix(), max_jobs=max_jobs, num_machines=num_machines)
     jobs, machines = build_workload(config)

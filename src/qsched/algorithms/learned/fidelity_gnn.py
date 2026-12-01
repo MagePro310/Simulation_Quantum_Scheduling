@@ -13,7 +13,7 @@ Within a device, jobs run in descending predicted fidelity (the code's secondary
 order). The code's dry-run dispatches the whole batch in one pass, as here.
 
 Fidelity f_hat comes from `predictor`:
-- "gnn": the paper's GNN (`src/qsched/algorithms/learning/fidelity_gnn.py`), from a
+- "gnn": the paper's GNN (`src/qsched/algorithms/learned/ml/fidelity_gnn.py`), from a
   checkpoint at `model_path` trained on this benchmark's devices by
   `experiments/train/fidelity_gnn.py`.
 - "exact" (default until a model is trained): the GNN's label itself, Eq. 1, the
@@ -75,7 +75,7 @@ class FidelityGNN:
         """Load the GNN (and torch) before scheduling starts when it will be used; the
         schedule phase calls this outside the latency measurement."""
         if self.predictor == "gnn" and self.fidelity_weight > 0.0 and self._model is None:
-            from qsched.algorithms.learning.fidelity_gnn import FidelityPredictor
+            from qsched.algorithms.learned.ml.fidelity_gnn import FidelityPredictor
 
             self._model = FidelityPredictor(self.model_path)
 
@@ -88,11 +88,11 @@ class FidelityGNN:
             return scheduler_job
         names = sorted(
             scheduler_job,
-            key=lambda n: (scheduler_job[n].job_information.arrival_time or 0.0, list(scheduler_job).index(n)),
+            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
         )
         candidates = {}
         for name in names:
-            info = scheduler_job[name].job_information
+            info = scheduler_job[name].job_info
             candidates[name] = [m for m in machines if fits(info, machines[m])]
             if not candidates[name]:
                 raise ValueError(f"FidelityGNN: job '{name}' fits no machine.")
@@ -144,12 +144,12 @@ class FidelityGNN:
             missing = sorted(set(machines) - set(model.device_names))
             if missing:
                 raise ValueError(f"FidelityGNN: the model at '{self.model_path}' was not trained for {missing}.")
-            rows = model.predict([representative_circuit(scheduler_job[n].job_information) for n in names])
+            rows = model.predict([representative_circuit(scheduler_job[n].job_info) for n in names])
             return {name: {m: row[m] for m in candidates[name]} for name, row in zip(names, rows)}
 
         predictions = {}
         for name in names:
-            info = scheduler_job[name].job_information
+            info = scheduler_job[name].job_info
             predictions[name] = {
                 m: success_probability(compile_alone(info, machines[m]), machines[m].quantum_machine.target)
                 if is_calibrated(machines[m]) else 1.0

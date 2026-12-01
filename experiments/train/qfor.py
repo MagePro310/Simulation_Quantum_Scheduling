@@ -4,8 +4,8 @@
     python experiments/train/qfor.py                  # full run into checkpoints/QFOR/
     python experiments/train/qfor.py --smoke --out /tmp/qfor   # under a minute, a pipeline check
 
-Episodes are QFOR's placement environment (`src/qsched/algorithms/learning/qfor.py`) on
-workloads drawn like the experiment matrix's (`learning/workloads.py`): training seeds
+Episodes are QFOR's placement environment (`src/qsched/algorithms/learned/ml/qfor.py`) on
+workloads drawn like the experiment matrix's (`learned/ml/workloads.py`): training seeds
 10000+, validation seeds 20000+, never an evaluation seed. Every `--eval-every` steps the
 deterministic policy is rolled out on the validation workloads; the checkpoint with the
 best mean validation return is `model.zip`, the last one `last.zip`. `train_log.csv`
@@ -83,9 +83,9 @@ def main(argv=None) -> int:
     warnings.filterwarnings("ignore", message="You have specified a mini-batch size")
     from stable_baselines3.common.callbacks import BaseCallback
 
-    from qsched.algorithms.learning.qfor import workload_env
-    from qsched.algorithms.learning.training import CsvLog, EnvPool, build_envs, evaluate, greedy_act, write_metadata
-    from qsched.algorithms.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
+    from qsched.algorithms.learned.ml.qfor import workload_env
+    from qsched.algorithms.learned.ml.training import CsvLog, EnvPool, build_envs, evaluate, greedy_act, write_metadata
+    from qsched.algorithms.learned.ml.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
 
     train_seeds = list(TRAIN_SEEDS[: args.train_workloads])
     val_seeds = list(VALIDATION_SEEDS[: args.val_workloads])

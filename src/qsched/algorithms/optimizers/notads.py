@@ -59,9 +59,8 @@ from __future__ import annotations
 import numpy as np
 from scipy.optimize import Bounds, LinearConstraint, milp
 
-from qsched.algorithms.common import queue_one_at_a_time
+from qsched.algorithms.common import arrival_order, queue_one_at_a_time
 from qsched.algorithms.estimators import compile_alone, fits, is_calibrated, representative_circuit, success_probability
-from qsched.algorithms.baselines.baselines import arrival_order
 from qsched.algorithms.registry import register_algorithm
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 from qsched.core.job import SchedulerJobInfo
@@ -133,13 +132,13 @@ class NoTaDS:
         names = arrival_order(jobs)
         machine_names = list(machines)
         pairs = [(i, k) for i, name in enumerate(names) for k, m in enumerate(machine_names)
-                 if fits(jobs[name].job_information, machines[m])]
+                 if fits(jobs[name].job_info, machines[m])]
         placed = {i for i, _ in pairs}
         missing = [names[i] for i in range(len(names)) if i not in placed]
         if missing:
             raise ValueError(f"NoTaDS: {missing} fit no machine (H_i empty).")
 
-        circuits = {name: representative_circuit(jobs[name].job_information) for name in names}
+        circuits = {name: representative_circuit(jobs[name].job_info) for name in names}
         eta = np.array([num_circuit_runs(jobs[name]) for name in names], dtype=float)
         t = np.array([level_time(circuits[name], self.t1, self.t2) for name in names])
         weight = eta * t
@@ -169,7 +168,7 @@ class NoTaDS:
     def _score(job: SchedulerJobInfo, machine: MachineCharacteristic) -> float:
         if not is_calibrated(machine):
             return 0.0
-        compiled = compile_alone(job.job_information, machine)
+        compiled = compile_alone(job.job_info, machine)
         return 1.0 - success_probability(compiled, machine.quantum_machine.target)
 
     @staticmethod

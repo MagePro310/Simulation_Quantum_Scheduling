@@ -1,4 +1,14 @@
-"""Domain models for quantum circuit jobs and execution results."""
+"""Domain models for quantum circuit jobs and execution results.
+
+Three objects follow one circuit through the pipeline:
+
+    JobInfo            what to run: the circuit, its shots and, once cut or split, its links
+    SchedulerJobInfo   where and when to run it: wraps a JobInfo with the algorithm's decisions
+    ExecutionResult    what happened: the engine's outcome for one scheduled job
+
+Every field defaults to None so that algorithms can build partial objects for their own
+estimates, but the jobs the pipeline creates always fill the fields marked "always set".
+"""
 
 from __future__ import annotations
 
@@ -10,53 +20,74 @@ from qiskit import QuantumCircuit
 
 @dataclass
 class JobInfo:
-    """Stores quantum circuit job metadata, circuit definition, and cutting context."""
+    """One circuit to run: a submitted job, a cut subcircuit or a shot shard.
 
-    # Basic information
+    Always set (by InputPhase, and copied to every subcircuit and shard):
+        job_name, circuit, num_qubits, shots, arrival_time, priority
+
+    Set only after circuit cutting:
+        on the parent:      children_jobs, cutting_context, cutting_overhead
+        on each subcircuit: parent_job, partition_label, subexperiments, cutting_overhead
+
+    Set only after shot splitting:
+        on the split job:   shot_shards
+        on each shard:      shot_parent (the shard runs part of its shots)
+
+    A job is a root (one the user submitted) when both parent_job and shot_parent are None.
+    """
+
+    # What to run
     job_name: str | None = None
     circuit: QuantumCircuit | None = None
     num_qubits: int | None = None
     shots: int | None = None
 
-    # Scheduling parameters
+    # Inputs for scheduling decisions
     arrival_time: float | None = None
     priority: int | None = None
 
-    # Circuit cutting context
+    # Circuit cutting (see pipeline/schedule/cutting/)
     parent_job: JobInfo | None = None
     children_jobs: dict[str, JobInfo] | None = None
     partition_label: str | None = None
-    subexperiments: list[QuantumCircuit] | None = None
-    cutting_context: Any | None = None
-    cutting_overhead: float = 0.0
+    subexperiments: list[QuantumCircuit] | None = None  # QPD variants a subcircuit runs
+    cutting_context: Any | None = None  # CuttingContext, needed to reconstruct the parent
+    cutting_overhead: float = 0.0  # QPD sampling overhead of the cut
 
-    # Shot distribution context: a shard runs part of shot_parent's shots
+    # Shot distribution (see pipeline/schedule/shots/)
     shot_parent: JobInfo | None = None
     shot_shards: dict[str, JobInfo] | None = None
+
+    @property
+    def width(self) -> int:
+        """Qubits the job needs: num_qubits, else the circuit's width, else 0."""
+        return self.num_qubits or getattr(self.circuit, "num_qubits", 0)
 
 
 @dataclass
 class SchedulerJobInfo:
-    """Stores scheduling assignments and dependencies for a quantum job."""
+    """A job together with the scheduling algorithm's decisions about it.
 
-    job_information: JobInfo | None = None
+    job_info is always set. An algorithm must set assigned_machine on every job it
+    returns (an unassigned job never runs) and should set dispatch_order, which sorts
+    each machine's queue. depends_on lists jobs that must finish before this one starts.
+    """
+
+    job_info: JobInfo | None = None
     assigned_machine: str | None = None
     dispatch_order: int | None = None
-    depends_on: list[JobInfo | None] | None = None  # Jobs that must complete before this job
-
-    @property
-    def job_info(self) -> JobInfo | None:
-        """Alias for `job_information`, matching `ExecutionResult.job_info`."""
-        return self.job_information
-
-    @job_info.setter
-    def job_info(self, value: JobInfo | None) -> None:
-        self.job_information = value
+    depends_on: list[JobInfo | None] | None = None
 
 
 @dataclass
 class ExecutionResult:
-    """Stores simulation execution results and fidelity metrics for a quantum job."""
+    """The engine's outcome for one scheduled job (status moves PENDING -> RUNNING -> final).
+
+    Final statuses are SUCCEEDED, FAILED and BLOCKED (a dependency failed). The
+    distributions and fidelity carry data only once a job has SUCCEEDED; for a cut parent,
+    uncut_distribution and reconstructed_distribution hold the ideal and reconstructed
+    counts compared by its fidelity.
+    """
 
     job_info: JobInfo
     assigned_machine: str | None = None

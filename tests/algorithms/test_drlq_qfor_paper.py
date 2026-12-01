@@ -7,7 +7,7 @@ import torch
 
 from qsched.algorithms.learned.drlq import DRLQ, d1cps
 from qsched.algorithms.learned.qfor import QFOR
-from qsched.algorithms.learning.drlq import RainbowNetwork, save_checkpoint
+from qsched.algorithms.learned.ml.drlq import RainbowNetwork, save_checkpoint
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
@@ -16,7 +16,7 @@ from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 def _job(name, qubits):
     circuit = load_benchmark_circuit("ghz", qubits)
-    return SchedulerJobInfo(job_information=JobInfo(
+    return SchedulerJobInfo(job_info=JobInfo(
         job_name=name, circuit=circuit, num_qubits=qubits, shots=256, arrival_time=0.0,
     ))
 
@@ -80,10 +80,10 @@ def test_drlq_runs_a_checkpoint_and_falls_back_after_max_attempts(tmp_path, monk
     algorithm = DRLQ(model_path=str(path), max_attempts=2)
     result = algorithm.execute(jobs, _cluster())
     capacity = {"fake_belem": 5, "fake_jakarta": 7}
-    assert all(capacity[j.assigned_machine] >= j.job_information.num_qubits for j in result.values())
+    assert all(capacity[j.assigned_machine] >= j.job_info.num_qubits for j in result.values())
     assert all(a <= 2 for a in algorithm.attempts.values())
     # A policy that always picks the padding QNode: every task is forced after 2 attempts
-    import qsched.algorithms.learning.drlq as drlq_module
+    import qsched.algorithms.learned.ml.drlq as drlq_module
     monkeypatch.setattr(drlq_module, "load_policy", lambda p: (lambda obs: 2, 3))
     algorithm = DRLQ(max_attempts=2)
     algorithm.execute(_jobs(), _cluster())
@@ -123,7 +123,7 @@ def test_qfor_runs_a_ppo_policy(tmp_path):
     algorithm = QFOR(model_path=str(path))
     result = algorithm.execute(_jobs(), _cluster())
     capacity = {"fake_belem": 5, "fake_jakarta": 7}
-    assert all(capacity[j.assigned_machine] >= j.job_information.num_qubits for j in result.values())
+    assert all(capacity[j.assigned_machine] >= j.job_info.num_qubits for j in result.values())
 
 
 @pytest.mark.parametrize("algorithm", [DRLQ, QFOR])

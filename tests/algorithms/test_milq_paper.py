@@ -16,7 +16,7 @@ def _jobs(*specs: tuple[str, int, int]) -> dict[str, SchedulerJobInfo]:
         circuit = QuantumCircuit(qubits)
         for _ in range(depth):
             circuit.h(0)
-        jobs[name] = SchedulerJobInfo(job_information=JobInfo(
+        jobs[name] = SchedulerJobInfo(job_info=JobInfo(
             job_name=name, circuit=circuit, num_qubits=qubits, shots=1024, arrival_time=0.0,
         ))
     return jobs
@@ -36,7 +36,7 @@ def test_jobs_sharing_a_timestep_fit_the_machine_and_run_as_one_batch():
 
     for t in range(solution["timesteps"]):
         running = [n for n in result if solution["start"][n] <= t < solution["start"][n] + solution["steps"][n]]
-        assert sum(result[n].job_information.num_qubits for n in running) <= 5
+        assert sum(result[n].job_info.num_qubits for n in running) <= 5
     # Same start, same machine -> same dispatch order (one batch); later starts wait for it
     by_start = {}
     for name, job in result.items():

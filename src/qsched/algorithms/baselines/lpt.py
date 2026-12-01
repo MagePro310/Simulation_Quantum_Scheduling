@@ -1,3 +1,9 @@
+"""Longest Processing Time first (LPT): the no-multi-programming baseline.
+
+Jobs, longest first, go to the machine that finishes earliest, and each machine runs
+its jobs one at a time (each depends on the previous one), so LPT never co-locates jobs.
+"""
+
 from dataclasses import dataclass
 
 from qsched.algorithms.common import estimate_job_duration, merge_dependencies
@@ -77,7 +83,7 @@ class LPT:
         job_qubits: dict[str, int] = {}
         for job_name, job in scheduler_job.items():
             job_durations[job_name] = self._estimated_duration(job)
-            job_info = job.job_information
+            job_info = job.job_info
             if job_info.num_qubits is not None:
                 job_qubits[job_name] = job_info.num_qubits
             else:
@@ -155,7 +161,7 @@ class LPT:
                     # Initialize depends_on to existing dependencies or empty list.
                     job.depends_on = job.depends_on or []
 
-                previous_job = job.job_information
+                previous_job = job.job_info
 
     @staticmethod
     def _estimated_duration(job: SchedulerJobInfo) -> float:

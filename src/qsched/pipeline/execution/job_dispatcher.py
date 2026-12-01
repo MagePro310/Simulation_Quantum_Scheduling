@@ -38,7 +38,7 @@ class JobDispatcher:
         """
         policy_name = (policy or "strict").lower()
         active_jobs = [name for name in active if results[name].status == "RUNNING"]
-        used_qubits = sum(scheduler_job[name].job_information.circuit.num_qubits for name in active_jobs)
+        used_qubits = sum(scheduler_job[name].job_info.circuit.num_qubits for name in active_jobs)
 
         if policy_name == "backfill":
             return cls._select_backfill(now, scheduler_job, results, queue, active_jobs, used_qubits, capacity)
@@ -66,7 +66,7 @@ class JobDispatcher:
             if not cls._is_job_ready(now, job_name, scheduler_job, results):
                 break
 
-            qubits_needed = scheduler_job[job_name].job_information.circuit.num_qubits
+            qubits_needed = scheduler_job[job_name].job_info.circuit.num_qubits
             if used_qubits + qubits_needed > capacity:
                 break
 
@@ -102,7 +102,7 @@ class JobDispatcher:
             if not cls._is_job_ready(now, job_name, scheduler_job, results):
                 continue
 
-            qubits_needed = scheduler_job[job_name].job_information.circuit.num_qubits
+            qubits_needed = scheduler_job[job_name].job_info.circuit.num_qubits
             if used_qubits + qubits_needed > capacity:
                 continue
 
@@ -137,7 +137,7 @@ class JobDispatcher:
         results: dict[str, ExecutionResult],
     ) -> bool:
         """Check whether a job satisfies both arrival time and DAG dependency constraints."""
-        info = scheduler_job[job_name].job_information
+        info = scheduler_job[job_name].job_info
 
         # 1. Arrival time constraint
         if now < (info.arrival_time or 0):
@@ -147,7 +147,7 @@ class JobDispatcher:
         dependencies = scheduler_job[job_name].depends_on or []
         for dep_info in JobDispatcher._expand_dependencies(dependencies):
             for dep_name, dep_job in scheduler_job.items():
-                if dep_job.job_information is dep_info:
+                if dep_job.job_info is dep_info:
                     if results[dep_name].status != "SUCCEEDED":
                         return False
 
@@ -172,7 +172,7 @@ class JobDispatcher:
                     dep_name
                     for dep_info in JobDispatcher._expand_dependencies(job.depends_on or [])
                     for dep_name, dep_job in scheduler_job.items()
-                    if dep_job.job_information is dep_info and results[dep_name].status in {"FAILED", "BLOCKED"}
+                    if dep_job.job_info is dep_info and results[dep_name].status in {"FAILED", "BLOCKED"}
                 ]
 
                 if failed_deps:

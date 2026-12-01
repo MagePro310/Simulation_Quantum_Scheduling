@@ -101,11 +101,11 @@ def test_queue_policy_strict_vs_backfill_dispatch():
     """Verify strict stops on Head-of-Line blocking, whereas backfill skips to fit available capacity."""
     qc_large = QuantumCircuit(5)
     job_large = JobInfo(job_name="large", circuit=qc_large, num_qubits=5, arrival_time=0.0)
-    sched_large = SchedulerJobInfo(job_information=job_large, assigned_machine="m1")
+    sched_large = SchedulerJobInfo(job_info=job_large, assigned_machine="m1")
 
     qc_small = QuantumCircuit(2)
     job_small = JobInfo(job_name="small", circuit=qc_small, num_qubits=2, arrival_time=0.0)
-    sched_small = SchedulerJobInfo(job_information=job_small, assigned_machine="m1")
+    sched_small = SchedulerJobInfo(job_info=job_small, assigned_machine="m1")
 
     scheduler_job = {"large": sched_large, "small": sched_small}
     results = {

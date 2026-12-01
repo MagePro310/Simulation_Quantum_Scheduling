@@ -264,13 +264,13 @@ class Appel:
         devices = {name: device_telemetry(m) for name, m in machines.items() if is_calibrated(m)}
         names = sorted(
             scheduler_job,
-            key=lambda n: (scheduler_job[n].job_information.arrival_time or 0.0, list(scheduler_job).index(n)),
+            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
         )
         free_at = {m: 0.0 for m in machines}
         assignment: dict[str, str] = {}
         self.below_threshold, self.rejected_on_recheck, self.estimates = [], {}, {}
         for name in names:
-            info = scheduler_job[name].job_information
+            info = scheduler_job[name].job_info
             circuit = representative_circuit(info)
             candidates = [m for m, machine in machines.items() if fits(info, machine)]
             if not candidates:

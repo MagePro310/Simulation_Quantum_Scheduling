@@ -55,9 +55,9 @@ def test_split_shots_evenly_preserves_total_and_links_shards():
     shards = ShotDistributionHelper.split_shots(job, 2)
 
     assert list(shards) == ["j_shot0", "j_shot1"]
-    assert [s.job_information.shots for s in shards.values()] == [513, 512]
+    assert [s.job_info.shots for s in shards.values()] == [513, 512]
     for shard in shards.values():
-        info = shard.job_information
+        info = shard.job_info
         assert info.shot_parent is job
         assert info.circuit is job.circuit
         assert info.parent_job is None
@@ -67,10 +67,10 @@ def test_split_shots_evenly_preserves_total_and_links_shards():
 
 def test_split_shots_explicit_shares_and_inherited_dependencies():
     dep = _ghz("dep", 2)
-    job = SchedulerJobInfo(job_information=_ghz("j", 3, shots=1000), depends_on=[dep])
+    job = SchedulerJobInfo(job_info=_ghz("j", 3, shots=1000), depends_on=[dep])
     shards = ShotDistributionHelper.split_shots(job, [700, 300])
 
-    assert [s.job_information.shots for s in shards.values()] == [700, 300]
+    assert [s.job_info.shots for s in shards.values()] == [700, 300]
     assert all(s.depends_on == [dep] for s in shards.values())
 
 
@@ -94,11 +94,11 @@ def test_shards_cannot_be_split_again_or_cut():
 
 def test_cut_subcircuit_shards_keep_subexperiments():
     sub = SchedulingCutterHelper.cut_job(_ghz("big", 7), cluster_sizes=[5, 2])
-    sub_a = sub["big_sub_A"].job_information
+    sub_a = sub["big_sub_A"].job_info
     shards = ShotDistributionHelper.split_shots(sub["big_sub_A"], 2)
 
     for shard in shards.values():
-        info = shard.job_information
+        info = shard.job_info
         assert info.subexperiments is sub_a.subexperiments
         assert info.partition_label == "A"
         assert info.shot_parent is sub_a
@@ -159,7 +159,7 @@ def test_uncut_job_split_across_two_machines_merges_into_one_result():
 
 def test_cut_subcircuit_split_across_machines_reconstructs_parent():
     sub = SchedulingCutterHelper.cut_job(_ghz("big", 7), cluster_sizes=[5, 2])
-    sub_a_info = sub["big_sub_A"].job_information
+    sub_a_info = sub["big_sub_A"].job_info
     scheduler_job = {"big_sub_B": sub["big_sub_B"], **ShotDistributionHelper.split_shots(sub["big_sub_A"], 2)}
     scheduler_job = _assign(
         scheduler_job,
@@ -180,7 +180,7 @@ def test_cut_subcircuit_split_across_machines_reconstructs_parent():
 
 def test_dependency_on_split_job_waits_for_every_shard():
     shards = ShotDistributionHelper.split_shots(_ghz("j", 3), [512, 512])
-    later = SchedulerJobInfo(job_information=_ghz("later", 2), depends_on=[shards["j_shot0"].job_information.shot_parent])
+    later = SchedulerJobInfo(job_info=_ghz("later", 2), depends_on=[shards["j_shot0"].job_info.shot_parent])
     scheduler_job = _assign({**shards, "later": later}, {"j_shot0": "belem", "j_shot1": "bogota", "later": "belem"})
 
     results, summary = _run(scheduler_job, _machines())
@@ -240,7 +240,7 @@ def test_failed_shard_fails_logical_job_and_cut_parent():
 def test_returning_split_job_together_with_its_shards_is_rejected():
     job = _ghz("j", 3)
     shards = ShotDistributionHelper.split_shots(job, 2)
-    scheduler_job = _assign({**shards, "j": SchedulerJobInfo(job_information=job)}, {"j_shot0": "belem", "j_shot1": "bogota", "j": "belem"})
+    scheduler_job = _assign({**shards, "j": SchedulerJobInfo(job_info=job)}, {"j_shot0": "belem", "j_shot1": "bogota", "j": "belem"})
 
     with pytest.raises(ValueError, match="split into shot shards"):
         _run(scheduler_job, _machines())
@@ -286,7 +286,7 @@ def test_subcircuit_running_over_several_batches_keeps_every_shot():
     scheduler_job = {
         "big_sub_A": sub["big_sub_A"],
         "big_sub_B": sub["big_sub_B"],
-        "short": SchedulerJobInfo(job_information=_ghz("short", 2, shots=256)),
+        "short": SchedulerJobInfo(job_info=_ghz("short", 2, shots=256)),
     }
     scheduler_job = _assign(scheduler_job, {"big_sub_A": "belem", "big_sub_B": "bogota", "short": "bogota"})
 
@@ -294,7 +294,7 @@ def test_subcircuit_running_over_several_batches_keeps_every_shot():
 
     assert len([b for b in summary.batches if "big_sub_B" in b.job_ids]) == 2
     assert results["big"].status == "SUCCEEDED"
-    sub_b = sub["big_sub_B"].job_information.parent_job.cutting_context.sub_results["B"]
+    sub_b = sub["big_sub_B"].job_info.parent_job.cutting_context.sub_results["B"]
     assert all(pub.data.observable_measurements.num_shots == 1024 for pub in sub_b)
 
 

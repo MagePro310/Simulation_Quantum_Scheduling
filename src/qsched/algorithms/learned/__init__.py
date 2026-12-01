@@ -1,1 +1,1 @@
-"""Scheduler wrappers for ML/RL algorithms (models and envs live in algorithms/learning/ and load lazily)."""
+"""Schedulers that use trained ML/RL models; their networks and environments are in `ml/`, loaded lazily."""

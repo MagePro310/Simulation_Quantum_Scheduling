@@ -6,6 +6,15 @@ from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.utils.timing import estimate_job_duration
 
 
+def arrival_order(scheduler_job: dict[str, SchedulerJobInfo]) -> list[str]:
+    """Job names by arrival time, then input order."""
+    position = {name: i for i, name in enumerate(scheduler_job)}
+    return sorted(
+        scheduler_job,
+        key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, position[n]),
+    )
+
+
 def merge_dependencies(
     existing_dependencies: list[JobInfo | None],
     new_dependencies: list[JobInfo],
@@ -35,8 +44,8 @@ def queue_one_at_a_time(scheduler_job: dict[str, SchedulerJobInfo], assignment: 
             job.depends_on = merge_dependencies(job.depends_on or [], [previous[machine]])
         else:
             job.depends_on = job.depends_on or []
-        previous[machine] = job.job_information
+        previous[machine] = job.job_info
         order[machine] = job.dispatch_order + 1
 
 
-__all__ = ["estimate_job_duration", "merge_dependencies", "queue_one_at_a_time"]
+__all__ = ["arrival_order", "estimate_job_duration", "merge_dependencies", "queue_one_at_a_time"]

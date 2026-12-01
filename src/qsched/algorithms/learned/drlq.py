@@ -4,7 +4,7 @@ After Nguyen, Usman & Buyya, "DRLQ: A Deep Reinforcement Learning-based Task Pla
 for Quantum Cloud Computing" (IEEE CLOUD 2024, arXiv:2407.02748), on the QSimPy
 environment its authors released (github.com/Cloudslab/qsimpy). The paper's own agent
 code is not public. Environment, reward and network are in
-`src/qsched/algorithms/learning/drlq.py`; the placement loop in `placement_env.py`.
+`src/qsched/algorithms/learned/ml/drlq.py`; the placement loop in `placement_env.py`.
 
 Each task, in arrival order, goes to the QNode the trained network rates highest. A
 QNode that cannot hold the task counts as a rescheduling attempt and the task returns
@@ -83,25 +83,25 @@ class DRLQ:
         """Load the network for this cluster size (and torch) before scheduling starts; the
         schedule phase calls this outside the latency measurement."""
         if len(machines) not in self._policies:
-            from qsched.algorithms.learning.drlq import load_policy
+            from qsched.algorithms.learned.ml.drlq import load_policy
 
             self._policies[len(machines)] = load_policy(checkpoint_for(self.model_path, len(machines)))
 
     def make_env(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic],
                  max_machines: int = 6):
         """The placement episode for this batch (also what a training script steps through)."""
-        from qsched.algorithms.learning.drlq import DRLQEnv
-        from qsched.algorithms.learning.placement_env import PlacementTask
+        from qsched.algorithms.learned.ml.drlq import DRLQEnv
+        from qsched.algorithms.learned.ml.placement_env import PlacementTask
 
         self._names = sorted(
             scheduler_job,
-            key=lambda n: (scheduler_job[n].job_information.arrival_time or 0.0, list(scheduler_job).index(n)),
+            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
         )
         self._machine_names = list(machines)
         speeds = [d1cps(machines[m]) for m in self._machine_names]
         tasks = []
         for name in self._names:
-            info = scheduler_job[name].job_information
+            info = scheduler_job[name].job_info
             shots, runs = info.shots or DEFAULT_SHOTS, num_circuit_runs(info)
             exec_time = []
             for m, speed in zip(self._machine_names, speeds):
@@ -125,7 +125,7 @@ class DRLQ:
     ) -> dict[str, SchedulerJobInfo]:
         if not scheduler_job:
             return scheduler_job
-        from qsched.algorithms.learning.placement_env import run_policy
+        from qsched.algorithms.learned.ml.placement_env import run_policy
 
         self.prepare(machines)
         act, max_machines = self._policies[len(machines)]

@@ -114,7 +114,7 @@ class SchedulingCutterHelper:
         qubits >= min_qubits. Shot shards and jobs already split into shards are not
         eligible: cut first, then distribute shots.
         """
-        job_info = job.job_information if isinstance(job, SchedulerJobInfo) else job
+        job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
         if not job_info:
             return False
         if getattr(job_info, "shot_parent", None) is not None or getattr(job_info, "shot_shards", None):
@@ -141,7 +141,7 @@ class SchedulingCutterHelper:
 
         Returns None if the job can't be cut into these sizes.
         """
-        job_info = job.job_information if isinstance(job, SchedulerJobInfo) else job
+        job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
         if not job_info or not job_info.circuit or not cls.can_cut(job):
             return None
         num_qubits = getattr(job_info, "num_qubits", 0) or getattr(job_info.circuit, "num_qubits", 0)
@@ -244,8 +244,8 @@ class SchedulingCutterHelper:
         Raises:
             CutBudgetExceeded: If the cheapest cut exceeds `max_subexperiments`.
         """
-        s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_information=job)
-        job_info = s_job.job_information
+        s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_info=job)
+        job_info = s_job.job_info
         if not job_info or not job_info.circuit:
             raise ValueError(f"Job {getattr(job_info, 'job_name', 'unknown')} has no valid circuit to cut.")
 
@@ -276,11 +276,11 @@ class SchedulingCutterHelper:
         sub_sizes = [c.num_qubits for c in children_jobs.values()]
         print(
             f"  -> Generated {len(children_jobs)} subcircuits: "
-            f"{sub_sizes} qubits (overhead: {s_job.job_information.cutting_overhead:g})"
+            f"{sub_sizes} qubits (overhead: {s_job.job_info.cutting_overhead:g})"
         )
         return {
             child_name: SchedulerJobInfo(
-                job_information=child_job,
+                job_info=child_job,
                 assigned_machine=None,
                 dispatch_order=None,
                 depends_on=list(s_job.depends_on) if s_job.depends_on else None,
@@ -302,7 +302,7 @@ class SchedulingCutterHelper:
         cluster_sizes are the sizes a gate cut uses (default: calculate_cluster_sizes of
         max_width). Nothing is generated. None if the job can't be cut so.
         """
-        job_info = job.job_information if isinstance(job, SchedulerJobInfo) else job
+        job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
         if not job_info or not job_info.circuit or not cls.can_cut(job):
             return None
         num_qubits = getattr(job_info, "num_qubits", 0) or job_info.circuit.num_qubits
@@ -338,8 +338,8 @@ class SchedulingCutterHelper:
                 cluster_sizes=cluster_sizes if cluster_sizes is not None else max_width,
                 max_subexperiments=budget,
             )
-        s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_information=job)
-        job_info = s_job.job_information
+        s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_info=job)
+        job_info = s_job.job_info
         if not job_info or not job_info.circuit:
             raise ValueError(f"Job {getattr(job_info, 'job_name', 'unknown')} has no valid circuit to cut.")
         num_qubits = job_info.num_qubits or job_info.circuit.num_qubits
@@ -374,8 +374,8 @@ class SchedulingCutterHelper:
 
         For algorithms with their own wire-cut placement (FitCut). Respects max_subexperiments.
         """
-        s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_information=job)
-        job_info = s_job.job_information
+        s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_info=job)
+        job_info = s_job.job_info
         budget = cls._current_max_subexperiments(max_subexperiments)
         print(f"[Circuit Cutting Tool] Cutting {job_info.job_name} at the algorithm's wire cuts...")
         started = time.perf_counter()
@@ -422,7 +422,7 @@ class SchedulingCutterHelper:
                             cls.cut_job(s_job, cluster_sizes=target_qubits, max_subexperiments=budget)
                         )
                     else:
-                        num_qubits = s_job.job_information.num_qubits or s_job.job_information.circuit.num_qubits
+                        num_qubits = s_job.job_info.num_qubits or s_job.job_info.circuit.num_qubits
                         sizes = cls._resolve_sizes(num_qubits, target_qubits)
                         updated_jobs.update(
                             cls.cut_to_fit(

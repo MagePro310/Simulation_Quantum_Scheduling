@@ -65,8 +65,8 @@ def test_custom_algorithm_registration():
         "m1": MachineCharacteristic(name="m1", quantum_machine=None, capacity=5)
     }
     jobs = {
-        "j1": SchedulerJobInfo(job_information=JobInfo(job_name="j1", num_qubits=2)),
-        "j2": SchedulerJobInfo(job_information=JobInfo(job_name="j2", num_qubits=3)),
+        "j1": SchedulerJobInfo(job_info=JobInfo(job_name="j1", num_qubits=2)),
+        "j2": SchedulerJobInfo(job_info=JobInfo(job_name="j2", num_qubits=3)),
     }
     result = instance.execute(jobs, machines)
     assert result["j1"].assigned_machine == "m1"

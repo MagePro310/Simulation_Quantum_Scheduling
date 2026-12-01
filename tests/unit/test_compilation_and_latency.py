@@ -47,7 +47,7 @@ def test_standard_path_uses_layout_and_alap_schedule():
 
 def test_layout_strategy_is_called_on_both_paths():
     big = SchedulingCutterHelper.cut_job(_ghz("big", 7), cluster_sizes=[5, 2])
-    scheduler_job = {**big, "plain": SchedulerJobInfo(job_information=_ghz("plain", 3))}
+    scheduler_job = {**big, "plain": SchedulerJobInfo(job_info=_ghz("plain", 3))}
     placement = {"plain": "belem", "big_sub_A": "bogota", "big_sub_B": "bogota"}
     for order, (name, machine) in enumerate(placement.items()):
         scheduler_job[name].assigned_machine = machine

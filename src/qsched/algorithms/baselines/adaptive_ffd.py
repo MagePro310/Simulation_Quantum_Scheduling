@@ -4,10 +4,11 @@ Implements on-the-fly, slack-driven circuit cutting:
 - Circuits are kept uncut whenever they fit naturally into open bins.
 - When a circuit cannot fit into existing open bins, but an open bin has available slack,
   the algorithm dynamically cuts the circuit into [slack, remainder] to pack the bin to 100%.
-- Evaluates QPD sampling overhead with `estimate_overhead` before committing to cut.
+- A cut is made only if `SchedulingCutterHelper.estimate_cut` finds it within the
+  subexperiment budget and its sampling overhead is at most `max_overhead_threshold`.
 """
 
-from qsched.algorithms.baselines.ffd import FFD, FFDBin
+from qsched.algorithms.baselines.ffd import FFD, FFDBin, close_if_full, first_fit
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
@@ -59,22 +60,25 @@ class Adaptive_FFD(FFD):
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> tuple[list[FFDBin], dict[str, SchedulerJobInfo]]:
-        """Pack jobs into bins, dynamically cutting circuits only when needed to fill idle slack."""
+        """Pack jobs like FFD, cutting a job only to fill an open bin's leftover qubits.
+
+        Each job, widest first, is placed by the first rule that applies:
+            1. it fits an open bin            -> place it whole (plain FFD)
+            2. it can be cut to fill a slack  -> the [slack] piece goes into that bin,
+                                                 the [remainder] piece returns to the queue
+            3. otherwise                      -> open a new round of bins and place it whole
+
+        Returns (bins, jobs): the jobs dict has each cut parent replaced by its subcircuits.
+        """
         current_jobs: dict[str, SchedulerJobInfo] = dict(scheduler_job)
 
         def get_qubits(job_name: str) -> int:
-            job_info = current_jobs[job_name].job_information
+            job_info = current_jobs[job_name].job_info
             if job_info.num_qubits is not None:
                 return job_info.num_qubits
             return getattr(job_info.circuit, "num_qubits", 0)
 
-        # Pending jobs to schedule (sorted largest first)
-        pending_jobs: list[str] = sorted(
-            current_jobs.keys(),
-            key=get_qubits,
-            reverse=True,
-        )
-
+        pending_jobs: list[str] = sorted(current_jobs, key=get_qubits, reverse=True)
         round_index = 0
         open_bins = self._create_round_bins(machines, round_index)
         full_bins: list[FFDBin] = []
@@ -84,94 +88,65 @@ class Adaptive_FFD(FFD):
             s_job = current_jobs[job_name]
             required_qubits = get_qubits(job_name)
 
-            # 1. Try to find an open bin that fits the job directly without cutting
-            selected_bin = None
-            for candidate_bin in open_bins:
-                if required_qubits <= candidate_bin.remaining_qubits:
-                    selected_bin = candidate_bin
-                    break
-
+            # 1. Fits an open bin as-is: place it without cutting
+            selected_bin = first_fit(open_bins, required_qubits)
             if selected_bin is not None:
-                # Job fits as-is: place without cutting
-                selected_bin.jobs[job_name] = s_job
-                selected_bin.used_qubits += required_qubits
-                if selected_bin.remaining_qubits == 0:
-                    open_bins.remove(selected_bin)
-                    full_bins.append(selected_bin)
+                selected_bin.add(job_name, s_job, required_qubits)
+                close_if_full(selected_bin, open_bins, full_bins)
                 continue
 
-            # 2. Job does not fit directly: check if we can cut to fill available slack
-            slack_bin = None
-            if SchedulingCutterHelper.can_cut(s_job, min_qubits=2):
-                # Search open bins that have positive slack smaller than required_qubits
-                candidates = [
-                    b for b in open_bins
-                    if 0 < b.remaining_qubits < required_qubits
-                ]
-                if candidates:
-                    # Choose the bin with largest slack (first-fit / best-fit tiebreaker)
-                    candidates.sort(key=lambda b: b.remaining_qubits, reverse=True)
-                    best_cand = candidates[0]
-                    slack = best_cand.remaining_qubits
-                    remainder = required_qubits - slack
-
-                    # Check overhead before cutting
-                    cluster_sizes = [slack, remainder]
-                    plan = SchedulingCutterHelper.estimate_cut(s_job, cluster_sizes)
-
-                    if (
-                        SchedulingCutterHelper.within_budget(plan)
-                        and plan.overhead <= self.max_overhead_threshold
-                    ):
-                        slack_bin = best_cand
-
+            # 2. Cut it into [slack, remainder] to fill the open bin with the most slack
+            slack_bin = self._slack_bin_worth_cutting_for(s_job, required_qubits, open_bins)
             if slack_bin is not None:
                 slack = slack_bin.remaining_qubits
-                remainder = required_qubits - slack
-                cluster_sizes = [slack, remainder]
-
+                cluster_sizes = [slack, required_qubits - slack]
                 print(
                     f"  [Adaptive_FFD] On-the-fly cutting {job_name} ({required_qubits}q) -> "
                     f"{cluster_sizes} to fill slack in {slack_bin.machine_name}..."
                 )
                 sub_jobs = SchedulingCutterHelper.cut_job(s_job, cluster_sizes=cluster_sizes)
-
-                # Remove original job and add subcircuits to current_jobs
                 del current_jobs[job_name]
                 current_jobs.update(sub_jobs)
 
-                sub_names = list(sub_jobs.keys())
-                child_for_slack = sub_jobs[sub_names[0]]
+                piece_names = list(sub_jobs)
+                slack_piece, remainder_piece = piece_names[0], piece_names[1]
+                slack_bin.add(slack_piece, sub_jobs[slack_piece], slack)
+                close_if_full(slack_bin, open_bins, full_bins)
 
-                slack_bin.jobs[sub_names[0]] = child_for_slack
-                slack_bin.used_qubits += slack
-                if slack_bin.remaining_qubits == 0:
-                    open_bins.remove(slack_bin)
-                    full_bins.append(slack_bin)
-
-                # Insert remainder back into pending_jobs maintaining sorted order
-                pending_jobs.append(sub_names[1])
+                # The remainder waits its turn again, in width order
+                pending_jobs.append(remainder_piece)
                 pending_jobs.sort(key=get_qubits, reverse=True)
                 continue
 
-            # 3. Cannot cut or no slack available: open a new round of bins
+            # 3. Neither: open a new round of bins
             round_index += 1
             new_bins = self._create_round_bins(machines, round_index)
             open_bins.extend(new_bins)
-
-            for candidate_bin in new_bins:
-                if required_qubits <= candidate_bin.remaining_qubits:
-                    selected_bin = candidate_bin
-                    break
-
+            selected_bin = first_fit(new_bins, required_qubits)
             if selected_bin is None:
                 raise ValueError(f"Job {job_name} ({required_qubits} qubits) cannot fit in any machine.")
+            selected_bin.add(job_name, s_job, required_qubits)
+            close_if_full(selected_bin, open_bins, full_bins)
 
-            selected_bin.jobs[job_name] = s_job
-            selected_bin.used_qubits += required_qubits
-            if selected_bin.remaining_qubits == 0:
-                open_bins.remove(selected_bin)
-                full_bins.append(selected_bin)
+        return full_bins + open_bins, current_jobs
 
-        all_bins = full_bins + open_bins
-        return all_bins, current_jobs
+    def _slack_bin_worth_cutting_for(
+        self, s_job: SchedulerJobInfo, required_qubits: int, open_bins: list[FFDBin]
+    ) -> FFDBin | None:
+        """The open bin to fill by cutting this job, or None if no cut is worth it.
+
+        Candidates are bins with some free qubits, but fewer than the job needs; the one
+        with the most slack is chosen (the first of equals). The cut must stay within the
+        subexperiment budget and the overhead threshold.
+        """
+        if not SchedulingCutterHelper.can_cut(s_job, min_qubits=2):
+            return None
+        candidates = [b for b in open_bins if 0 < b.remaining_qubits < required_qubits]
+        if not candidates:
+            return None
+        best = max(candidates, key=lambda b: b.remaining_qubits)
+        slack = best.remaining_qubits
+        plan = SchedulingCutterHelper.estimate_cut(s_job, [slack, required_qubits - slack])
+        if SchedulingCutterHelper.within_budget(plan) and plan.overhead <= self.max_overhead_threshold:
+            return best
+        return None

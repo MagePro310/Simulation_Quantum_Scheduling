@@ -64,7 +64,7 @@ class BatchExecutor:
             shots=min(results[name].requested_shots - results[name].completed_shots for name in active_jobs),
             start_time=now,
             end_time=now,
-            logical_qubits=sum(scheduler_job[name].job_information.circuit.num_qubits for name in active_jobs),
+            logical_qubits=sum(scheduler_job[name].job_info.circuit.num_qubits for name in active_jobs),
         )
 
         # Apply backend shot limit
@@ -72,7 +72,7 @@ class BatchExecutor:
             batch_record.shots = min(batch_record.shots, max_shots)
 
         has_subexperiments = any(
-            getattr(scheduler_job[name].job_information, "subexperiments", None) is not None
+            getattr(scheduler_job[name].job_info, "subexperiments", None) is not None
             for name in active_jobs
         )
 
@@ -112,7 +112,7 @@ class BatchExecutor:
             print(f"│ Dispatch : {machine.name:<15} → {', '.join(active_jobs)} ({batch_record.shots} shots, cut subcircuits)")
 
         try:
-            jobs_dict = {name: scheduler_job[name].job_information for name in active_jobs}
+            jobs_dict = {name: scheduler_job[name].job_info for name in active_jobs}
 
             # Layout strategy hook: None means Qiskit Pass Manager runs native heuristic
             initial_layout = self.layout_strategy.get_initial_layout(machine.quantum_machine, jobs_dict)
@@ -152,7 +152,7 @@ class BatchExecutor:
             job_counts = {}
             for name in active_jobs:
                 meta = reg_meta[name]
-                info = scheduler_job[name].job_information
+                info = scheduler_job[name].job_info
 
                 if meta["type"] == "subcircuit":
                     job_counts[name] = self._extract_subcircuit_results(raw_res, meta, info)
@@ -237,7 +237,7 @@ class BatchExecutor:
         """Execute standard multi-programming composite batch."""
         if prepared_batch is None or prepared_batch.job_ids != batch_record.job_ids:
             try:
-                jobs_dict = {name: scheduler_job[name].job_information for name in active_jobs}
+                jobs_dict = {name: scheduler_job[name].job_info for name in active_jobs}
                 prepared_batch = self.circuit_composer.prepare_batch(
                     machine,
                     jobs_dict,
@@ -273,7 +273,7 @@ class BatchExecutor:
             job_counts = self.split_counts(prepared_batch, merged_counts)
             for name, counts in job_counts.items():
                 counts.distribution_no_noise = ideal_counts(
-                    scheduler_job[name].job_information.circuit,
+                    scheduler_job[name].job_info.circuit,
                     batch_record.shots,
                     seed=derive_seed(seed, batch_id, name),
                 )

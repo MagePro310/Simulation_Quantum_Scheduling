@@ -46,7 +46,7 @@ def test_every_fragment_is_split_fairly_over_all_machines():
     assert capture.shot_distribution is True
     shards_by_fragment = defaultdict(list)
     for name, s_job in scheduled.items():
-        info = s_job.job_information
+        info = s_job.job_info
         assert info.shot_parent is not None, f"{name} was not split"
         assert s_job.assigned_machine in {"belem", "bogota"}
         shards_by_fragment[info.shot_parent.job_name].append(s_job)
@@ -55,7 +55,7 @@ def test_every_fragment_is_split_fairly_over_all_machines():
     assert set(shards_by_fragment) == {"a_sub_A", "a_sub_B", "b_sub_A", "b_sub_B"}
     for shards in shards_by_fragment.values():
         assert sorted(s.assigned_machine for s in shards) == ["belem", "bogota"]
-        assert sorted(s.job_information.shots for s in shards) == [512, 512]
+        assert sorted(s.job_info.shots for s in shards) == [512, 512]
 
 
 def test_dispatch_order_is_fifo_per_machine():
@@ -68,7 +68,7 @@ def test_dispatch_order_is_fifo_per_machine():
             key=lambda s: s.dispatch_order,
         )
         assert [s.dispatch_order for s in queue] == list(range(len(queue)))
-        roots = [s.job_information.shot_parent.parent_job.job_name for s in queue]
+        roots = [s.job_info.shot_parent.parent_job.job_name for s in queue]
         assert roots == sorted(roots, key=["first", "second"].index)
 
 
@@ -81,7 +81,7 @@ def test_fragment_only_goes_to_machines_that_fit_it():
     scheduled, _ = _schedule(CutAndShoot(cut_all=False), jobs, machines)
 
     assert scheduled["wide"].assigned_machine == "jakarta"  # 6 qubits fit only jakarta: not split
-    narrow = [s for s in scheduled.values() if s.job_information.shot_parent is not None]
+    narrow = [s for s in scheduled.values() if s.job_info.shot_parent is not None]
     assert sorted(s.assigned_machine for s in narrow) == ["belem", "jakarta"]
 
 
@@ -93,7 +93,7 @@ def test_fragment_shot_policies(policy, expected):
     scheduled, _ = _schedule(
         CutAndShoot(fragment_shot_policy=policy, shot_wise=False), {"j": _ghz("j", 4)}, _two_machines()
     )
-    assert sorted(s.job_information.shots for s in scheduled.values()) == expected
+    assert sorted(s.job_info.shots for s in scheduled.values()) == expected
 
 
 def test_without_shot_wise_jobs_run_whole_on_least_loaded_machine():
@@ -170,8 +170,8 @@ def test_ablations_switch_off_cutting_and_shot_splitting():
     vanilla = _schedule(Vanilla(), {"j": _ghz("j", 4)}, machines)[0]
     assert list(vanilla) == ["j"]                                   # whole, one machine
     shotwise = _schedule(ShotwiseOnly(), {"j": _ghz("j", 4)}, machines)[0]
-    assert all(j.job_information.parent_job is None for j in shotwise.values())
+    assert all(j.job_info.parent_job is None for j in shotwise.values())
     assert {j.assigned_machine for j in shotwise.values()} == set(machines)   # shots split
     cut_only = _schedule(CutOnly(), {"j": _ghz("j", 4)}, machines)[0]
-    assert all(j.job_information.parent_job is not None for j in cut_only.values())
+    assert all(j.job_info.parent_job is not None for j in cut_only.values())
     assert len({j.assigned_machine for j in cut_only.values()}) == 1          # fragments together

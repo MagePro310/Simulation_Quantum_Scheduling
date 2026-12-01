@@ -31,7 +31,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
-from qsched.algorithms.learning.drlq import RainbowNetwork
+from qsched.algorithms.learned.ml.drlq import RainbowNetwork
 
 
 @dataclass

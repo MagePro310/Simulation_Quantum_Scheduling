@@ -4,8 +4,8 @@
     python experiments/train/scim_milq_rl.py                  # full run into checkpoints/SCIM_MILQ_RL/
     python experiments/train/scim_milq_rl.py --smoke --out /tmp/scim   # a pipeline check
 
-Episodes are `learning/scim_env.py` on workloads drawn like the experiment matrix's
-(`learning/workloads.py`): training seeds 10000+, validation seeds 20000+, never an
+Episodes are `learned/ml/scim_env.py` on workloads drawn like the experiment matrix's
+(`learned/ml/workloads.py`): training seeds 10000+, validation seeds 20000+, never an
 evaluation seed. `--workers` SubprocVecEnv processes each build and step their own
 share of the training workloads; these environments hold circuits and backends, and a
 Cut action compiles. Every `--eval-every` steps the deterministic policy edits each
@@ -70,9 +70,9 @@ def main(argv=None) -> int:
     from stable_baselines3.common.callbacks import BaseCallback
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
-    from qsched.algorithms.learning.scim_env import pool_env, rollout, workload_env
-    from qsched.algorithms.learning.training import CsvLog, write_metadata
-    from qsched.algorithms.learning.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
+    from qsched.algorithms.learned.ml.scim_env import pool_env, rollout, workload_env
+    from qsched.algorithms.learned.ml.training import CsvLog, write_metadata
+    from qsched.algorithms.learned.ml.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
 
     train_seeds = list(TRAIN_SEEDS[: args.train_workloads])
     val_seeds = list(VALIDATION_SEEDS[: args.val_workloads])

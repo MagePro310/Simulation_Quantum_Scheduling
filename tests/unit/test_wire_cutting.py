@@ -38,14 +38,14 @@ def test_wire_cut_fits_the_width_and_adds_a_qubit_per_cut(cut_type):
     cut_type("wire")
     job = _job("ghz", 7)
     children = SchedulingCutterHelper.cut_to_fit(job, 5)
-    widths = sorted(c.job_information.num_qubits for c in children.values())
+    widths = sorted(c.job_info.num_qubits for c in children.values())
     context = job.cutting_context
     assert max(widths) <= 5
     assert sum(widths) == 7 + context.num_wire_cuts       # each wire cut adds a qubit
     assert context.num_wire_cuts == context.num_cuts == 1
     assert job.cutting_overhead == pytest.approx(16.0)    # LO wire cut: gamma^2 = 16
     for child in children.values():                      # 8 QPD terms per wire
-        assert len(child.job_information.subexperiments) == 8
+        assert len(child.job_info.subexperiments) == 8
 
 
 def test_plan_predicts_the_generated_subexperiments(cut_type):
@@ -54,8 +54,8 @@ def test_plan_predicts_the_generated_subexperiments(cut_type):
     plan = SchedulingCutterHelper.estimate_fit(job, 5)
     children = SchedulingCutterHelper.cut_to_fit(job, 5)
     assert plan.kind == "lo" and plan.num_wire_cuts == 2
-    assert sorted(plan.widths) == sorted(c.job_information.num_qubits for c in children.values())
-    assert all(len(c.job_information.subexperiments) == plan.num_subexperiments == 64 for c in children.values())
+    assert sorted(plan.widths) == sorted(c.job_info.num_qubits for c in children.values())
+    assert all(len(c.job_info.subexperiments) == plan.num_subexperiments == 64 for c in children.values())
 
 
 def test_auto_keeps_the_cheaper_gate_cut(cut_type):
@@ -69,7 +69,7 @@ def test_gate_type_is_the_unchanged_default(cut_type):
     cut_type("gate")
     job = _job("ghz", 7)
     children = SchedulingCutterHelper.cut_to_fit(job, 5, cluster_sizes=[5, 2])
-    assert sorted(c.job_information.num_qubits for c in children.values()) == [2, 5]
+    assert sorted(c.job_info.num_qubits for c in children.values()) == [2, 5]
     assert job.cutting_context.num_wire_cuts == 0
 
 
@@ -82,7 +82,7 @@ def test_noiseless_reconstruction_of_a_wire_cut_matches_the_exact_output(cut_typ
     sampler = SamplerV2(seed=7)
     context = job.cutting_context
     for child in children.values():
-        info = child.job_information
+        info = child.job_info
         context.sub_results[info.partition_label] = sampler.run(info.subexperiments, shots=20000).result()
     _, _, fidelity, _, _ = CircuitReconstructor.reconstruct_distribution(context, shots=20000, seed=0)
     assert fidelity > 0.99
@@ -94,7 +94,7 @@ def test_mandatory_cut_uses_the_cut_type_and_rejects_what_it_cannot_cut(cut_type
     jobs = {"g": _job("ghz", 7, "g"), "small": _job("ghz", 3, "small")}
     scheduled = phase.execute_mandatory_cut(jobs, max_capacity=5)
     assert "small" in scheduled and "g" not in scheduled
-    assert all(j.job_information.num_qubits <= 5 for j in scheduled.values())
+    assert all(j.job_info.num_qubits <= 5 for j in scheduled.values())
     assert jobs["g"].cutting_context.num_wire_cuts == 1
 
     SchedulingCutterHelper.max_subexperiments = 7        # below one wire cut's 8

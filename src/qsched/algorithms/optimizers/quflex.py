@@ -269,9 +269,9 @@ class QuFlex(QGroup):
         return longest
 
     def _processing(self, job: SchedulerJobInfo, machine_id: str) -> float:
-        key = (job.job_information.job_name, machine_id)
+        key = (job.job_info.job_name, machine_id)
         if key not in self._processing_cache:
-            self._processing_cache[key] = processing_time(job.job_information, self._machines[machine_id])
+            self._processing_cache[key] = processing_time(job.job_info, self._machines[machine_id])
         return self._processing_cache[key]
 
     def free_slots(self, plan: QGroupPlan, machines: list[QGroupMachine], max_sub: int) -> int:
@@ -286,14 +286,14 @@ class QuFlex(QGroup):
 
     def try_cut(self, job: SchedulerJobInfo) -> list[int] | None:
         """TryCut: the two-subcircuit cut with the fewest subexperiments within budget."""
-        name = job.job_information.job_name
+        name = job.job_info.job_name
         if name not in self._cut_cache:
             self._cut_cache[name] = self._cheapest_cut(job)
         return self._cut_cache[name]
 
     def _cut(self, job: SchedulerJobInfo, sizes: list[int]) -> dict[str, SchedulerJobInfo]:
         """The job's subcircuits, generated once even if a rejected cut is tried again."""
-        info = job.job_information
+        info = job.job_info
         name = info.job_name
         if name not in self._generated:
             before = {field: getattr(info, field) for field in _CUT_FIELDS}
@@ -306,7 +306,7 @@ class QuFlex(QGroup):
     def _set_cut_fields(self, name: str, state: str) -> None:
         """Put the parent's cut fields as they were before or after cutting it."""
         children, before, after = self._generated[name]
-        info = next(iter(children.values())).job_information.parent_job
+        info = next(iter(children.values())).job_info.parent_job
         for field, value in (before if state == "before" else after).items():
             setattr(info, field, value)
 
@@ -314,7 +314,7 @@ class QuFlex(QGroup):
     def _cheapest_cut(job: SchedulerJobInfo) -> list[int] | None:
         if not SchedulingCutterHelper.can_cut(job):
             return None
-        info = job.job_information
+        info = job.job_info
         n = info.num_qubits or info.circuit.num_qubits
         best = None
         for a in range(ceil(n / 2), n):

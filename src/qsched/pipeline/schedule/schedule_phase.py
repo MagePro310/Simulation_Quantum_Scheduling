@@ -1,4 +1,13 @@
-"""Scheduling phase orchestrating pre-schedule mandatory cutting and algorithm execution (Phase 2)."""
+"""Phase 2 of the pipeline: decide where and in which order every circuit runs.
+
+    1. PreSchedulePhase cuts every circuit wider than the largest machine (mandatory cut).
+    2. The algorithm's optional prepare(machines) runs, untimed (setup_time).
+    3. The algorithm's execute(jobs, machines) runs, timed (schedule_latency).
+    4. What happened is recorded in the ResultOfSchedule capture.
+
+No circuit is simulated here. Time spent generating cut subexperiments, by PreSchedule or
+by the algorithm, is reported as cutting_time and left out of the algorithm's latency.
+"""
 
 from __future__ import annotations
 
@@ -7,16 +16,17 @@ import io
 import time
 from typing import Any
 
+from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.schedule_result import ResultOfSchedule
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import (
     DEFAULT_MAX_SUBEXPERIMENTS,
     SchedulingCutterHelper,
 )
 from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
-from qsched.core.job import JobInfo, SchedulerJobInfo
 
 
 class SchedulePhase:
-    """Orchestrates pre-schedule circuit preparation (mandatory exceed) and algorithm execution."""
+    """Run the mandatory cuts and then the scheduling algorithm on one workload."""
 
     def __init__(
         self,
@@ -46,109 +56,121 @@ class SchedulePhase:
         self,
         origin_job_info: dict[str, JobInfo],
         machines: dict[str, Any],
-        capture_result_schedule: Any,
+        capture_result_schedule: ResultOfSchedule,
     ) -> dict[str, SchedulerJobInfo]:
-        """Execute pre-scheduling mandatory cut and the chosen algorithm.
+        """Return the schedule: every job to run, with its machine, order and dependencies.
 
-        Args:
-            origin_job_info: Original input circuits.
-            machines: Target machine specifications.
-            capture_result_schedule: Dataclass to record scheduling metadata.
-
-        Returns:
-            Dictionary of SchedulerJobInfo with assignments and dispatch orders.
+        The returned dict is the algorithm's, so it may hold cut subcircuits or shot
+        shards in place of the submitted jobs.
         """
-        # Scope the cut budget and cut_type to this run via ContextVar session (no global mutation)
+        # The cut budget and cut type apply to every cut made inside this block
         with SchedulingCutterHelper.session(
             max_subexperiments=self.max_subexperiments,
             cut_type=self.cut_type,
         ) as cut_session:
-            # Step 1: Pre-phase prepares circuits (mandatory exceed cut only)
+            # 1. Mandatory cuts: afterwards every job fits at least one machine
             scheduler_job = self.pre_phase.execute(origin_job_info, machines)
             pre_cut_time = cut_session.generation_seconds
 
-            # Step 2: Main schedule algorithm executes directly. Console output is held
-            # back until timing ends, so printing doesn't count towards the latency.
-            algo_name = getattr(self.algorithm, "__class__", type("Default", (), {})).__name__
-            print(f"Executing scheduling algorithm: {algo_name}")
-            # An algorithm may load what it needs before the clock starts (prepare(machines)):
-            # trained models and their libraries, a one-off cost reported as setup_time
-            prepare = getattr(self.algorithm, "prepare", None)
-            setup_started = time.perf_counter()
-            if callable(prepare):
-                prepare(machines)
-            capture_result_schedule.setup_time = time.perf_counter() - setup_started if callable(prepare) else 0.0
-            cut_session.generation_seconds = 0.0
-            held_output = io.StringIO()
-            with contextlib.redirect_stdout(held_output):
-                start_time = time.perf_counter()
-                scheduler_job = self.algorithm.execute(scheduler_job, machines) if self.algorithm else scheduler_job
-                end_time = time.perf_counter()
-            algorithm_cut_time = cut_session.generation_seconds
-            print(held_output.getvalue(), end="")
+            # 2. Algorithm setup (loading trained models), outside the latency clock
+            print(f"Executing scheduling algorithm: {type(self.algorithm).__name__}")
+            capture_result_schedule.setup_time = self._prepare_algorithm(machines)
 
-        # Step 3: Capture scheduling results
+            # 3. The algorithm's decisions, timed
+            cut_session.generation_seconds = 0.0
+            scheduler_job, elapsed = self._run_algorithm(scheduler_job, machines)
+            algorithm_cut_time = cut_session.generation_seconds
+
+        # 4. Record latency, cutting time and what kind of schedule the algorithm made
         self._capture(
             capture_result_schedule,
             scheduler_job=scheduler_job,
             machines=machines,
-            start_time=start_time,
-            end_time=end_time,
+            elapsed=elapsed,
             algorithm_cut_time=algorithm_cut_time,
             pre_cut_time=pre_cut_time,
         )
         return scheduler_job
 
+    def _prepare_algorithm(self, machines: dict[str, Any]) -> float:
+        """Call the algorithm's prepare(machines), if it has one; return the seconds it took."""
+        prepare = getattr(self.algorithm, "prepare", None)
+        if not callable(prepare):
+            return 0.0
+        started = time.perf_counter()
+        prepare(machines)
+        return time.perf_counter() - started
+
+    def _run_algorithm(
+        self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, Any]
+    ) -> tuple[dict[str, SchedulerJobInfo], float]:
+        """Run the algorithm and return (its schedule, wall seconds).
+
+        Its console output is held back until the clock stops, so printing does not
+        count towards the latency. Without an algorithm the jobs pass through unchanged.
+        """
+        held_output = io.StringIO()
+        with contextlib.redirect_stdout(held_output):
+            start_time = time.perf_counter()
+            if self.algorithm:
+                scheduler_job = self.algorithm.execute(scheduler_job, machines)
+            elapsed = time.perf_counter() - start_time
+        print(held_output.getvalue(), end="")
+        return scheduler_job, elapsed
+
     def _capture(
         self,
-        capture_result_schedule: Any,
+        capture_result_schedule: ResultOfSchedule,
         scheduler_job: dict[str, SchedulerJobInfo],
         machines: dict[str, Any],
-        start_time: float,
-        end_time: float,
+        elapsed: float,
         algorithm_cut_time: float = 0.0,
         pre_cut_time: float = 0.0,
     ) -> None:
-        algo_name = self.algorithm.__class__.__name__ if self.algorithm is not None else "DefaultAlgorithm"
+        """Write the scheduling metadata of this run into the capture."""
+        capture = capture_result_schedule
+        capture.name_schedule = (
+            self.algorithm.__class__.__name__ if self.algorithm is not None else "DefaultAlgorithm"
+        )
         # Latency is the algorithm's decision time. Generating subexperiments is the same
         # mechanical work whoever asks for it (PreSchedule or an algorithm), so it is
         # reported separately as cutting_time, which includes PreSchedule's cuts.
-        latency = max(end_time - start_time - algorithm_cut_time, 0.0)
-        capture_result_schedule.cutting_time = pre_cut_time + algorithm_cut_time
+        capture.schedule_latency = max(elapsed - algorithm_cut_time, 0.0)
+        capture.cutting_time = pre_cut_time + algorithm_cut_time
+        capture.exceed_cutting_policy = self.exceed_cutting_policy
+        capture.rejected_jobs = {name: reason for name, (_, reason) in self.rejected.items()}
 
-        if hasattr(capture_result_schedule, "name_schedule"):
-            capture_result_schedule.name_schedule = algo_name
-
-        if hasattr(capture_result_schedule, "schedule_latency"):
-            capture_result_schedule.schedule_latency = latency
-
-        capture_result_schedule.exceed_cutting_policy = self.exceed_cutting_policy
-        capture_result_schedule.rejected_jobs = {name: reason for name, (_, reason) in self.rejected.items()}
-
-        # Auto-detect whether optional cutting occurred
         max_capacity = SchedulingCutterHelper.get_max_capacity(machines)
-        has_optional_cut = False
-        has_shot_distribution = False
-        for s_job in scheduler_job.values():
-            info = getattr(s_job, "job_information", None)
-            # A shot shard stands for its logical job, which may be a cut subcircuit
-            if getattr(info, "shot_parent", None) is not None:
-                has_shot_distribution = True
-                info = info.shot_parent
-            parent = getattr(info, "parent_job", None)
-            if parent is not None:
-                parent_qubits = getattr(parent, "num_qubits", 0) or getattr(
-                    getattr(parent, "circuit", None), "num_qubits", 0
-                )
-                if parent_qubits <= max_capacity:
-                    has_optional_cut = True
+        has_optional_cut, has_shot_distribution = _detect_cuts_and_shards(scheduler_job, max_capacity)
+        capture.optional_cutting = has_optional_cut
+        capture.shot_distribution = has_shot_distribution
 
-        capture_result_schedule.optional_cutting = has_optional_cut
-        capture_result_schedule.shot_distribution = has_shot_distribution
         algo_policy = getattr(self.algorithm, "cutting_policy", None) or getattr(
             self.algorithm, "optional_cutting_policy", None
         )
         if has_optional_cut and not algo_policy:
-            capture_result_schedule.optional_cutting_policy = "algorithm_defined"
+            capture.optional_cutting_policy = "algorithm_defined"
         else:
-            capture_result_schedule.optional_cutting_policy = algo_policy
+            capture.optional_cutting_policy = algo_policy
+
+
+def _detect_cuts_and_shards(
+    scheduler_job: dict[str, SchedulerJobInfo], max_capacity: int
+) -> tuple[bool, bool]:
+    """Return (the algorithm cut a circuit that would have fit, it split shots).
+
+    A subcircuit whose parent fits the largest machine comes from an optional cut (the
+    algorithm's choice); a parent wider than every machine was cut by PreSchedule.
+    """
+    has_optional_cut = False
+    has_shot_distribution = False
+    for s_job in scheduler_job.values():
+        info = s_job.job_info
+        # A shot shard stands for its logical job, which may be a cut subcircuit
+        if getattr(info, "shot_parent", None) is not None:
+            has_shot_distribution = True
+            info = info.shot_parent
+        parent = getattr(info, "parent_job", None)
+        if parent is not None and parent.width <= max_capacity:
+            has_optional_cut = True
+    return has_optional_cut, has_shot_distribution

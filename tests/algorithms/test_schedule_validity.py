@@ -34,7 +34,7 @@ def _circuit(qubits: int, depth: int) -> QuantumCircuit:
 def _jobs(*specs: tuple[str, int, int]) -> dict[str, SchedulerJobInfo]:
     return {
         name: SchedulerJobInfo(
-            job_information=JobInfo(
+            job_info=JobInfo(
                 job_name=name,
                 circuit=_circuit(qubits, depth),
                 num_qubits=qubits,
@@ -62,14 +62,14 @@ def test_every_job_is_assigned_to_a_machine_it_fits(algorithm):
     result = algorithm().execute(_jobs(*WORKLOAD), machines)
 
     # Every submitted job runs, whole or (QuFlex) as the subcircuits it was cut into
-    parents = {j.job_information.parent_job.job_name for j in result.values() if j.job_information.parent_job}
+    parents = {j.job_info.parent_job.job_name for j in result.values() if j.job_info.parent_job}
     assert parents.isdisjoint(result)
-    whole = {name for name, j in result.items() if j.job_information.parent_job is None}
+    whole = {name for name, j in result.items() if j.job_info.parent_job is None}
     assert whole | parents == {spec[0] for spec in WORKLOAD}
     for job in result.values():
         assert job.assigned_machine in machines
         assert job.dispatch_order is not None
-        assert job.job_information.num_qubits <= machines[job.assigned_machine].capacity
+        assert job.job_info.num_qubits <= machines[job.assigned_machine].capacity
 
 
 def test_lpt_assigns_longest_jobs_first_to_least_loaded_machine():
@@ -91,7 +91,7 @@ def test_lpt_chains_jobs_sequentially_on_each_machine():
         )
         assert [job.dispatch_order for job in queue] == list(range(len(queue)))
         for previous, current in zip(queue, queue[1:]):
-            assert any(dep is previous.job_information for dep in current.depends_on)
+            assert any(dep is previous.job_info for dep in current.depends_on)
 
 
 def test_lpt_keeps_oversized_jobs_off_smaller_machines():
@@ -124,7 +124,7 @@ def test_qgroup_plan_respects_capacity_in_every_time_slot():
 
 def test_qgroup_jobs_only_depend_on_earlier_groups_on_their_machine():
     result = QGroup().execute(_jobs(*WORKLOAD), _machines(5, 5))
-    jobs_by_info = {id(job.job_information): job for job in result.values()}
+    jobs_by_info = {id(job.job_info): job for job in result.values()}
 
     for job in result.values():
         for dependency in job.depends_on or []:

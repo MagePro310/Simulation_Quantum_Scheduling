@@ -134,7 +134,7 @@ class MILQ:
         """p_jm in seconds; None where job j does not fit machine m."""
         seconds: list[list[float | None]] = []
         for name in names:
-            info = scheduler_job[name].job_information
+            info = scheduler_job[name].job_info
             row = [
                 processing_time(info, machines[m]) if fits(info, machines[m]) else None
                 for m in machine_names
@@ -181,7 +181,7 @@ class MILQ:
 
     def _solve(self, scheduler_job, machines, names, machine_names, steps, horizon, serial):
         num_jobs, num_machines, T = len(names), len(machine_names), horizon
-        qubits = [representative_circuit(scheduler_job[n].job_information).num_qubits for n in names]
+        qubits = [representative_circuit(scheduler_job[n].job_info).num_qubits for n in names]
         capacity = [machines[m].capacity for m in machine_names]
 
         def x(j, m):
@@ -310,4 +310,4 @@ class MILQ:
                     job.assigned_machine = machine
                     job.dispatch_order = order
                     job.depends_on = merge_dependencies(job.depends_on or [], previous)
-                previous = [scheduler_job[name].job_information for name in groups[start]]
+                previous = [scheduler_job[name].job_info for name in groups[start]]

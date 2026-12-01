@@ -210,7 +210,7 @@ class SCIM_MILQ_Meta:
         return min(machine.capacity, backend_width)
 
     def _initialise(self, scheduler_job, machines) -> list[_Schedule]:
-        whole = {name: self._whole_proxy(name, job.job_information, machines) for name, job in scheduler_job.items()}
+        whole = {name: self._whole_proxy(name, job.job_info, machines) for name, job in scheduler_job.items()}
         population = []
         self.initial_costs = {}
         for scheme in self.schemes:
@@ -250,7 +250,7 @@ class SCIM_MILQ_Meta:
 
     def _sizes(self, scheme: str, job: SchedulerJobInfo) -> list[int] | None:
         """Piece sizes the scheme gives the job (the prototype's partitioning), None for whole."""
-        info = job.job_information
+        info = job.job_info
         if not SchedulingCutterHelper.can_cut(job):
             return None
         n = info.num_qubits or info.circuit.num_qubits
@@ -314,7 +314,7 @@ class SCIM_MILQ_Meta:
         plan = SchedulingCutterHelper.estimate_cut(job, sizes)
         if plan is None or not SchedulingCutterHelper.within_budget(plan):
             return None
-        info = job.job_information
+        info = job.job_info
         runs = max(plan.num_subexperiments, 1)
         whole_depth = max(_restrict(info.circuit, list(range(len(plan.labels)))).depth(), 1)
         pieces = []
@@ -537,7 +537,7 @@ class SCIM_MILQ_Meta:
                     job.assigned_machine = self._machine_names[m]
                     job.dispatch_order = order
                     job.depends_on = merge_dependencies(job.depends_on or [], previous)
-                previous = [result[self._proxies[pid].name].job_information for pid in slot]
+                previous = [result[self._proxies[pid].name].job_info for pid in slot]
         return result
 
 

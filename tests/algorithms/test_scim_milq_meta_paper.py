@@ -9,7 +9,7 @@ from qsched.core.machine import MachineCharacteristic
 
 
 def _job(name: str, circuit: QuantumCircuit, priority: int | None = None) -> SchedulerJobInfo:
-    return SchedulerJobInfo(job_information=JobInfo(
+    return SchedulerJobInfo(job_info=JobInfo(
         job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=1024,
         arrival_time=0.0, priority=priority,
     ))
@@ -56,8 +56,8 @@ def test_timeslots_fit_their_machine_and_run_in_order_behind_a_barrier():
 
     for machine, orders in _slots(result).items():
         for order, names in orders.items():
-            assert sum(result[n].job_information.num_qubits for n in names) <= machines[machine].capacity
-            earlier = {id(result[n].job_information) for o, ns in orders.items() if o < order for n in ns}
+            assert sum(result[n].job_info.num_qubits for n in names) <= machines[machine].capacity
+            earlier = {id(result[n].job_info) for o, ns in orders.items() if o < order for n in ns}
             for name in names:
                 depends = {id(d) for d in result[name].depends_on or []}
                 assert (earlier <= depends) and (order == 0 or depends)
@@ -68,7 +68,7 @@ def test_priority_weights_completion_time_in_eq7():
     jobs = {"a": _job("a", _chain(3, 100), priority=1), "b": _job("b", _chain(3, 10), priority=20)}
     result = SCIM_MILQ_Meta(num_iterations=10).execute(jobs, _machines(3))
     assert result["b"].dispatch_order < result["a"].dispatch_order
-    assert result["b"].job_information in result["a"].depends_on
+    assert result["b"].job_info in result["a"].depends_on
 
 
 def test_cut_choice_that_shortens_the_schedule_is_generated():

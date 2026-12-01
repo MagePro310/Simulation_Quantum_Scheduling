@@ -3,7 +3,7 @@
 import pytest
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.baselines.baselines import Greedy, Random
+from qsched.algorithms.baselines.reference_policies import Greedy, Random
 from qsched.algorithms.optimizers.notads import NoTaDS, area, level_time
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.core.job import JobInfo, SchedulerJobInfo
@@ -13,7 +13,7 @@ from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2, FakeJaka
 
 def _job(name, qubits, benchmark="ghz"):
     circuit = load_benchmark_circuit(benchmark, qubits)
-    return SchedulerJobInfo(job_information=JobInfo(
+    return SchedulerJobInfo(job_info=JobInfo(
         job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=1024, arrival_time=0.0,
     ))
 
@@ -40,7 +40,7 @@ def _assert_one_at_a_time(result):
     for machine in {j.assigned_machine for j in result.values()}:
         queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
         for previous, current in zip(queue, queue[1:]):
-            assert any(dep is previous.job_information for dep in current.depends_on)
+            assert any(dep is previous.job_info for dep in current.depends_on)
 
 
 # ---------------------------------------------------------------- Greedy / Random
@@ -115,7 +115,7 @@ def test_cuts_every_root_circuit_into_two_halves_and_places_the_pieces():
     jobs = {"g4": _job("g4", 4), "g1": _job("g1", 1)}
     result = NoTaDS().execute(jobs, _cluster())
     assert "g4" not in result and "g1" in result               # 1-qubit circuits cannot be cut
-    pieces = [j.job_information for j in result.values() if j.job_information.parent_job is not None]
+    pieces = [j.job_info for j in result.values() if j.job_info.parent_job is not None]
     assert sorted(p.num_qubits for p in pieces) == [2, 2]
     assert all(j.assigned_machine in _cluster() for j in result.values())
     _assert_one_at_a_time(result)
@@ -132,7 +132,7 @@ def test_invalid_parameters_are_rejected():
 
 # ---------------------------------------------------------------- the papers' baselines
 
-from qsched.algorithms.baselines.baselines import (  # noqa: E402
+from qsched.algorithms.baselines.reference_policies import (  # noqa: E402
     FDF,
     SEF,
     BestFidelity,
@@ -173,15 +173,15 @@ def test_parallel_round_robin_batches_within_the_utilization_limit():
     algorithm = ParallelRoundRobin()
     result = algorithm.execute(jobs, _twins())
     for machine, batch in algorithm.batches:
-        widths = [jobs[n].job_information.num_qubits for n in batch]
+        widths = [jobs[n].job_info.num_qubits for n in batch]
         assert sum(widths) <= 3 or widths == [5]          # floor(0.75 * 5) = 3; a wider job runs alone
     assert sorted(n for _, batch in algorithm.batches for n in batch) == sorted(jobs)
     for machine, batch in algorithm.batches:              # a batch's jobs don't wait for each other
-        infos = {id(result[n].job_information) for n in batch}
+        infos = {id(result[n].job_info) for n in batch}
         assert not any(id(d) in infos for n in batch for d in result[n].depends_on)
 
 
-from qsched.algorithms.baselines.baselines import QuCloudPlus  # noqa: E402
+from qsched.algorithms.baselines.reference_policies import QuCloudPlus  # noqa: E402
 
 
 def test_qucloud_plus_co_locates_only_within_the_epsilon_and_qubit_bounds():
@@ -193,7 +193,7 @@ def test_qucloud_plus_co_locates_only_within_the_epsilon_and_qubit_bounds():
     assert max(len(b) for _, b in loose.batches) == 3
     assert max(len(b) for _, b in strict.batches) <= max(len(b) for _, b in loose.batches)
     for _, batch in loose.batches:
-        assert sum(jobs[n].job_information.num_qubits for n in batch) <= 3
+        assert sum(jobs[n].job_info.num_qubits for n in batch) <= 3
 
 
 def test_qgroup_falls_back_to_fast_schedule_when_the_milp_times_out(monkeypatch):

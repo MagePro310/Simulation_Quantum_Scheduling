@@ -43,7 +43,7 @@ class LabelledCircuit:
 
 def matrix_devices() -> list[str]:
     """Backend class names of every machine set in the matrix, in first-seen order."""
-    from qsched.algorithms.learning.workloads import load_matrix
+    from qsched.algorithms.learned.ml.workloads import load_matrix
 
     names: list[str] = []
     for machines in load_matrix()["machine_sets"].values():
@@ -129,14 +129,14 @@ def random_circuits(count: int, seed: int = 0) -> list[tuple[str, str, QuantumCi
 def subcircuits(seeds) -> list[tuple[str, str, QuantumCircuit]]:
     """Per-shot circuits of the subcircuits the mandatory cut makes in the given workloads."""
     from qsched.algorithms.estimators import representative_circuit
-    from qsched.algorithms.learning.workloads import build_workload, load_matrix, sample_config
+    from qsched.algorithms.learned.ml.workloads import build_workload, load_matrix, sample_config
 
     matrix, out, seen = load_matrix(), [], set()
     for seed in seeds:
         config = sample_config(seed, matrix)
         jobs, _ = build_workload(config)
         for name, job in jobs.items():
-            info = job.job_information
+            info = job.job_info
             if info.parent_job is None:
                 continue
             circuit = representative_circuit(info)

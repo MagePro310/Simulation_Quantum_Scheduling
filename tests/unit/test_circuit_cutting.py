@@ -58,14 +58,14 @@ def test_pre_schedule_phase_integration():
 
     # job_small fits within 5 qubits and must remain uncut in PreSchedulePhase
     assert "job_small" in scheduled
-    assert scheduled["job_small"].job_information.num_qubits == 3
+    assert scheduled["job_small"].job_info.num_qubits == 3
 
     # job_large exceeds 5 qubits and must be cut with greedy policy -> [5, 2]
     assert "job_large" not in scheduled
     assert "job_large_sub_A" in scheduled
     assert "job_large_sub_B" in scheduled
-    assert scheduled["job_large_sub_A"].job_information.num_qubits == 5
-    assert scheduled["job_large_sub_B"].job_information.num_qubits == 2
+    assert scheduled["job_large_sub_A"].job_info.num_qubits == 5
+    assert scheduled["job_large_sub_B"].job_info.num_qubits == 2
     assert origin_jobs["job_large"].cutting_overhead == 9.0
 
 
@@ -89,8 +89,8 @@ def test_pre_schedule_phase_half_policy():
     assert "job_large_sub_A" in scheduled
     assert "job_large_sub_B" in scheduled
     # Half cut policy yields 4 qubits and 3 qubits
-    assert scheduled["job_large_sub_A"].job_information.num_qubits == 4
-    assert scheduled["job_large_sub_B"].job_information.num_qubits == 3
+    assert scheduled["job_large_sub_A"].job_info.num_qubits == 4
+    assert scheduled["job_large_sub_B"].job_info.num_qubits == 3
 
 
 def test_pre_schedule_phase_set_policy_and_invariant():
@@ -103,7 +103,7 @@ def test_pre_schedule_phase_set_policy_and_invariant():
     # Test invariant validation raises ValueError when a job exceeds max_capacity
     violating_job = JobInfo(job_name="huge_job", num_qubits=10)
     scheduler_jobs = {
-        "huge_job": SchedulerJobInfo(job_information=violating_job)
+        "huge_job": SchedulerJobInfo(job_info=violating_job)
     }
     with pytest.raises(ValueError, match="Invariant violated"):
         PreSchedulePhase._verify_capacity_invariant(scheduler_jobs, max_capacity=5)
@@ -115,8 +115,8 @@ def test_scheduling_cutter_helper():
     qc3 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=3)
 
     jobs = {
-        "j2": SchedulerJobInfo(job_information=JobInfo(job_name="j2", circuit=qc2, num_qubits=2, shots=1024)),
-        "j3": SchedulerJobInfo(job_information=JobInfo(job_name="j3", circuit=qc3, num_qubits=3, shots=1024)),
+        "j2": SchedulerJobInfo(job_info=JobInfo(job_name="j2", circuit=qc2, num_qubits=2, shots=1024)),
+        "j3": SchedulerJobInfo(job_info=JobInfo(job_name="j3", circuit=qc3, num_qubits=3, shots=1024)),
     }
 
     chopped = SchedulingCutterHelper.cut_jobs(jobs, target_qubits=5)
@@ -125,15 +125,15 @@ def test_scheduling_cutter_helper():
     assert "j2" not in chopped
     assert "j2_sub_A" in chopped
     assert "j2_sub_B" in chopped
-    assert chopped["j2_sub_A"].job_information.num_qubits == 1
-    assert chopped["j2_sub_B"].job_information.num_qubits == 1
+    assert chopped["j2_sub_A"].job_info.num_qubits == 1
+    assert chopped["j2_sub_B"].job_info.num_qubits == 1
 
     # j3 (3 qubits) chopped into [2, 1] qubits
     assert "j3" not in chopped
     assert "j3_sub_A" in chopped
     assert "j3_sub_B" in chopped
-    assert chopped["j3_sub_A"].job_information.num_qubits == 2
-    assert chopped["j3_sub_B"].job_information.num_qubits == 1
+    assert chopped["j3_sub_A"].job_info.num_qubits == 2
+    assert chopped["j3_sub_B"].job_info.num_qubits == 1
 
 
 def test_ffd_v2_cutting_and_reordering():
@@ -142,8 +142,8 @@ def test_ffd_v2_cutting_and_reordering():
     qc3 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=3)
 
     scheduler_job = {
-        "j2": SchedulerJobInfo(job_information=JobInfo(job_name="j2", circuit=qc2, num_qubits=2, shots=1024)),
-        "j3": SchedulerJobInfo(job_information=JobInfo(job_name="j3", circuit=qc3, num_qubits=3, shots=1024)),
+        "j2": SchedulerJobInfo(job_info=JobInfo(job_name="j2", circuit=qc2, num_qubits=2, shots=1024)),
+        "j3": SchedulerJobInfo(job_info=JobInfo(job_name="j3", circuit=qc3, num_qubits=3, shots=1024)),
     }
 
     machines = {
@@ -271,7 +271,7 @@ def test_pre_schedule_phase_decomposed_helpers():
 
     # _wrap_uncut_job
     wrapped = pre_phase._wrap_uncut_job(job_3q)
-    assert wrapped.job_information is job_3q
+    assert wrapped.job_info is job_3q
     assert wrapped.assigned_machine is None
 
 
@@ -296,12 +296,12 @@ def test_pre_schedule_phase_preserves_smaller_circuits():
     assert "job_large" not in scheduled
     assert "job_large_sub_A" in scheduled
     assert "job_large_sub_B" in scheduled
-    assert scheduled["job_large_sub_A"].job_information.num_qubits == 5
-    assert scheduled["job_large_sub_B"].job_information.num_qubits == 2
+    assert scheduled["job_large_sub_A"].job_info.num_qubits == 5
+    assert scheduled["job_large_sub_B"].job_info.num_qubits == 2
 
     # 2. job_small (3q <= 5q) is preserved UNCUT in PreSchedulePhase
     assert "job_small" in scheduled
-    assert scheduled["job_small"].job_information.num_qubits == 3
+    assert scheduled["job_small"].job_info.num_qubits == 3
 
 
 def test_scheduling_cutter_helper_cut_jobs_with_target_qubits():
@@ -310,8 +310,8 @@ def test_scheduling_cutter_helper_cut_jobs_with_target_qubits():
     qc3 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=3)
 
     jobs = {
-        "job_large": SchedulerJobInfo(job_information=JobInfo(job_name="job_large", circuit=qc7, num_qubits=7, shots=1024)),
-        "job_small": SchedulerJobInfo(job_information=JobInfo(job_name="job_small", circuit=qc3, num_qubits=3, shots=1024)),
+        "job_large": SchedulerJobInfo(job_info=JobInfo(job_name="job_large", circuit=qc7, num_qubits=7, shots=1024)),
+        "job_small": SchedulerJobInfo(job_info=JobInfo(job_name="job_small", circuit=qc3, num_qubits=3, shots=1024)),
     }
 
     # Cut with target_qubits=5
@@ -341,7 +341,7 @@ def test_scheduling_cutter_helper_cut_job_preserves_constraints():
         priority=3,
     )
     s_job = SchedulerJobInfo(
-        job_information=parent_job,
+        job_info=parent_job,
         depends_on=[dep_job],
     )
 
@@ -356,25 +356,25 @@ def test_scheduling_cutter_helper_cut_job_preserves_constraints():
     child_B = sub_jobs["test_p4_sub_B"]
 
     # Check qubit sizes
-    assert child_A.job_information.num_qubits == 2
-    assert child_B.job_information.num_qubits == 2
+    assert child_A.job_info.num_qubits == 2
+    assert child_B.job_info.num_qubits == 2
 
     # Check preserved constraints
-    assert child_A.job_information.shots == 2048
-    assert child_B.job_information.shots == 2048
-    assert child_A.job_information.arrival_time == 1.5
-    assert child_B.job_information.arrival_time == 1.5
-    assert child_A.job_information.priority == 3
-    assert child_B.job_information.priority == 3
+    assert child_A.job_info.shots == 2048
+    assert child_B.job_info.shots == 2048
+    assert child_A.job_info.arrival_time == 1.5
+    assert child_B.job_info.arrival_time == 1.5
+    assert child_A.job_info.priority == 3
+    assert child_B.job_info.priority == 3
     assert child_A.depends_on == [dep_job]
     assert child_B.depends_on == [dep_job]
 
     # Check parent/child links
-    assert child_A.job_information.parent_job is parent_job
-    assert child_B.job_information.parent_job is parent_job
+    assert child_A.job_info.parent_job is parent_job
+    assert child_B.job_info.parent_job is parent_job
     assert parent_job.children_jobs == {
-        "test_p4_sub_A": child_A.job_information,
-        "test_p4_sub_B": child_B.job_information,
+        "test_p4_sub_A": child_A.job_info,
+        "test_p4_sub_B": child_B.job_info,
     }
     assert parent_job.cutting_context is not None
 
@@ -531,12 +531,12 @@ def test_adaptive_ffd_on_the_fly_slack_cutting():
     # j_fit (3q) did not fit into the 1q remaining slack, so it was cut into [1, 2] to fill round 0
     assert "j_fit_sub_A" in scheduled
     assert "j_fit_sub_B" in scheduled
-    assert scheduled["j_fit_sub_A"].job_information.num_qubits == 1
-    assert scheduled["j_fit_sub_B"].job_information.num_qubits == 2
+    assert scheduled["j_fit_sub_A"].job_info.num_qubits == 1
+    assert scheduled["j_fit_sub_B"].job_info.num_qubits == 2
 
     # Round 0 is packed with j_slack_cut (4q) and j_fit_sub_A (1q) -> exactly 5 qubits (100% full)
     round0_jobs = [j for j in scheduled.values() if not j.depends_on]
-    total_q_r0 = sum(j.job_information.num_qubits for j in round0_jobs)
+    total_q_r0 = sum(j.job_info.num_qubits for j in round0_jobs)
     assert total_q_r0 == 5
 
     # Auto-detection should mark optional cutting as True with 'algorithm_defined' policy
@@ -573,7 +573,7 @@ def test_joint_batch_runs_uncut_circuit_once():
     from qsched.pipeline.execution.circuit_composer import CircuitPreparation
 
     big = JobInfo(job_name="big", circuit=get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7), num_qubits=7, shots=1024)
-    sub_b = SchedulingCutterHelper.cut_job(big, cluster_sizes=[5, 2])["big_sub_B"].job_information
+    sub_b = SchedulingCutterHelper.cut_job(big, cluster_sizes=[5, 2])["big_sub_B"].job_info
     small = JobInfo(job_name="small", circuit=get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=2), num_qubits=2, shots=1024)
 
     circuits, meta = CircuitPreparation.compose_joint_cutting_batch({"big_sub_B": sub_b, "small": small})
@@ -591,7 +591,7 @@ def test_uncut_job_in_joint_batch_keeps_all_its_shots():
 
     big = JobInfo(job_name="big", circuit=get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7), num_qubits=7, shots=512)
     subs = SchedulingCutterHelper.cut_job(big, cluster_sizes=[5, 2])
-    small = SchedulerJobInfo(job_information=JobInfo(
+    small = SchedulerJobInfo(job_info=JobInfo(
         job_name="small", circuit=get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=3), num_qubits=3, shots=512))
     scheduled = {**subs, "small": small}
     for order, (name, machine) in enumerate({"big_sub_A": "belem", "big_sub_B": "bogota", "small": "bogota"}.items()):

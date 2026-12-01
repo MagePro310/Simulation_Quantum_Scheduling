@@ -23,7 +23,7 @@ DEFAULT_OUTPUT_PATH = CHARTS_DIR / "gantt_chart.png"
 
 def _extract_job_metadata(info: Any) -> tuple[int | None, int | None, float | None, str | None]:
     """Extract (num_qubits, shots, fidelity, status) from ExecutionResult or SchedulerJobInfo."""
-    inner = getattr(info, "job_info", None) or getattr(info, "job_information", None)
+    inner = getattr(info, "job_info", None)
 
     num_qubits = getattr(info, "num_qubits", None)
     if num_qubits is None and inner is not None:
@@ -302,7 +302,7 @@ class GanttChart:
         handles: list[Patch] = []
         for name in job_names:
             info = schedule_job[name]
-            inner = getattr(info, "job_info", None) or getattr(info, "job_information", None)
+            inner = getattr(info, "job_info", None)
             # Shot shards are drawn directly and cut parents hold overall fidelity; skip merged subcircuits
             if (
                 getattr(info, "assigned_machine", None) == "shot_merge"

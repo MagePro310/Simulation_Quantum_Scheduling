@@ -34,7 +34,7 @@ from pathlib import Path
 
 import numpy as np
 
-from qsched.algorithms.learning.placement_env import PlacementEnv, PlacementTask
+from qsched.algorithms.learned.ml.placement_env import PlacementEnv, PlacementTask
 
 QUBIT_BOUND, DEPTH_BOUND, GATE_BOUND = 127.0, 1e3, 1e4
 DURATION_1Q_BOUND, DURATION_2Q_BOUND = 1e-6, 1e-5
@@ -96,7 +96,7 @@ def workload_env(seed: int, max_machines: int = 6, max_jobs: int | None = None, 
                  max_attempts: int = 10) -> QFOREnv:
     """The QFOR episode of training or validation workload `seed` (see `workloads.py`)."""
     from qsched.algorithms.learned.qfor import QFOR
-    from qsched.algorithms.learning.workloads import build_workload, load_matrix, sample_config
+    from qsched.algorithms.learned.ml.workloads import build_workload, load_matrix, sample_config
 
     config = sample_config(seed, load_matrix(), max_machines=max_machines, max_jobs=max_jobs)
     jobs, machines = build_workload(config)

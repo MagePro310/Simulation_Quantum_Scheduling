@@ -206,7 +206,7 @@ class QCOEM:
         names = list(scheduler_job)
         machine_names = list(machines)
         exec_time, error = self._estimates(scheduler_job, machines, names, machine_names)
-        qubits = np.array([representative_circuit(scheduler_job[n].job_information).num_qubits for n in names])
+        qubits = np.array([representative_circuit(scheduler_job[n].job_info).num_qubits for n in names])
         capacity = np.array([machines[m].capacity for m in machine_names])
         choices = [np.flatnonzero(np.isfinite(exec_time[i])) for i in range(len(names))]
         for name, options in zip(names, choices):
@@ -233,7 +233,7 @@ class QCOEM:
         exec_time = np.full((len(names), len(machine_names)), np.inf)
         error = np.ones((len(names), len(machine_names)))
         for i, name in enumerate(names):
-            info: JobInfo = scheduler_job[name].job_information
+            info: JobInfo = scheduler_job[name].job_info
             shots = info.shots or DEFAULT_SHOTS
             runs = num_circuit_runs(info)
             for j, machine_name in enumerate(machine_names):

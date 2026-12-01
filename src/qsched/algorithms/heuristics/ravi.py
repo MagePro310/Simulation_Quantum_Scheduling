@@ -83,7 +83,7 @@ class Ravi:
 
         names = sorted(
             scheduler_job,
-            key=lambda n: (scheduler_job[n].job_information.arrival_time or 0.0, list(scheduler_job).index(n)),
+            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
         )
         estimates = {name: self._estimate(name, scheduler_job[name], machines) for name in names}
         q_max = self.max_queue_time or sum(min(e[1] for e in estimates[n].values()) for n in names) or 1.0
@@ -105,7 +105,7 @@ class Ravi:
     @staticmethod
     def _estimate(name, job, machines) -> dict[str, tuple[float, float]]:
         """(predicted fidelity, run seconds) on every machine the job fits."""
-        info = job.job_information
+        info = job.job_info
         options = {}
         for machine_name, machine in machines.items():
             if not fits(info, machine):

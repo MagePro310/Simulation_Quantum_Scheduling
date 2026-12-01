@@ -26,7 +26,7 @@ class ShotDistributionHelper:
         Root jobs and cut subcircuits are eligible. Shards and jobs that were
         already split are not.
         """
-        job_info = job.job_information if isinstance(job, SchedulerJobInfo) else job
+        job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
         if job_info is None or job_info.circuit is None:
             return False
         if job_info.shot_parent is not None or job_info.shot_shards:
@@ -74,8 +74,8 @@ class ShotDistributionHelper:
             caller sets assigned_machine and dispatch_order on each one. They inherit
             the job's dependencies. Return them in place of the original job.
         """
-        s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_information=job)
-        job_info = s_job.job_information
+        s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_info=job)
+        job_info = s_job.job_info
         if not cls.can_split(s_job):
             raise ValueError(
                 f"Job {getattr(job_info, 'job_name', 'unknown')} cannot be split into shot shards."
@@ -100,7 +100,7 @@ class ShotDistributionHelper:
 
         return {
             name: SchedulerJobInfo(
-                job_information=shard,
+                job_info=shard,
                 assigned_machine=None,
                 dispatch_order=None,
                 depends_on=list(s_job.depends_on) if s_job.depends_on else None,

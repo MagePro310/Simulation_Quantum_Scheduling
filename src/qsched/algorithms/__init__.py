@@ -8,7 +8,8 @@ Modules are organized into category subpackages:
 - `baselines/`: FFD variants, LPT, and reference policies
 - `heuristics/`: domain heuristics and utility/shot-splitting schedulers
 - `optimizers/`: MILP/ILP, NSGA-II/III, and scatter-search optimizers
-- `learned/`: scheduler adapters for ML/RL models (lazy-loading `learning/`)
+- `learned/`: schedulers that use trained ML/RL models (their torch code is in
+  `learned/ml/`, imported lazily)
 """
 
 from qsched.algorithms.common import estimate_job_duration, merge_dependencies
@@ -17,7 +18,7 @@ from qsched.algorithms.registry import get_algorithm, list_algorithms, register_
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 
 from qsched.algorithms.baselines.adaptive_ffd import Adaptive_FFD
-from qsched.algorithms.baselines.baselines import (
+from qsched.algorithms.baselines.reference_policies import (
     FDF,
     SEF,
     BestFidelity,

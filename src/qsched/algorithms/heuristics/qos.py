@@ -136,7 +136,7 @@ class QOS:
         self._jobs = scheduler_job
         names = sorted(
             scheduler_job,
-            key=lambda n: (scheduler_job[n].job_information.arrival_time or 0.0, list(scheduler_job).index(n)),
+            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
         )
         matching = {name: self._estimate(name) for name in names}
         units = self._multiprogram(names, matching)
@@ -149,7 +149,7 @@ class QOS:
     # ------------------------------------------------------------------
 
     def _info(self, name: str) -> JobInfo:
-        return self._jobs[name].job_information
+        return self._jobs[name].job_info
 
     def _estimate(self, name: str) -> list[tuple[str, float, float]]:
         """Matching list of one job: (QPU, fidelity, run seconds), best fidelity first."""

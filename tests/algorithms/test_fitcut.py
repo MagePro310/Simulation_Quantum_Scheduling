@@ -82,15 +82,15 @@ def test_fitcut_recuts_an_oversized_parent_with_wire_cuts_and_reconstructs_exact
 
     parent = jobs["big"]
     assert parent.cutting_context.num_wire_cuts == algorithm.cuts["big"]["wire_cuts"] >= 1
-    pieces = [j for j in result.values() if j.job_information.parent_job is parent]
-    assert set(parent.children_jobs) == {j.job_information.job_name for j in pieces}
-    assert all(j.job_information.num_qubits <= 5 for j in pieces)
-    assert "small" in result and result["small"].job_information.parent_job is None
+    pieces = [j for j in result.values() if j.job_info.parent_job is parent]
+    assert set(parent.children_jobs) == {j.job_info.job_name for j in pieces}
+    assert all(j.job_info.num_qubits <= 5 for j in pieces)
+    assert "small" in result and result["small"].job_info.parent_job is None
     assert all(j.assigned_machine in _cluster() for j in result.values())
 
     sampler = SamplerV2(seed=3)                     # noiseless: the cut must be exact
     for piece in pieces:
-        info = piece.job_information
+        info = piece.job_info
         parent.cutting_context.sub_results[info.partition_label] = sampler.run(info.subexperiments, shots=20000).result()
     _, _, fidelity, _, _ = CircuitReconstructor.reconstruct_distribution(parent.cutting_context, shots=20000)
     assert fidelity > 0.99

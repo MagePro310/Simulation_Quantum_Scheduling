@@ -1,4 +1,12 @@
-"""Unified pipeline runner for quantum scheduling simulation algorithms."""
+"""The single path through the simulator: config -> input -> schedule -> execution -> results.
+
+Both CLIs (qsched-run, qsched-batch) and the experiment runner call `run_pipeline`.
+Read it top to bottom to follow one simulation:
+
+    1. InputPhase      builds the circuits and machines the config describes
+    2. SchedulePhase   cuts circuits too large for any machine, then runs the algorithm
+    3. ExecutionPhase  simulates the schedule on a virtual clock and computes the metrics
+"""
 
 from __future__ import annotations
 
@@ -7,16 +15,13 @@ from pathlib import Path
 from typing import Any
 
 from qsched.algorithms.registry import get_algorithm
+from qsched.core.schedule_result import ResultOfSchedule
+from qsched.core.simulation_config import SimulationConfig
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
 from qsched.pipeline.input.input_phase import InputPhase
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
-from qsched.core.schedule_result import ResultOfSchedule
-from qsched.core.simulation_config import SimulationConfig
 from qsched.utils.provenance import git_commit, workload_fingerprint
-from qsched.utils.serialization import (
-    print_schedule_result,
-    serialize_result,
-)
+from qsched.utils.serialization import print_schedule_result, serialize_result
 
 
 def run_pipeline(
@@ -25,78 +30,66 @@ def run_pipeline(
     json_output: Path | str | None = None,
     gantt_output_path: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Execute complete quantum scheduling pipeline for an algorithm instance or registered name.
+    """Simulate one scheduling algorithm on the workload and machines of `config`.
 
-    Uses SimulationConfig as the strict Single Source of Truth (SSOT).
-    All simulation parameters (cutting policy, queue policy, seed, workload, machines)
-    are derived exclusively from the configuration.
+    Every parameter of the run comes from the config (SimulationConfig is the single
+    source of truth); the arguments here only choose the algorithm and where outputs go.
 
     Args:
-        algorithm: Scheduling algorithm instance or registered name string (e.g. 'FFD').
-        config: SimulationConfig instance, dict, or path to YAML/JSON config file.
-        json_output: Optional path to save structured JSON results.
-        gantt_output_path: Optional custom path to save Gantt chart PNG.
+        algorithm: A registered name (e.g. 'FFD'), an algorithm class, or an instance.
+            A name is built with `scheduling.algorithm_params.<name>` from the config.
+        config: SimulationConfig, dict, or path to a YAML/JSON file
+            (None: configs/default_batch.yaml).
+        json_output: Where to write the serialized result, if anywhere.
+        gantt_output_path: Where to save the Gantt chart (default: results/charts/).
 
     Returns:
-        Dictionary containing serialized scheduling and execution results.
+        The serialized result (the same dict that is written to `json_output`).
     """
-    # 1. Resolve configuration (Single Source of Truth)
-    resolved_config = SimulationConfig.resolve(config)
+    config = SimulationConfig.resolve(config)
+    algorithm = _instantiate(algorithm, config)
+    capture = ResultOfSchedule()  # each phase records its metadata here
 
-    if isinstance(algorithm, str):
-        params = resolved_config.scheduling.algorithm_params.get(algorithm, {})
-        algo_instance = get_algorithm(algorithm, **params)
-    elif isinstance(algorithm, type):
-        algo_instance = algorithm()
-    else:
-        algo_instance = algorithm
+    # 1. Input: circuits and machines
+    jobs, machines = InputPhase(config=config).create_input(capture)
+    capture.workload_fingerprint = workload_fingerprint(jobs, config.workload.benchmark, machines)
+    capture.git_commit = git_commit()
+    capture.config = config.to_dict()
 
-    cutting_policy = resolved_config.scheduling.cutting_policy
-    queue_policy = resolved_config.execution.queue_policy
-    seed = resolved_config.execution.seed
-
-    # 2. Initialize result schedule capture
-    capture_result_schedule = ResultOfSchedule()
-
-    # 3. Create input circuits and quantum machines driven strictly by config
-    input_job, machines_set = InputPhase(config=resolved_config).create_input(capture_result_schedule)
-    capture_result_schedule.workload_fingerprint = workload_fingerprint(
-        input_job,
-        resolved_config.workload.benchmark,
-        machines_set,
-    )
-    capture_result_schedule.git_commit = git_commit()
-    capture_result_schedule.config = resolved_config.to_dict()
-
-    # 4. Schedule Phase:
-    #    - Mandatory exceed cut: active for oversized circuits
+    # 2. Schedule: mandatory cuts, then the algorithm's machine and order decisions
     schedule_phase = SchedulePhase(
-        algorithm=algo_instance,
-        exceed_cutting_policy=cutting_policy,
-        max_subexperiments=resolved_config.scheduling.max_subexperiments,
-        cut_type=resolved_config.scheduling.cut_type,
+        algorithm=algorithm,
+        exceed_cutting_policy=config.scheduling.cutting_policy,
+        max_subexperiments=config.scheduling.max_subexperiments,
+        cut_type=config.scheduling.cut_type,
     )
-    schedule_result = schedule_phase.execute(input_job, machines_set, capture_result_schedule)
+    schedule = schedule_phase.execute(jobs, machines, capture)
 
-    # 5. Execution Phase:
-    #    - Discrete-event simulation, batch execution, and circuit reconstruction
+    # 3. Execution: discrete-event simulation, batches on Aer, reconstruction, metrics
     ExecutionPhase().execute(
-        machines_set,
-        schedule_result,
-        queue_policy=queue_policy,
-        seed=seed,
+        machines,
+        schedule,
+        queue_policy=config.execution.queue_policy,
+        seed=config.execution.seed,
         gantt_output_path=str(gantt_output_path) if gantt_output_path else None,
-        capture_result_schedule=capture_result_schedule,
+        capture_result_schedule=capture,
         rejected_jobs=schedule_phase.rejected,
     )
 
-    # 6. Print scheduling results to terminal
-    print_schedule_result(capture_result_schedule, schedule_result)
-
-    # 7. Serialize and write JSON output if requested
-    result_data = serialize_result(capture_result_schedule)
+    # 4. Report
+    print_schedule_result(capture, schedule)
+    result_data = serialize_result(capture)
     if json_output:
         Path(json_output).write_text(json.dumps(result_data, indent=2), encoding="utf-8")
         print(f"\nJSON output written to: {json_output}")
-
     return result_data
+
+
+def _instantiate(algorithm: Any, config: SimulationConfig) -> Any:
+    """Turn a registered name or a class into an algorithm instance; pass instances through."""
+    if isinstance(algorithm, str):
+        params = config.scheduling.algorithm_params.get(algorithm, {})
+        return get_algorithm(algorithm, **params)
+    if isinstance(algorithm, type):
+        return algorithm()
+    return algorithm

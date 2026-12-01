@@ -73,7 +73,7 @@ def test_budget_refuses_a_dense_cut_before_generating_anything():
 
 def test_optional_cut_over_budget_leaves_the_job_whole():
     SchedulingCutterHelper.max_subexperiments = 216
-    jobs = {"q": SchedulerJobInfo(job_information=_job("qft", 5, "q"))}
+    jobs = {"q": SchedulerJobInfo(job_info=_job("qft", 5, "q"))}
     assert set(SchedulingCutterHelper.cut_jobs(jobs, target_qubits=3)) == {"q"}
 
 

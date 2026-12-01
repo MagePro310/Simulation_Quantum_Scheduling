@@ -51,8 +51,7 @@ from collections import defaultdict
 from qiskit import QuantumCircuit
 from qiskit_addon_cutting.instructions import CutWire
 
-from qsched.algorithms.common import queue_one_at_a_time
-from qsched.algorithms.baselines.baselines import arrival_order
+from qsched.algorithms.common import arrival_order, queue_one_at_a_time
 from qsched.algorithms.registry import register_algorithm
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded
 from qsched.pipeline.schedule.cutting.cutter_pipeline import cut_wires
@@ -323,7 +322,7 @@ class FitCut:
         jobs = self._recut_oversized(scheduler_job, capacities)
 
         names = arrival_order(jobs)
-        widths = {name: jobs[name].job_information.num_qubits for name in names}
+        widths = {name: jobs[name].job_info.num_qubits for name in names}
         assignment = weighted_closest_first(widths, capacities)
         machine_of = {piece: worker for worker, pieces in assignment.items() for piece in pieces}
         queue_one_at_a_time(jobs, {name: machine_of[name] for name in names})
@@ -334,8 +333,8 @@ class FitCut:
         pieces_of: dict[int, list[str]] = defaultdict(list)
         parents = {}
         for name, job in scheduler_job.items():
-            parent = job.job_information.parent_job
-            if parent is not None and job.job_information.shot_parent is None:
+            parent = job.job_info.parent_job
+            if parent is not None and job.job_info.shot_parent is None:
                 pieces_of[id(parent)].append(name)
                 parents[id(parent)] = parent
         result: dict[str, SchedulerJobInfo] = {}
@@ -346,7 +345,7 @@ class FitCut:
                 replaced[key] = children
         emitted = set()
         for name, job in scheduler_job.items():
-            parent = job.job_information.parent_job
+            parent = job.job_info.parent_job
             key = id(parent) if parent is not None else None
             if key in replaced:
                 if key not in emitted:
@@ -388,5 +387,5 @@ class FitCut:
             return None
         for child in children.values():
             child.depends_on = list(template.depends_on) if template.depends_on else None
-        record["widths"] = sorted(c.job_information.num_qubits for c in children.values())
+        record["widths"] = sorted(c.job_info.num_qubits for c in children.values())
         return children

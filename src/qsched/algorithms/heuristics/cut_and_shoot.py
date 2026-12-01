@@ -181,10 +181,10 @@ class CutAndShoot:
         fragments_by_parent: dict[int, list[JobInfo]] = {}
         parents: dict[int, JobInfo] = {}
         for s_job in jobs.values():
-            parent = s_job.job_information.parent_job
+            parent = s_job.job_info.parent_job
             if parent is not None:
                 parents[id(parent)] = parent
-                fragments_by_parent.setdefault(id(parent), []).append(s_job.job_information)
+                fragments_by_parent.setdefault(id(parent), []).append(s_job.job_info)
 
         for key, fragments in fragments_by_parent.items():
             total = parents[key].shots or 1024
@@ -203,7 +203,7 @@ class CutAndShoot:
 
         for job_name in self._job_order(jobs):
             s_job = jobs[job_name]
-            info = s_job.job_information
+            info = s_job.job_info
             qubits = _num_qubits(info)
             eligible = [name for name, m in machines.items() if m.capacity >= qubits]
             if not eligible:
@@ -230,7 +230,7 @@ class CutAndShoot:
                 piece.assigned_machine = machine_name
                 piece.dispatch_order = next_order[machine_name]
                 next_order[machine_name] += 1
-                load[machine_name] += qubits * (piece.job_information.shots or 0) * num_circuit_runs(info)
+                load[machine_name] += qubits * (piece.job_info.shots or 0) * num_circuit_runs(info)
                 scheduled[name] = piece
 
         return scheduled
@@ -241,11 +241,11 @@ class CutAndShoot:
         position = {name: index for index, name in enumerate(jobs)}
 
         def root_key(name: str):
-            info = jobs[name].job_information
+            info = jobs[name].job_info
             root = info.parent_job or info
             first = min(
                 position[n] for n, j in jobs.items()
-                if (j.job_information.parent_job or j.job_information) is root
+                if (j.job_info.parent_job or j.job_info) is root
             )
             return (root.arrival_time or 0, first, position[name])
 

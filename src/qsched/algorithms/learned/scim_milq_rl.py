@@ -4,7 +4,7 @@ After Seitz, Geiger, Mendl et al., "SCIM MILQ: An HPC Quantum Scheduler" (QCE 20
 arXiv:2404.03512), Sec. V-B, and its prototype (github.com/qc-tum/milq, branch
 classical-scheduling, src/scheduling/learning). The environment, its actions (Cut, Move,
 Swap, Terminate) and the reward R = -(mu P_max + nu sum f) are in
-`src/qsched/algorithms/learning/scim_env.py`. This class builds the episode for the batch,
+`src/qsched/algorithms/learned/ml/scim_env.py`. This class builds the episode for the batch,
 rolls out a trained Stable-Baselines3 PPO policy deterministically (as the prototype's
 `run_model`) and schedules the result exactly as SCIM_MILQ_Meta does: one batch per
 timeslot, timeslots in order behind a barrier, cuts generated only for the final
@@ -79,11 +79,11 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
 
     def make_env(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]):
         """The episode for this batch (also what a training script steps through)."""
-        from qsched.algorithms.learning.scim_env import ScimSchedulingEnv
+        from qsched.algorithms.learned.ml.scim_env import ScimSchedulingEnv
 
         self._setup(machines)
         initial = self._initialise(scheduler_job, machines)[0]
-        noise = {name: self._noise(job.job_information, machines) for name, job in scheduler_job.items()}
+        noise = {name: self._noise(job.job_info, machines) for name, job in scheduler_job.items()}
         return ScimSchedulingEnv(self, scheduler_job, machines, initial, noise, **self.env_params)
 
     def execute(

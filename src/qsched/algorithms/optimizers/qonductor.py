@@ -141,7 +141,7 @@ class Qonductor:
         capacity = np.array([machines[q].capacity for q in qpus])
         order = sorted(
             scheduler_job,
-            key=lambda n: (scheduler_job[n].job_information.arrival_time or 0.0, list(scheduler_job).index(n)),
+            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
         )
         waiting = np.zeros(len(qpus))
         assignment: dict[str, str] = {}
@@ -149,7 +149,7 @@ class Qonductor:
         for start in range(0, len(order), self.cycle_size):
             names = order[start:start + self.cycle_size]
             exec_time, error = self._estimates(scheduler_job, machines, names, qpus)
-            qubits = np.array([representative_circuit(scheduler_job[n].job_information).num_qubits for n in names])
+            qubits = np.array([representative_circuit(scheduler_job[n].job_info).num_qubits for n in names])
             problem = _CycleProblem(exec_time, error, qubits, capacity, waiting.copy())
             x, front = self._optimise(problem)
             for name, q in zip(names, x):
@@ -170,7 +170,7 @@ class Qonductor:
         exec_time = np.zeros((len(names), len(qpus)))
         error = np.ones((len(names), len(qpus)))
         for i, name in enumerate(names):
-            info = scheduler_job[name].job_information
+            info = scheduler_job[name].job_info
             fitting = [j for j, q in enumerate(qpus) if fits(info, machines[q])]
             if not fitting:
                 raise ValueError(f"Qonductor: job '{name}' fits no QPU.")

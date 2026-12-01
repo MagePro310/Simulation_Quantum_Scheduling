@@ -6,6 +6,9 @@ A discrete-event simulator for scheduling quantum circuits on clusters of IBM fa
 MILP, evolutionary search and reinforcement learning, run on identical workloads and are compared
 on makespan, waiting time, fidelity and utilisation.
 
+New to quantum scheduling? [docs/concepts.md](docs/concepts.md) explains the terms (QPD,
+subexperiments, multi-programming, makespan, EPST, ...) in a few pages.
+
 ## Features
 
 - **Discrete-event engine** on a virtual clock: arrivals, dependencies, batches and shot timing
@@ -42,6 +45,28 @@ qsched-batch --config configs/large_workload.yaml   # every algorithm in batch.a
 qsched-compare results/<timestamp>.csv              # rebuild report and charts from a CSV
 ```
 
+`qsched-run -a FFD` on the default config (4 GHZ circuits of 2-7 qubits, two 5-qubit
+devices) prints the input, the mandatory cut of the 7-qubit circuit, a timeline of
+batches, and a summary:
+
+```text
+Created circuit jobs: [job1: 2 qubits] [job2: 2 qubits] [job3: 3 qubits] [job4: 7 qubits]
+Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits]
+[Circuit Cutting Tool] Cutting job4 (7 qubits) into clusters [5, 2]...
+Executing scheduling algorithm: FFD
+...
+│ Dispatch : fake_belem      → job4_sub_A (1024 shots (cut subcircuits))
+│ Dispatch : fake_bogota     → job3, job1 (1024 shots)
+...
+  • Virtual Makespan        : 3.190766 s
+  • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
+  • Avg Fidelity (Qubit-wt) : 0.7792
+  • Cluster Qubit Util      : 40.86%
+```
+
+The Gantt chart goes to `results/charts/FFD_gantt.png`. Runs are seeded, so the same
+config gives the same numbers (only the wall-clock latencies change).
+
 All parameters (workload, machines, scheduling, execution, batch) come from one
 `SimulationConfig`, loaded from YAML; without `-c`/`--config`, `configs/default_batch.yaml` is
 used. Outputs go to `results/` (CSV, comparison report, Gantt charts), which is not tracked by git.
@@ -76,8 +101,8 @@ The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained
 │   │   ├── baselines/       #   FFD variants, LPT, and reference policies
 │   │   ├── heuristics/      #   domain heuristics and utility/shot-splitting schedulers
 │   │   ├── optimizers/      #   MILP/ILP, NSGA-II/III, and scatter-search optimizers
-│   │   ├── learned/         #   scheduler wrappers for ML/RL models
-│   │   └── learning/        #   models and environments of the learned algorithms
+│   │   └── learned/         #   schedulers that use trained ML/RL models
+│   │       └── ml/          #     their networks, gym environments and training helpers
 │   ├── analysis/            # comparison report, charts, Gantt chart
 │   ├── utils/               # timing, fidelity, ideal distributions, seeding, provenance
 │   ├── backends.py          # IBM fake backend loader
@@ -90,7 +115,31 @@ The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained
 └── paper/                   # LaTeX source of the paper
 ```
 
+## Where to start reading
+
+One simulation is one call of `run_pipeline`. Reading these files in order follows it end
+to end (paths under `src/qsched/`):
+
+1. [`pipeline/runner.py`](src/qsched/pipeline/runner.py): the whole run in one short function.
+2. [`core/job.py`](src/qsched/core/job.py): `JobInfo`, `SchedulerJobInfo`, `ExecutionResult`,
+   the three objects every phase passes along.
+3. [`pipeline/input/input_phase.py`](src/qsched/pipeline/input/input_phase.py): config to
+   circuits and machines.
+4. [`pipeline/schedule/schedule_phase.py`](src/qsched/pipeline/schedule/schedule_phase.py) and
+   [`pre_schedule.py`](src/qsched/pipeline/schedule/pre_schedule.py): mandatory cuts, then the
+   algorithm, timed.
+5. [`algorithms/baselines/ffd.py`](src/qsched/algorithms/baselines/ffd.py): the simplest
+   complete algorithm; read `execute`, then `pack`.
+6. [`pipeline/execution/orchestrator.py`](src/qsched/pipeline/execution/orchestrator.py): the
+   event loop that runs the schedule; its module docstring lists the four steps of each
+   iteration.
+
+After that, [docs/architecture.md](docs/architecture.md) covers what the engine models and
+[docs/algorithms.md](docs/algorithms.md) what each algorithm does.
+
 ## Documentation
+
+- [docs/concepts.md](docs/concepts.md): the terms of quantum scheduling and circuit cutting.
 
 - [docs/architecture.md](docs/architecture.md): the pipeline, the execution model, batch results
   and known pitfalls.
@@ -131,7 +180,7 @@ Import it in `src/qsched/algorithms/__init__.py` (registration happens at import
 ## Development
 
 ```bash
-pytest tests                  # full suite (a few minutes)
+pytest tests                  # full suite (about 3 minutes)
 pytest tests/unit             # engine, cutting and utilities only
 ruff check src tests          # lint
 ```

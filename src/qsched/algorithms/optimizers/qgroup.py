@@ -402,28 +402,20 @@ def assign(
     p: QGroupParameters = QGroupParameters(),
     compress: bool = True
 ) -> QGroupPlan:
-    """Algorithm 3: Queue-priority greedy machine selection with compression."""
-    machines = [m for kind in machine_types for m in kind]
-    if any(not kind for kind in machine_types):
-        raise ValueError("empty machine type")
-    if len({m.id for m in machines}) != len(machines):
-        raise ValueError("duplicate machine ids")
-    if len({j.id for j in queue}) != len(queue):
-        raise ValueError("duplicate job ids")
-    if queue and not machines:
-        raise ValueError("no machines")
+    """Algorithm 3: Queue-priority greedy machine selection with compression.
 
-    times = {}
-    for k, kind in enumerate(machine_types):
-        if any(m.qubits != kind[0].qubits for m in kind):
-            raise ValueError("machines in a type must have equal qubit counts")
-        for j in queue:
-            values = [runtime(j, m) for m in kind]
-            if any(not isfinite(t) or t <= 0 for t in values):
-                raise ValueError("runtime callback must return positive finite seconds")
-            if any(t != values[0] for t in values):
-                raise ValueError("type_key groups machines with different runtimes")
-            times[k, j.id] = values[0]
+    Machines of one type share qubit count and runtimes. Jobs are grouped per type
+    (Algorithm 1) and each group gets a workload schedule (Algorithm 2). Then, in queue
+    order, the next unassigned job's group goes to the machine minimising
+
+        score = finish time - fidelity_weight * ln(min EPST of the group on that machine)
+
+    and the other types regroup their remaining jobs. With `compress`, each machine's
+    groups are finally regrouped together and rescheduled back to back.
+    """
+    machines = [m for kind in machine_types for m in kind]
+    _validate_assign_inputs(machine_types, machines, queue)
+    times = _runtime_table(machine_types, queue, runtime)
 
     eligible = {k: [j for j in queue if j.qubits <= floor(p.eta * kind[0].qubits)]
                 for k, kind in enumerate(machine_types)}
@@ -436,6 +428,7 @@ def assign(
     groups, schedules = {}, {}
 
     def rebuild(k):
+        """Regroup type k's remaining eligible jobs and schedule each group."""
         jobs = [j for j in eligible[k] if j.id in remaining]
         groups[k] = partition(jobs, [times[k,j.id] for j in jobs], p.alpha,
                               len(machines), total_jobs=max(1, len(remaining)))
@@ -474,20 +467,52 @@ def assign(
                 rebuild(k)
 
     if compress:
-        for k, kind in enumerate(machine_types):
-            for machine in kind:
-                if len(result[machine.id]) <= 1:
-                    continue
-                jobs = [j for a in result[machine.id] for j in a.schedule.jobs]
-                regrouped = partition(jobs, [times[k,j.id] for j in jobs], p.alpha, 1)
-                replacements, start = [], machine.available_at
-                for group in regrouped:
-                    sched = schedule(machine.qubits, group, [times[k,j.id] for j in group], p)
-                    replacements.append(QGroupAssignment(machine, sched, start, start+sched.duration))
-                    start += sched.duration
-                result[machine.id] = replacements
-
+        _compress(result, machine_types, times, p)
     return QGroupPlan(result)
+
+
+def _validate_assign_inputs(machine_types, machines, queue) -> None:
+    """Reject empty types, duplicate ids, and jobs without machines."""
+    if any(not kind for kind in machine_types):
+        raise ValueError("empty machine type")
+    if len({m.id for m in machines}) != len(machines):
+        raise ValueError("duplicate machine ids")
+    if len({j.id for j in queue}) != len(queue):
+        raise ValueError("duplicate job ids")
+    if queue and not machines:
+        raise ValueError("no machines")
+
+
+def _runtime_table(machine_types, queue, runtime) -> dict[tuple[int, str], float]:
+    """(type index, job id) -> runtime, checking that a type's machines agree."""
+    times = {}
+    for k, kind in enumerate(machine_types):
+        if any(m.qubits != kind[0].qubits for m in kind):
+            raise ValueError("machines in a type must have equal qubit counts")
+        for j in queue:
+            values = [runtime(j, m) for m in kind]
+            if any(not isfinite(t) or t <= 0 for t in values):
+                raise ValueError("runtime callback must return positive finite seconds")
+            if any(t != values[0] for t in values):
+                raise ValueError("type_key groups machines with different runtimes")
+            times[k, j.id] = values[0]
+    return times
+
+
+def _compress(result, machine_types, times, p) -> None:
+    """Regroup all jobs of each machine holding several groups, and run them back to back."""
+    for k, kind in enumerate(machine_types):
+        for machine in kind:
+            if len(result[machine.id]) <= 1:
+                continue
+            jobs = [j for a in result[machine.id] for j in a.schedule.jobs]
+            regrouped = partition(jobs, [times[k,j.id] for j in jobs], p.alpha, 1)
+            replacements, start = [], machine.available_at
+            for group in regrouped:
+                sched = schedule(machine.qubits, group, [times[k,j.id] for j in group], p)
+                replacements.append(QGroupAssignment(machine, sched, start, start+sched.duration))
+                start += sched.duration
+            result[machine.id] = replacements
 
 
 # ============================================================================
@@ -633,7 +658,7 @@ class QGroup:
         """Convert framework jobs to QGroup format."""
         qgroup_jobs = []
         for job_name, job in scheduler_job.items():
-            job_info = job.job_information
+            job_info = job.job_info
             qubits = job_info.num_qubits if job_info.num_qubits is not None else job_info.circuit.num_qubits
             shots = job_info.shots if job_info.shots is not None else 1024
             qgroup_jobs.append(QGroupJob(id=job_name, qubits=qubits, shots=shots))
@@ -664,7 +689,7 @@ class QGroup:
         """Per-shot runtime T in seconds: calibrated gate times added up (paper Sec. V-A)."""
         key = (job.id, machine.id)
         if key not in self._runtime_cache:
-            info = self._jobs[job.id].job_information
+            info = self._jobs[job.id].job_info
             framework_machine = self._machines[machine.id]
             backend = framework_machine.quantum_machine
             circuit = self._representative_circuit(info)
@@ -702,7 +727,7 @@ class QGroup:
 
         jobs = {}
         for job_id in (job_id for job_id in self._jobs if job_id in job_ids):
-            info = self._jobs[job_id].job_information
+            info = self._jobs[job_id].job_info
             circuit = self._representative_circuit(info)
             jobs[job_id] = info.__class__(job_name=job_id, circuit=circuit, num_qubits=circuit.num_qubits)
         self._epst_cache[key] = per_job_success_probability(self._machines[machine_id], jobs)
@@ -754,7 +779,7 @@ class QGroup:
                 for i, parts in shares.items():
                     name = sched.jobs[i].id
                     s_job = scheduler_job[name]
-                    requested = s_job.job_information.shots or 1024
+                    requested = s_job.job_info.shots or 1024
                     shots = [n for _, n in parts]
                     shots[-1] -= sum(shots) - requested
                     parts = [(k, n) for (k, _), n in zip(parts, shots) if n > 0]
@@ -772,6 +797,6 @@ class QGroup:
                         piece.dispatch_order = dispatch_order
                         piece.depends_on = merge_dependencies(piece.depends_on or [], previous_members)
                         scheduled[name] = piece
-                    previous_members = [piece.job_information for _, piece in segment]
+                    previous_members = [piece.job_info for _, piece in segment]
                     dispatch_order += 1
         return scheduled

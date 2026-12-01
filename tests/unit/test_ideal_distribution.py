@@ -128,7 +128,7 @@ def test_duration_estimate_counts_every_subexperiment():
     )
     fragments = SchedulingCutterHelper.cut_job(big, cluster_sizes=[5, 2])
     for s_job in fragments.values():
-        info = s_job.job_information
+        info = s_job.job_info
         assert num_circuit_runs(s_job) == len(info.subexperiments) == 6  # one cut CNOT
         assert estimate_job_duration(s_job) == info.circuit.depth() * info.shots * 6
     assert num_circuit_runs(big) == 1

@@ -14,7 +14,7 @@ from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 def _job(name, qubits, benchmark="ghz"):
     circuit = load_benchmark_circuit(benchmark, qubits)
-    return SchedulerJobInfo(job_information=JobInfo(
+    return SchedulerJobInfo(job_info=JobInfo(
         job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=1024, arrival_time=0.0,
     ))
 
@@ -51,7 +51,7 @@ def test_aasf_follows_equation_13_with_min_max_normalisation():
 
 def test_estimates_use_the_compiled_circuit_and_calibration():
     machine = _cluster()["belem"]
-    info = _job("g", 3).job_information
+    info = _job("g", 3).job_info
     compiled = compile_alone(info, machine)
     target = machine.quantum_machine.target
     assert 0.0 < success_probability(compiled, target) < 1.0
@@ -69,7 +69,7 @@ def test_chosen_schedule_is_on_the_pareto_front_and_tasks_run_one_at_a_time():
         queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
         assert [j.dispatch_order for j in queue] == list(range(len(queue)))
         for previous, current in zip(queue, queue[1:]):
-            assert any(dep is previous.job_information for dep in current.depends_on)
+            assert any(dep is previous.job_info for dep in current.depends_on)
     assert algorithm.last_result["pareto_size"] >= 1
 
 

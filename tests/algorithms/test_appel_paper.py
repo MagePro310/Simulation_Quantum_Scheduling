@@ -23,7 +23,7 @@ from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 def _job(name, qubits, benchmark="ghz"):
     circuit = load_benchmark_circuit(benchmark, qubits)
-    return SchedulerJobInfo(job_information=JobInfo(
+    return SchedulerJobInfo(job_info=JobInfo(
         job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=1024, arrival_time=0.0,
     ))
 
@@ -103,7 +103,7 @@ def test_jobs_on_one_device_run_one_at_a_time():
     for machine in ("belem", "jakarta"):
         queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
         for previous, current in zip(queue, queue[1:]):
-            assert any(dep is previous.job_information for dep in current.depends_on)
+            assert any(dep is previous.job_info for dep in current.depends_on)
 
 
 def test_invalid_parameters_are_rejected():

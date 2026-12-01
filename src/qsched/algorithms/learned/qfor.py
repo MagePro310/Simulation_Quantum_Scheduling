@@ -2,7 +2,7 @@
 
 After Nguyen, Usman & Buyya, "QFOR" (ACM Transactions on Quantum Computing 2026,
 arXiv:2508.04974). The environment, its Eq. (3)-(8) estimates and the Eq. (17) reward
-are in `src/qsched/algorithms/learning/qfor.py`, the placement loop (shared with DRLQ, same
+are in `src/qsched/algorithms/learned/ml/qfor.py`, the placement loop (shared with DRLQ, same
 authors, both on QSimPy) in `placement_env.py`.
 
 Each task, in arrival order, goes to the QNode the trained policy picks (deterministic
@@ -67,19 +67,19 @@ class QFOR:
         """Load the trained policy (and torch / SB3) before scheduling starts; the schedule
         phase calls this outside the latency measurement."""
         if self._policy is None:
-            from qsched.algorithms.learning.qfor import load_policy
+            from qsched.algorithms.learned.ml.qfor import load_policy
 
             self._policy = load_policy(self.model_path)
 
     def make_env(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic],
                  max_machines: int = 6):
         """The placement episode for this batch (also what a training script steps through)."""
-        from qsched.algorithms.learning.placement_env import PlacementTask
-        from qsched.algorithms.learning.qfor import QFOREnv
+        from qsched.algorithms.learned.ml.placement_env import PlacementTask
+        from qsched.algorithms.learned.ml.qfor import QFOREnv
 
         self._names = sorted(
             scheduler_job,
-            key=lambda n: (scheduler_job[n].job_information.arrival_time or 0.0, list(scheduler_job).index(n)),
+            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
         )
         self._machine_names = list(machines)
         nodes = []
@@ -94,7 +94,7 @@ class QFOR:
 
         tasks = []
         for name in self._names:
-            info = scheduler_job[name].job_information
+            info = scheduler_job[name].job_info
             circuit = representative_circuit(info)
             shots, runs = info.shots or DEFAULT_SHOTS, num_circuit_runs(info)
             exec_time, fidelity, counts = [], [], []
@@ -132,7 +132,7 @@ class QFOR:
     ) -> dict[str, SchedulerJobInfo]:
         if not scheduler_job:
             return scheduler_job
-        from qsched.algorithms.learning.placement_env import run_policy
+        from qsched.algorithms.learned.ml.placement_env import run_policy
 
         self.prepare(machines)
         act, max_machines = self._policy

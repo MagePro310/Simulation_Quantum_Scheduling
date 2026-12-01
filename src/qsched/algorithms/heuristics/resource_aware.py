@@ -177,7 +177,7 @@ class ResourceAware:
         for unit, members in self._units(scheduler_job):
             plan = self._choose_plan(unit, members, timeline)
             if plan.children is None and unit in self._uncut_state:
-                self._restore(members[unit].job_information, self._uncut_state[unit])
+                self._restore(members[unit].job_info, self._uncut_state[unit])
             jobs = plan.children if plan.children is not None else members
             self._place(plan.kind, plan.placement, jobs, timeline)
             scheduled.update({name: jobs[name] for name, _ in plan.placement})
@@ -196,10 +196,10 @@ class ResourceAware:
         units: dict[str, dict[str, SchedulerJobInfo]] = {}
         arrival: dict[str, tuple[float, int]] = {}
         for index, (name, job) in enumerate(scheduler_job.items()):
-            parent = job.job_information.parent_job
+            parent = job.job_info.parent_job
             key = parent.job_name if parent is not None else name
             units.setdefault(key, {})[name] = job
-            arrival.setdefault(key, (job.job_information.arrival_time or 0.0, index))
+            arrival.setdefault(key, (job.job_info.arrival_time or 0.0, index))
         return sorted(units.items(), key=lambda item: arrival[item[0]])
 
     @staticmethod
@@ -231,9 +231,9 @@ class ResourceAware:
         qpus = list(self._machines)
         candidates: list[_Plan] = []
 
-        whole = unit in members and members[unit].job_information.parent_job is None
+        whole = unit in members and members[unit].job_info.parent_job is None
         if whole:
-            info = members[unit].job_information
+            info = members[unit].job_info
             for q in qpus:
                 if fits(info, self._machines[q]):
                     candidates.append(self._score(unit, "A", [(unit, q)], members, timeline, cuts=0, children=None))
@@ -241,7 +241,7 @@ class ResourceAware:
         pieces, cuts, children = self._partition(unit, members, whole)
         if pieces is not None:
             for q in qpus:  # Plan B
-                if all(fits(pieces[n].job_information, self._machines[q]) for n in pieces):
+                if all(fits(pieces[n].job_info, self._machines[q]) for n in pieces):
                     placement = [(n, q) for n in pieces]
                     candidates.append(self._score(unit, "B", placement, pieces, timeline, cuts, children))
             ranked = sorted(qpus, key=timeline.available_at)[: self.top_k]
@@ -258,7 +258,7 @@ class ResourceAware:
     def _partition(self, unit, members, whole):
         """Subcircuits of the job, its cut count, and the new subcircuits if it was cut here."""
         if not whole:  # already cut by PreSchedulePhase
-            info = next(iter(members.values())).job_information
+            info = next(iter(members.values())).job_info
             parent = info.parent_job
             context = getattr(parent, "cutting_context", None) if parent is not None else None
             if context is not None and getattr(context, "num_cuts", 0):
@@ -270,7 +270,7 @@ class ResourceAware:
         plan = SchedulingCutterHelper.estimate_cut(members[unit])
         if plan is None or plan.num_cuts == 0 or not SchedulingCutterHelper.within_budget(plan):
             return None, 0, None
-        info = members[unit].job_information
+        info = members[unit].job_info
         self._uncut_state[unit] = {field: getattr(info, field) for field in _CUT_FIELDS}
         children = SchedulingCutterHelper.cut_job(members[unit])
         return children, plan.num_cuts, children
@@ -290,8 +290,8 @@ class ResourceAware:
         """Alg. 1: makespan-greedy subcircuit-to-QPU assignment with quality tie-breaking."""
         names = list(pieces)
         cost = {
-            (n, q): self._estimate(pieces[n].job_information, q)[2]
-            for n in names for q in subset if fits(pieces[n].job_information, self._machines[q])
+            (n, q): self._estimate(pieces[n].job_info, q)[2]
+            for n in names for q in subset if fits(pieces[n].job_info, self._machines[q])
         }
         if any(not any((n, q) in cost for q in subset) for n in names):
             return None
@@ -305,7 +305,7 @@ class ResourceAware:
                 return None
             best = min(
                 options,
-                key=lambda q: load[q] + cost[(n, q)] - self.w_qual * self._estimate(pieces[n].job_information, q)[1],
+                key=lambda q: load[q] + cost[(n, q)] - self.w_qual * self._estimate(pieces[n].job_info, q)[1],
             )
             placement.append((n, best))
             load[best] += cost[(n, best)]
@@ -318,7 +318,7 @@ class ResourceAware:
         per_shot: dict[str, float] = {}
         quality = 1.0
         for name, q in placement:
-            x, f_hat, _ = self._estimate(jobs[name].job_information, q)
+            x, f_hat, _ = self._estimate(jobs[name].job_info, q)
             per_shot[q] = per_shot.get(q, 0.0) + x
             quality *= f_hat
         time_term = max(first_start[q] + per_shot[q] for q in first_start)
@@ -337,7 +337,7 @@ class ResourceAware:
         """
         first_start: dict[str, float] = {}
         for name, q in placement:
-            info = jobs[name].job_information
+            info = jobs[name].job_info
             ready = timeline.available_at(q) if kind == "B" and q in first_start else 0.0
             start = timeline.place(q, name, self._width(info), self._estimate(info, q)[2], ready)
             first_start.setdefault(q, start)
@@ -358,4 +358,4 @@ class ResourceAware:
                     job.assigned_machine = qpu
                     job.dispatch_order = order
                     job.depends_on = merge_dependencies(job.depends_on or [], previous)
-                previous = [scheduled[name].job_information for name in slot.members]
+                previous = [scheduled[name].job_info for name in slot.members]

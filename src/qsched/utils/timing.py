@@ -11,7 +11,7 @@ def num_circuit_runs(job: Any) -> int:
     A cut subcircuit runs every one of its QPD subexperiments (6 per cut CNOT, 6^k for
     k cuts); any other job runs one circuit.
     """
-    info = getattr(job, "job_information", job)
+    info = getattr(job, "job_info", job)
     subexperiments = getattr(info, "subexperiments", None)
     return len(subexperiments) if subexperiments else 1
 
@@ -35,7 +35,7 @@ def estimate_job_duration(job: Any) -> float:
     if job is None:
         return 0.0
 
-    info = getattr(job, "job_information", job)
+    info = getattr(job, "job_info", job)
     if info is None or getattr(info, "circuit", None) is None:
         return 0.0
 

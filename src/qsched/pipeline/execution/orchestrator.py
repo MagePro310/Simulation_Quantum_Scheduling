@@ -1,8 +1,22 @@
-"""Quantum job execution orchestrator."""
+"""Phase 3 of the pipeline: run a schedule on a virtual clock (discrete-event simulation).
+
+The main loop in `ExecutionPhase.execute` repeats, until every job has a final status:
+
+    1. finish the batches whose end time has come  (counts, shot merge, cut reconstruction)
+    2. block the jobs whose dependencies failed
+    3. start a batch on each idle machine           (jobs from its queue that fit together)
+    4. jump the clock to the next batch end or job arrival
+
+Time is virtual: a batch lasts as long as its transpiled circuit's shots would take on
+the device, while the circuits themselves are simulated on Aer when the batch starts.
+The engine makes no scheduling decision of its own: each job keeps the machine, order
+and dependencies the algorithm gave it.
+"""
 
 import heapq
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from qsched.core.execution import BatchCompletion
 from qsched.core.job import ExecutionResult, SchedulerJobInfo
@@ -27,19 +41,16 @@ DEFAULT_CHART_DIR = CHARTS_DIR
 
 @dataclass
 class MachineState:
-    """Track machine execution state."""
-    queue: list[str]                    # Jobs waiting to run
-    active: list[str] = None           # Jobs currently running
-    busy: bool = False                  # Is machine executing?
-    prepared = None                     # Cached prepared batch
+    """What one machine is doing at the current virtual time."""
 
-    def __post_init__(self):
-        if self.active is None:
-            self.active = []
+    queue: list[str]  # Jobs assigned to it, in dispatch order
+    active: list[str] = field(default_factory=list)  # Jobs in the running batch
+    busy: bool = False  # A batch is running
+    prepared: Any = None  # Last compiled batch, reused when the same jobs run again
 
 
 class ExecutionPhase:
-    """Quantum job execution orchestrator with Dependency Injection support."""
+    """Runs a schedule to completion; every component can be swapped (see interfaces.py)."""
 
     def __init__(
         self,
@@ -80,52 +91,38 @@ class ExecutionPhase:
         capture_result_schedule=None,
         rejected_jobs: dict | None = None,
     ) -> dict[str, ExecutionResult]:
-        """Execute quantum job schedule using discrete-event simulation.
+        """Simulate the schedule and return one result per job (plus cut parents and merged shards).
 
         `rejected_jobs` (name -> (JobInfo, reason)) are submitted jobs the schedule phase
         refused; each gets a FAILED result, so totals still add up to the submitted jobs.
         """
         machine_states = self._initialize_machines(machines, scheduler_job)
         results = self._initialize_results(scheduler_job)
-        for name, (job_info, reason) in (rejected_jobs or {}).items():
-            results[name] = ExecutionResult(
-                job_info=job_info,
-                assigned_machine=None,
-                distribution_no_noise={},
-                distribution_with_noise={},
-                execution_time=0.0,
-                requested_shots=job_info.shots or 1024,
-                status="FAILED",
-                error_reason=reason,
-            )
-        events = []  # Priority queue of (timestamp, batch_id, BatchCompletion)
-
+        results.update(self._rejected_results(rejected_jobs or {}))
+        events = []  # min-heap of (end time, batch_id, BatchCompletion) for running batches
         now = 0.0
+        queue_policy = queue_policy.lower()
         self.reporter.print_start()
 
-        queue_policy = queue_policy.lower()
-
         while self._has_unfinished_jobs(results):
-            # 1. Process completed batches
+            # 1. Batches that ended by `now` hand their counts to their jobs
             self._complete_finished_batches(now, events, machine_states, results, seed)
 
-            # 2. Block jobs with failed dependencies
+            # 2. Jobs whose dependencies failed can never run
             self.job_dispatcher.block_failed_dependents(scheduler_job, results)
-
-            # 3. Print current timeline status
             self.reporter.print_timeline_status(now, results, machine_states)
 
-            # 4. Dispatch and execute new batches on idle machines
+            # 3. Idle machines start their next batch; a batch that fails to run
+            #    marks its jobs FAILED, and the loop starts over at the same time
             failed = self._dispatch_and_execute(
                 now, machines, scheduler_job, results, machine_states, events, queue_policy, seed
             )
             if failed:
                 continue
-
             if self._all_jobs_done(results):
                 break
 
-            # 5. Advance clock to next event
+            # 4. Nothing more can start now: jump to the next batch end or job arrival
             now = self._next_event_time(now, events, scheduler_job, results, queue_policy)
 
         # Jobs whose shards or subcircuits did not all succeed still need a result of their own.
@@ -133,7 +130,7 @@ class ExecutionPhase:
         self.reconstruction_handler.finalize_unmerged_shards(results)
         self.reconstruction_handler.finalize_unreconstructed_parents(results)
 
-        # Finalize metrics and visualization
+        # Metrics, capture and Gantt chart
         MetricsCalculator.calculate_metrics(self.execution_summary, results, machines, now)
         self.execution_summary.rejected_jobs = len(rejected_jobs or {})
         if capture_result_schedule:
@@ -185,7 +182,11 @@ class ExecutionPhase:
         return False
 
     def _complete_finished_batches(self, now, events, machine_states, results, seed) -> None:
-        """Process all batches that completed by current time."""
+        """Hand every batch that ended by `now` to the reconstruction handler and free its machine.
+
+        The handler stores each job's counts, merges finished shot shards and
+        reconstructs cut parents whose subcircuits are all done.
+        """
         reported: set[str] = set()
         while events and events[0][0] <= now:
             _, _, completion = heapq.heappop(events)
@@ -196,23 +197,29 @@ class ExecutionPhase:
 
             state.active = self.reconstruction_handler.update_job_results(completion, results, seed=seed)
             state.busy = False
+            self._report_completions(completion.batch_record.job_ids, results, reported)
 
-            for job_name in completion.batch_record.job_ids:
-                if results[job_name].status != "SUCCEEDED":
+    def _report_completions(self, job_ids, results, reported: set[str]) -> None:
+        """Print a timeline line for each job of these batches that succeeded.
+
+        A shard is reported as its merged job (once, however many shards end together).
+        Cut subcircuits are not reported.
+        """
+        for job_name in job_ids:
+            if results[job_name].status != "SUCCEEDED":
+                continue
+            info = results[job_name].job_info
+            shot_parent = getattr(info, "shot_parent", None)
+            if shot_parent is not None:
+                job_name = shot_parent.job_name
+                if job_name not in results or job_name in reported:
                     continue
-                info = getattr(results[job_name], "job_info", None)
-                # Report the user's job once: a shard reports its merged job when that completes
-                shot_parent = getattr(info, "shot_parent", None)
-                if shot_parent is not None:
-                    job_name = shot_parent.job_name
-                    if job_name not in results or job_name in reported:
-                        continue
-                    info = shot_parent
-                if info and getattr(info, "parent_job", None) is not None:
-                    continue
-                reported.add(job_name)
-                result = results[job_name]
-                self.reporter.print_completion(job_name, result.execution_time, result.fidelity)
+                info = shot_parent
+            if info and getattr(info, "parent_job", None) is not None:
+                continue
+            reported.add(job_name)
+            result = results[job_name]
+            self.reporter.print_completion(job_name, result.execution_time, result.fidelity)
 
     # ========== Initialization ==========
 
@@ -220,7 +227,7 @@ class ExecutionPhase:
     def _validate_shot_shards(scheduler_job) -> None:
         """Require that a split job is replaced by all of its shards and never runs itself."""
         for job_name, job in scheduler_job.items():
-            info = job.job_information
+            info = job.job_info
             if info is not None and info.shot_shards:
                 raise ValueError(
                     f"Job {job_name!r} was split into shot shards; return its shards "
@@ -251,14 +258,31 @@ class ExecutionPhase:
         """Create initial execution results for all scheduled jobs."""
         return {
             name: ExecutionResult(
-                job_info=job.job_information,
+                job_info=job.job_info,
                 assigned_machine=job.assigned_machine,
                 distribution_no_noise={},
                 distribution_with_noise={},
                 execution_time=0.0,
-                requested_shots=job.job_information.shots or 1024,
+                requested_shots=job.job_info.shots or 1024,
             )
             for name, job in scheduler_job.items()
+        }
+
+    @staticmethod
+    def _rejected_results(rejected_jobs: dict) -> dict[str, ExecutionResult]:
+        """A FAILED result for each job the schedule phase could not cut within budget."""
+        return {
+            name: ExecutionResult(
+                job_info=job_info,
+                assigned_machine=None,
+                distribution_no_noise={},
+                distribution_with_noise={},
+                execution_time=0.0,
+                requested_shots=job_info.shots or 1024,
+                status="FAILED",
+                error_reason=reason,
+            )
+            for name, (job_info, reason) in rejected_jobs.items()
         }
 
     # ========== Timeline & Progress ==========
@@ -267,11 +291,11 @@ class ExecutionPhase:
         """Calculate next event time from completed batches or pending job arrivals."""
         next_times = [timestamp for timestamp, _, _ in events]
         next_times.extend(
-            job.job_information.arrival_time
+            job.job_info.arrival_time
             for name, job in scheduler_job.items()
             if results[name].status == "PENDING"
-            and job.job_information.arrival_time
-            and job.job_information.arrival_time > now
+            and job.job_info.arrival_time
+            and job.job_info.arrival_time > now
         )
 
         if not next_times:

@@ -10,13 +10,13 @@ Shared infrastructure:
 
 - [`interfaces.py`](interfaces.py): `ScheduleAlgorithmProtocol`, the `execute(scheduler_job, machines)` interface (PEP 544).
 - [`registry.py`](registry.py): `@register_algorithm` (one exact, case-sensitive name per algorithm), `get_algorithm(name)`, `list_algorithms()`.
-- [`common.py`](common.py): sorting, queueing and cluster-capacity helpers.
+- [`common.py`](common.py): helpers several algorithms share (`arrival_order`, `merge_dependencies`, `queue_one_at_a_time`, `estimate_job_duration`).
 - [`estimators.py`](estimators.py): calibration-based estimates shared by the paper algorithms (compiles as the engine does; per-machine processing time and success probability).
 - [`baselines/`](baselines/): simple packing, list-scheduling, and reference policies (`FFD`, `FFD_v2`, `Adaptive_FFD`, `LPT`, `Greedy`, `Random`, `RoundRobin`, etc.).
 - [`heuristics/`](heuristics/): domain heuristics and utility/shot-splitting schedulers (`Appel`, `CutAndShoot`, `FitCut`, `QOS`, `Ravi`, `ResourceAware`).
 - [`optimizers/`](optimizers/): MILP/ILP, NSGA-II/III, and scatter-search optimizers (`MILQ`, `NoTaDS`, `QCOEM`, `QGroup`, `Qonductor`, `QuFlex`, `SCIM_MILQ_Meta`).
-- [`learned/`](learned/): scheduler wrappers for the ML/RL algorithms (`DRLQ`, `FidelityGNN`, `QFOR`, `SCIM_MILQ_RL`).
-- [`learning/`](learning/): models, gym environments, training loops and checkpoint loading of the learned algorithms (imported lazily by `learned/`, so other algorithms never load torch).
+- [`learned/`](learned/): the schedulers that use trained ML/RL models (`DRLQ`, `FidelityGNN`, `QFOR`, `SCIM_MILQ_RL`).
+  - [`learned/ml/`](learned/ml/): their networks, gym environments, datasets and training helpers (imported lazily, so other algorithms never load torch). `learned/drlq.py` is the DRLQ scheduler; `learned/ml/drlq.py` is its network and environment.
 - [`__init__.py`](__init__.py): imports every algorithm module, which registers it.
 
 One module per algorithm, grouped as in `experiments/matrix.yaml` (`algorithm_groups`):
@@ -27,7 +27,7 @@ One module per algorithm, grouped as in `experiments/matrix.yaml` (`algorithm_gr
 | baseline | [`baselines/ffd_v2.py`](baselines/ffd_v2.py) | FFD_v2: cut every eligible circuit up front, then FFD |
 | baseline | [`baselines/adaptive_ffd.py`](baselines/adaptive_ffd.py) | Adaptive_FFD: cut only to fill a bin's slack |
 | baseline | [`baselines/lpt.py`](baselines/lpt.py) | LPT: longest job first, no multi-programming |
-| reference | [`baselines/baselines.py`](baselines/baselines.py) | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus |
+| reference | [`baselines/reference_policies.py`](baselines/reference_policies.py) | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus |
 | reference | [`heuristics/cut_and_shoot.py`](heuristics/cut_and_shoot.py) | Vanilla, CutOnly, ShotwiseOnly (Cut&Shoot's baselines) |
 | tier1 | [`optimizers/qgroup.py`](optimizers/qgroup.py) | QGroup: grouping + MILP (Orenstein & Chaudhary, QCE 2024) |
 | tier1 | [`optimizers/quflex.py`](optimizers/quflex.py) | QuFlex: QGroup + adaptive cutting (Kulkarni et al., SCI 2025) |
@@ -98,7 +98,7 @@ __all__ = [..., "MyAlgo"]
   qsched-run -a MyAlgo
   ```
 - **Batch Benchmark**:
-  Add `"MyAlgo"` to `batch.algorithms` in your YAML config (for example [`configs/default_batch.yaml`](../../configs/default_batch.yaml)).
+  Add `"MyAlgo"` to `batch.algorithms` in your YAML config (for example [`configs/default_batch.yaml`](../../../configs/default_batch.yaml)).
 
 ---
 

@@ -1,3 +1,13 @@
+"""First Fit Decreasing (FFD): the bin-packing baseline, and the simplest algorithm to read first.
+
+Each machine is a bin of `capacity` qubits. Jobs, widest first, go into the first bin with
+room; when none has room, a new round of bins (one per machine) opens. The jobs in a bin
+run together on its machine (multi-programming), and a machine runs its bins one after
+another. FFD_v2 and Adaptive_FFD reuse this packing with circuit cutting added.
+"""
+
+from __future__ import annotations
+
 from dataclasses import dataclass
 
 from qsched.algorithms.common import estimate_job_duration, merge_dependencies
@@ -30,6 +40,23 @@ class FFDBin:
     @property
     def remaining_qubits(self) -> int:
         return self.num_qubits - self.used_qubits
+
+    def add(self, job_name: str, job: SchedulerJobInfo, qubits: int) -> None:
+        """Put a job in this bin and consume `qubits` of its capacity."""
+        self.jobs[job_name] = job
+        self.used_qubits += qubits
+
+
+def first_fit(bins: list[FFDBin], qubits: int) -> FFDBin | None:
+    """The first bin with at least `qubits` free qubits, or None."""
+    return next((candidate for candidate in bins if qubits <= candidate.remaining_qubits), None)
+
+
+def close_if_full(packed_bin: FFDBin, open_bins: list[FFDBin], full_bins: list[FFDBin]) -> None:
+    """Move a bin with no qubit left from the open list to the full list."""
+    if packed_bin.remaining_qubits == 0:
+        open_bins.remove(packed_bin)
+        full_bins.append(packed_bin)
 
 
 @register_algorithm("FFD")
@@ -87,7 +114,7 @@ class FFD:
         # 1. Read how many qubits each job needs.
         job_qubits: dict[str, int] = {}
         for job_name, job in scheduler_job.items():
-            job_info = job.job_information
+            job_info = job.job_info
             if job_info.num_qubits is not None:
                 job_qubits[job_name] = job_info.num_qubits
             else:
@@ -106,35 +133,21 @@ class FFD:
         full_bins: list[FFDBin] = []
 
         # 4. First fit: place each job in the first bin with enough free qubits.
+        #    All open bins are searched, including those from earlier rounds.
         for job_name in jobs_largest_first:
             required_qubits = job_qubits[job_name]
-            selected_bin = None
-
-            # Search ALL open bins, including those from earlier rounds.
-            for candidate_bin in open_bins:
-                if required_qubits <= candidate_bin.remaining_qubits:
-                    selected_bin = candidate_bin
-                    break
+            selected_bin = first_fit(open_bins, required_qubits)
 
             # No existing bin fits: add one fresh bin for every machine.
             if selected_bin is None:
                 round_index += 1
                 new_bins = self._create_round_bins(machines, round_index)
                 open_bins.extend(new_bins)
-
-                for candidate_bin in new_bins:
-                    if required_qubits <= candidate_bin.remaining_qubits:
-                        selected_bin = candidate_bin
-                        break
-
-            # Add the original job object and consume its qubit capacity.
-            selected_bin.jobs[job_name] = scheduler_job[job_name]
-            selected_bin.used_qubits += required_qubits
+                selected_bin = first_fit(new_bins, required_qubits)
 
             # Full bins cannot accept another job; partially filled bins stay open.
-            if selected_bin.remaining_qubits == 0:
-                open_bins.remove(selected_bin)
-                full_bins.append(selected_bin)
+            selected_bin.add(job_name, scheduler_job[job_name], required_qubits)
+            close_if_full(selected_bin, open_bins, full_bins)
 
         # 5. Keep the packing result order: full bins, then remaining open bins.
         return full_bins + open_bins
@@ -212,9 +225,9 @@ class FFD:
 
             # Update only after the whole bin, so its jobs can run together.
             previous_bin_jobs[machine_name] = [
-                job.job_information
+                job.job_info
                 for job in packed_bin.jobs.values()
-                if job.job_information is not None
+                if job.job_info is not None
             ]
 
     @staticmethod

@@ -1,140 +1,147 @@
-"""Workload and quantum hardware machine loader phase (Phase 1)."""
+"""Phase 1 of the pipeline: build the circuits and machines described by the config.
+
+    config.workload  ->  {job name: JobInfo}               (one benchmark circuit per job)
+    config.machines  ->  {backend name: MachineCharacteristic}
+
+Nothing is scheduled or run here.
+"""
 
 from __future__ import annotations
 
-from typing import Any
 import random
+from typing import Any
 
-from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.backends import get_fake_backend
 from qsched.core.job import JobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.core.schedule_result import ResultOfSchedule
 from qsched.core.simulation_config import SimulationConfig
-from qsched.backends import get_fake_backend
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+
+DEFAULT_SHOTS = 1024
+DEFAULT_ARRIVAL_TIME = 0.0
+DEFAULT_PRIORITY = 1
+
+
+def parse_job_spec(job_spec: Any) -> tuple[int, int, float, int]:
+    """Read (qubits, shots, arrival_time, priority) from one entry of `workload.jobs`.
+
+    Three forms are accepted:
+        {qubits: 4, shots: 1024, arrival_time: 0, priority: 1}   (missing keys use defaults)
+        [4, 1024, 0, 1]                                          (trailing items optional)
+        4                                                        (qubits only)
+    """
+    if isinstance(job_spec, dict):
+        return (
+            int(job_spec.get("qubits", 2)),
+            int(job_spec.get("shots", DEFAULT_SHOTS)),
+            float(job_spec.get("arrival_time", DEFAULT_ARRIVAL_TIME)),
+            int(job_spec.get("priority", DEFAULT_PRIORITY)),
+        )
+    if isinstance(job_spec, (tuple, list)):
+        return (
+            int(job_spec[0]),
+            int(job_spec[1]) if len(job_spec) > 1 else DEFAULT_SHOTS,
+            float(job_spec[2]) if len(job_spec) > 2 else DEFAULT_ARRIVAL_TIME,
+            int(job_spec[3]) if len(job_spec) > 3 else DEFAULT_PRIORITY,
+        )
+    return int(job_spec), DEFAULT_SHOTS, DEFAULT_ARRIVAL_TIME, DEFAULT_PRIORITY
 
 
 class InputPhase:
-    """Collect circuits and target machines before scheduling, driven strictly by SimulationConfig."""
+    """Build the jobs and machines of one run from its SimulationConfig."""
 
     def __init__(self, config: SimulationConfig | dict[str, Any] | None = None) -> None:
-        """Initialize input phase with centralized simulation configuration (SSOT)."""
         self.config = SimulationConfig.resolve(config)
 
     def create_input(
-        self, capture_result_schedule: Any
+        self, capture_result_schedule: ResultOfSchedule
     ) -> tuple[dict[str, JobInfo], dict[str, MachineCharacteristic]]:
-        """Create the input for the scheduling phase, including both circuit jobs and quantum machines.
+        """Return (jobs by name, machines by backend name) and record them in the capture."""
+        jobs = self._create_circuit_jobs()
+        machines = self._setup_quantum_machines()
 
-        Returns:
-            Tuple containing:
-            - Dictionary of JobInfo objects with job name as key.
-            - Dictionary of MachineCharacteristic objects with machine name as key.
-        """
-        origin_job_info = self._create_circuit_jobs(capture_result_schedule)
-        machines = self._setup_quantum_machines(capture_result_schedule)
+        capture_result_schedule.num_circuits = len(jobs)
+        capture_result_schedule.name_circuits = self.config.workload.benchmark
+        capture_result_schedule.average_qubits = _average_qubits(jobs)
+        capture_result_schedule.name_machines = list(machines)
 
         print("Created circuit jobs: ", end="")
-        for job_name, job_info in origin_job_info.items():
-            if job_info.circuit is not None:
-                print(f"[{job_name}: {job_info.circuit.num_qubits} qubits] ", end="")
+        for job_name, job in jobs.items():
+            print(f"[{job_name}: {job.circuit.num_qubits} qubits] ", end="")
         print()
-
         print("Created quantum machines: ", end="")
-        for machine_name, machine_backend in machines.items():
-            print(f"[{machine_name}: {machine_backend.capacity} qubits] ", end="")
+        for machine_name, machine in machines.items():
+            print(f"[{machine_name}: {machine.capacity} qubits] ", end="")
         print()
 
-        return origin_job_info, machines
+        return jobs, machines
 
-    def _create_circuit_jobs(self, capture_result_schedule: Any) -> dict[str, JobInfo]:
-        """Create the list of quantum circuits driven strictly by config."""
-        benchmark_name = self.config.workload.benchmark
-        jobs_def = self.config.workload.jobs
-        generator_def = self.config.workload.generator
+    def _create_circuit_jobs(self) -> dict[str, JobInfo]:
+        """One job per `workload.jobs` entry, or random sizes from `workload.generator`.
 
-        origin_job_info: dict[str, JobInfo] = {}
+        An explicit `jobs` list wins; the generator is used only when `jobs` is empty.
+        """
+        workload = self.config.workload
+        if workload.jobs:
+            return {
+                job_name: self._make_job(job_name, *parse_job_spec(job_spec))
+                for job_name, job_spec in workload.jobs.items()
+            }
 
-        if jobs_def:
-            for job_name, job_spec in jobs_def.items():
-                if isinstance(job_spec, (tuple, list)):
-                    num_qubits = int(job_spec[0])
-                    shots = int(job_spec[1]) if len(job_spec) > 1 else 1024
-                    arrival_time = float(job_spec[2]) if len(job_spec) > 2 else 0.0
-                    priority = int(job_spec[3]) if len(job_spec) > 3 else 1
-                elif isinstance(job_spec, dict):
-                    num_qubits = int(job_spec.get("qubits", 2))
-                    shots = int(job_spec.get("shots", 1024))
-                    arrival_time = float(job_spec.get("arrival_time", 0.0))
-                    priority = int(job_spec.get("priority", 1))
-                else:
-                    num_qubits = int(job_spec)
-                    shots = 1024
-                    arrival_time = 0.0
-                    priority = 1
-
-                circuit = load_benchmark_circuit(benchmark_name, num_qubits)
-                origin_job_info[job_name] = JobInfo(
-                    job_name=job_name,
-                    circuit=circuit,
-                    num_qubits=circuit.num_qubits,
-                    shots=shots,
-                    arrival_time=arrival_time,
-                    priority=priority,
-                )
-        elif generator_def:
+        if workload.generator:
+            generator = workload.generator
             rng = random.Random(self.config.execution.seed)
-            num_jobs = int(generator_def.get("num_jobs", 4))
-            min_q = int(generator_def.get("min_qubits", 2))
-            max_q = int(generator_def.get("max_qubits", 7))
-            shots = int(generator_def.get("shots", 1024))
-
-            for i in range(1, num_jobs + 1):
-                job_name = f"job{i}"
-                num_qubits = rng.randint(min_q, max_q)
-                circuit = load_benchmark_circuit(benchmark_name, num_qubits)
-                origin_job_info[job_name] = JobInfo(
-                    job_name=job_name,
-                    circuit=circuit,
-                    num_qubits=circuit.num_qubits,
-                    shots=shots,
-                    arrival_time=0.0,
-                    priority=1,
+            num_jobs = int(generator.get("num_jobs", 4))
+            min_qubits = int(generator.get("min_qubits", 2))
+            max_qubits = int(generator.get("max_qubits", 7))
+            shots = int(generator.get("shots", DEFAULT_SHOTS))
+            return {
+                f"job{i}": self._make_job(
+                    f"job{i}", rng.randint(min_qubits, max_qubits), shots,
+                    DEFAULT_ARRIVAL_TIME, DEFAULT_PRIORITY,
                 )
-        else:
-            raise ValueError(
-                "No circuits specified in workload configuration. "
-                "Must provide 'jobs' or 'generator'."
-            )
+                for i in range(1, num_jobs + 1)
+            }
 
-        # Capture metadata
-        if hasattr(capture_result_schedule, "num_circuits"):
-            capture_result_schedule.num_circuits = len(origin_job_info)
-        if hasattr(capture_result_schedule, "name_circuits"):
-            capture_result_schedule.name_circuits = benchmark_name
-        valid_qubits = [job.circuit.num_qubits for job in origin_job_info.values() if job.circuit is not None]
-        avg_q = (sum(valid_qubits) / len(valid_qubits)) if valid_qubits else 0.0
-        if hasattr(capture_result_schedule, "average_qubits"):
-            capture_result_schedule.average_qubits = avg_q
+        raise ValueError(
+            "No circuits specified in workload configuration. Must provide 'jobs' or 'generator'."
+        )
 
-        return origin_job_info
+    def _make_job(
+        self, job_name: str, num_qubits: int, shots: int, arrival_time: float, priority: int
+    ) -> JobInfo:
+        """Load the benchmark circuit of this width and wrap it in a JobInfo."""
+        circuit = load_benchmark_circuit(self.config.workload.benchmark, num_qubits)
+        return JobInfo(
+            job_name=job_name,
+            circuit=circuit,
+            num_qubits=circuit.num_qubits,
+            shots=shots,
+            arrival_time=arrival_time,
+            priority=priority,
+        )
 
-    def _setup_quantum_machines(self, capture_result_schedule: Any) -> dict[str, MachineCharacteristic]:
-        """Set up available quantum machines driven strictly by config."""
-        machine_names = self.config.machines
-        if not machine_names:
+    def _setup_quantum_machines(self) -> dict[str, MachineCharacteristic]:
+        """One MachineCharacteristic per backend in `config.machines`, keyed by backend name."""
+        if not self.config.machines:
             raise ValueError("No quantum machines specified in configuration.")
 
         machines: dict[str, MachineCharacteristic] = {}
-        for name in machine_names:
-            backend_instance = get_fake_backend(name)
-            char = MachineCharacteristic(
-                name=backend_instance.name,
-                quantum_machine=backend_instance,
-                capacity=backend_instance.num_qubits,
+        for class_name in self.config.machines:
+            backend = get_fake_backend(class_name)
+            machines[backend.name] = MachineCharacteristic(
+                name=backend.name,
+                quantum_machine=backend,
+                capacity=backend.num_qubits,
                 rep_delay=self.config.execution.rep_delay,  # None: the backend's default
                 crosstalk_factor=self.config.execution.crosstalk_factor,
             )
-            machines[backend_instance.name] = char
-
-        if hasattr(capture_result_schedule, "name_machines"):
-            capture_result_schedule.name_machines = list(machines.keys())
         return machines
+
+
+def _average_qubits(jobs: dict[str, JobInfo]) -> float:
+    """Mean circuit width of the workload (0.0 when it is empty)."""
+    if not jobs:
+        return 0.0
+    return sum(job.circuit.num_qubits for job in jobs.values()) / len(jobs)

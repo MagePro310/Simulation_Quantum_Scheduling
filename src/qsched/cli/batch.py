@@ -160,7 +160,10 @@ def build_result_row(
 
 
 def main() -> int:
-    """Run batch simulation driven by centralized configuration."""
+    """Run every algorithm of `batch.algorithms` in turn and write one CSV row each.
+
+    Returns 1 if any algorithm failed or timed out, else 0.
+    """
     parser = argparse.ArgumentParser(
         description="Sequential batch runner for quantum scheduling algorithms"
     )
@@ -172,94 +175,95 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    # Load and resolve centralized configuration (Single Source of Truth)
     config = SimulationConfig.resolve(args.config)
     config_dict = config.to_dict()
+    algorithms_to_run = config.batch.algorithms
+    timeout = config.execution.timeout
 
     results_dir = PROJECT_ROOT / config.batch.output_dir
     results_dir.mkdir(parents=True, exist_ok=True)
+    _print_header(config, args.config)
 
-    algorithms_to_run = config.batch.algorithms
-    cutting_policy = config.scheduling.cutting_policy
-    queue_policy = config.execution.queue_policy
-    seed = config.execution.seed
-    timeout = config.execution.timeout
-
-    print("====================================================================")
-    print("             QUANTUM SCHEDULING BATCH SIMULATION RUNNER             ")
-    print("====================================================================")
-    print(f"Config Source   : {args.config if args.config else 'configs/default_batch.yaml (auto-detected)'}")
-    print(f"Algorithms ({len(algorithms_to_run)}): {', '.join(algorithms_to_run)}")
-    print(f"Target Workload : {config.workload.benchmark} ({len(config.workload.jobs)} jobs)")
-    print(f"Target Machines : {', '.join(config.machines)}")
-    print(f"Cutting Policy  : {cutting_policy}")
-    print(f"Queue Policy    : {queue_policy}")
-    print(f"Random Seed     : {seed}")
-    print(f"Timeout / Algo  : {timeout}s")
-    print("====================================================================")
-
-    # Create timestamped CSV
     csv_path = results_dir / f"{get_batch_timestamp()}.csv"
     print(f"\nCreating batch results file: {csv_path}")
     create_csv_with_header(csv_path)
 
+    # One worker process runs the algorithms one after another
     failed_algorithms: list[str] = []
-
-    # Process Isolation: execute each algorithm in a dedicated worker process
     with ProcessPoolExecutor(max_workers=1) as executor:
         for run_index, algo_name in enumerate(algorithms_to_run, start=1):
             print(f"\n[{run_index}/{len(algorithms_to_run)}] Running {algo_name}...")
-
             start_time = datetime.now(timezone.utc).isoformat()
-            future = executor.submit(_worker_task, algo_name, config_dict)
-
-            try:
-                result_data = future.result(timeout=timeout)
-                status, error = "SUCCESS", None
-            except TimeoutError:
-                result_data = None
-                status, error = "FAILED", f"Process timeout ({timeout}s)"
-            except Exception as e:
-                result_data = None
-                status, error = "FAILED", f"Exception: {str(e)[:500]}"
-
+            result_data, status, error = _run_in_worker(executor, algo_name, config_dict, timeout)
             end_time = datetime.now(timezone.utc).isoformat()
+
             print(f"  Status: {status}")
             if error:
                 failed_algorithms.append(algo_name)
                 print(f"  Error: {error}")
 
             append_result_row(
-                csv_path,
-                run_index,
-                algo_name,
-                start_time,
-                end_time,
-                status,
-                error,
+                csv_path, run_index, algo_name, start_time, end_time, status, error,
                 result_data if status == "SUCCESS" else None,
             )
             print("  Result appended to CSV")
 
     print(f"\nBatch complete. Results saved to: {csv_path}")
-
-    # Auto-generate comparison report and charts if requested
     if config.batch.auto_compare and csv_path.exists():
-        print("\n" + "=" * 68)
-        print("  Auto-generating comparison report and charts...")
-        print("=" * 68)
-        try:
-            from qsched.analysis.report_generator import run_comparison
-
-            analysis_dir = run_comparison(csv_path)
-            print(f"\nReport generated at: {analysis_dir / 'comparison_report.md'}")
-        except Exception as e:
-            print(f"Warning: Could not auto-generate comparison report: {e}", file=sys.stderr)
+        _write_comparison_report(csv_path)
 
     if failed_algorithms:
         print(f"\nFailed algorithms: {', '.join(failed_algorithms)}", file=sys.stderr)
         return 1
     return 0
+
+
+def _print_header(config: SimulationConfig, config_path: Path | None) -> None:
+    """Print what this batch will run."""
+    algorithms = config.batch.algorithms
+    print("====================================================================")
+    print("             QUANTUM SCHEDULING BATCH SIMULATION RUNNER             ")
+    print("====================================================================")
+    print(f"Config Source   : {config_path if config_path else 'configs/default_batch.yaml (auto-detected)'}")
+    print(f"Algorithms ({len(algorithms)}): {', '.join(algorithms)}")
+    print(f"Target Workload : {config.workload.benchmark} ({len(config.workload.jobs)} jobs)")
+    print(f"Target Machines : {', '.join(config.machines)}")
+    print(f"Cutting Policy  : {config.scheduling.cutting_policy}")
+    print(f"Queue Policy    : {config.execution.queue_policy}")
+    print(f"Random Seed     : {config.execution.seed}")
+    print(f"Timeout / Algo  : {config.execution.timeout}s")
+    print("====================================================================")
+
+
+def _run_in_worker(
+    executor: ProcessPoolExecutor, algo_name: str, config_dict: dict[str, Any], timeout: float
+) -> tuple[dict[str, Any] | None, str, str | None]:
+    """Run one algorithm in the worker; return (result, "SUCCESS" or "FAILED", error).
+
+    A timeout does not stop the worker: the run keeps going in the background and
+    the next algorithm queues behind it.
+    """
+    future = executor.submit(_worker_task, algo_name, config_dict)
+    try:
+        return future.result(timeout=timeout), "SUCCESS", None
+    except TimeoutError:
+        return None, "FAILED", f"Process timeout ({timeout}s)"
+    except Exception as e:
+        return None, "FAILED", f"Exception: {str(e)[:500]}"
+
+
+def _write_comparison_report(csv_path: Path) -> None:
+    """Build the comparison report and charts next to the CSV (batch.auto_compare)."""
+    print("\n" + "=" * 68)
+    print("  Auto-generating comparison report and charts...")
+    print("=" * 68)
+    try:
+        from qsched.analysis.report_generator import run_comparison
+
+        analysis_dir = run_comparison(csv_path)
+        print(f"\nReport generated at: {analysis_dir / 'comparison_report.md'}")
+    except Exception as e:
+        print(f"Warning: Could not auto-generate comparison report: {e}", file=sys.stderr)
 
 
 if __name__ == "__main__":

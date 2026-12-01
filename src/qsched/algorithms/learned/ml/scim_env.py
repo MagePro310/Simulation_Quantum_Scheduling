@@ -178,7 +178,7 @@ def workload_env(seed: int, max_jobs: int = 128, max_slots: int = 1024, max_mach
     """The SCIM_MILQ_RL episode of training or validation workload `seed` (`workloads.py`);
     None if no job survived the mandatory cut or the workload exceeds the action space."""
     from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
-    from qsched.algorithms.learning.workloads import build_workload, load_matrix, sample_config
+    from qsched.algorithms.learned.ml.workloads import build_workload, load_matrix, sample_config
 
     config = sample_config(seed, load_matrix(), max_machines=max_machines, max_jobs=max_workload_jobs)
     jobs, machines = build_workload(config)
@@ -193,7 +193,7 @@ def workload_env(seed: int, max_jobs: int = 128, max_slots: int = 1024, max_mach
 def pool_env(seeds, pool_seed: int = 0, **kwargs):
     """An EnvPool over the workloads of `seeds`, built where it runs (a SubprocVecEnv worker
     builds its own share, since these environments hold backends and circuits)."""
-    from qsched.algorithms.learning.training import EnvPool
+    from qsched.algorithms.learned.ml.training import EnvPool
 
     envs = [env for env in (workload_env(seed, **kwargs) for seed in seeds) if env is not None]
     return EnvPool(envs, seed=pool_seed)

@@ -107,7 +107,7 @@ def _run(jobs: dict[str, JobInfo], factor: float):
     machine = _machine(FakeBelemV2(), factor)
     scheduler_job = {}
     for order, (name, info) in enumerate(jobs.items()):
-        scheduler_job[name] = SchedulerJobInfo(job_information=info, assigned_machine=machine.name, dispatch_order=order)
+        scheduler_job[name] = SchedulerJobInfo(job_info=info, assigned_machine=machine.name, dispatch_order=order)
     phase = ExecutionPhase(reporter=SilentTimelineReporter())
     results = phase.execute({machine.name: machine}, scheduler_job, seed=4)
     return results, phase.execution_summary

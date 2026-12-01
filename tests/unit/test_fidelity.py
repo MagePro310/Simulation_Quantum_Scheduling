@@ -70,7 +70,7 @@ def test_execution_phase_calculates_hellinger_fidelity():
 
     machine = MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5)
     sched_job = SchedulerJobInfo(
-        job_information=job,
+        job_info=job,
         assigned_machine="belem",
         dispatch_order=1,
     )

@@ -5,7 +5,7 @@ Four algorithms need trained weights before they run. Each has a script here tha
 | Algorithm | Script | Learner | Status |
 | --- | --- | --- | --- |
 | QFOR | `qfor.py` | PPO (Stable-Baselines3), the paper's RLlib settings | `model.zip` |
-| DRLQ | `drlq.py` | Rainbow DQN (`learning/rainbow.py`), the paper's and QSimPy's RLlib settings, lr 1e-3 | `machines_<N>/model.pt`, one network per cluster size (2, 3, 4, 6) |
+| DRLQ | `drlq.py` | Rainbow DQN (`learned/ml/rainbow.py`), the paper's and QSimPy's RLlib settings, lr 1e-3 | `machines_<N>/model.pt`, one network per cluster size (2, 3, 4, 6) |
 | FidelityGNN | `fidelity_gnn.py` | supervised GNN, masked MSE, early stopping | `model.pt` (run with `predictor: gnn`) |
 | SCIM_MILQ_RL | `scim_milq_rl.py` | PPO, SB3 defaults as the prototype | `model.zip` |
 
@@ -19,7 +19,7 @@ FidelityGNN differs from the others: it learns from labelled circuits, not episo
 
 ## Workloads and seeds
 
-Training episodes use workloads drawn the way `experiments/matrix.yaml` draws its own (`src/qsched/algorithms/learning/workloads.py`):
+Training episodes use workloads drawn the way `experiments/matrix.yaml` draws its own (`src/qsched/algorithms/learned/ml/workloads.py`):
 
 - Each seed picks a scenario (S1-S4 or a cell of the rq3 grid) and a circuit family uniformly.
 - It then generates the jobs with the matrix's bounds, shots and cut budget, and applies the mandatory cut, as the pipeline does.

@@ -6,7 +6,7 @@ import pytest
 from qiskit import QuantumCircuit
 
 from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
-from qsched.algorithms.learning.scim_env import CUT, INFEASIBLE_TERMINATION, MOVE, SWAP, TERMINATE
+from qsched.algorithms.learned.ml.scim_env import CUT, INFEASIBLE_TERMINATION, MOVE, SWAP, TERMINATE
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 
@@ -19,7 +19,7 @@ def _jobs():
             for q in range(0, qubits - 1, 2 if name == "a" else 1):
                 circuit.cx(q, q + 1)
         circuit.measure_all()
-        jobs[name] = SchedulerJobInfo(job_information=JobInfo(
+        jobs[name] = SchedulerJobInfo(job_info=JobInfo(
             job_name=name, circuit=circuit, num_qubits=qubits, shots=128, arrival_time=0.0,
         ))
     return jobs
@@ -105,7 +105,7 @@ def test_rollout_returns_a_feasible_schedule_deterministically(policy_path):
         orders = {}
         for name, job in first.items():
             if job.assigned_machine == machine:
-                orders.setdefault(job.dispatch_order, []).append(job.job_information.num_qubits)
+                orders.setdefault(job.dispatch_order, []).append(job.job_info.num_qubits)
         assert all(sum(widths) <= machines[machine].capacity for widths in orders.values())
     assert {n: (j.assigned_machine, j.dispatch_order) for n, j in first.items()} == {
         n: (j.assigned_machine, j.dispatch_order) for n, j in second.items()

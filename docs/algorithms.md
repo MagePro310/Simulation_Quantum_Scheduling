@@ -12,7 +12,48 @@ An algorithm is a class decorated with `@register_algorithm("Name")` (one exact,
 - **Import it in `src/qsched/algorithms/__init__.py`.** Registration happens at import time, so an unimported algorithm doesn't exist.
 - **Set `assigned_machine` on every returned job.** An unassigned job never enters a queue, and the run ends with `RuntimeError: Cannot make progress`. Set `dispatch_order` too; it sorts each machine's queue.
 - **Return the dict the engine should run.** Algorithms that cut circuits replace parents with children in the returned dict, so the return value is not necessarily the input.
-- **Cut with `SchedulingCutterHelper`** (`pipeline/schedule/cutting/schedule_cutter_helper.py`). `can_cut` only accepts root circuits, so subcircuits are never re-cut. Callers fix the subcircuit *sizes*; `cut_placement.py::plan_cut` picks *which qubits* go where to minimise the sampling overhead (exact enumeration up to 2·10^5 assignments, else pairwise-swap local search; ties go to the contiguous assignment, so GHZ cuts as before). Use `estimate_cut` to cost a cut without generating it. **Cut types** (`scheduling.cut_type`, default `gate`): `gate` cuts two-qubit gates (QPD, LO); `wire` uses LO wire cuts and `auto` qiskit-addon-cutting's `find_cuts` over LO gate and wire cuts, or the exact gate cut if cheaper (`cutter_pipeline.py::plan_to_fit`). Wire cutting has no classical communication between pieces (LOCC is not supported); its QPD (`Move`) costs overhead 16 and 8 subexperiments per wire against 9 and 6 per CNOT, so `auto` picks gate cuts on every benchmark family. A wire cut adds a qubit, so it can't give caller-fixed sizes: `cut_type` only applies where every piece just has to fit a width, i.e. `cut_to_fit` (PreSchedule's mandatory cut) and `cut_jobs` (FFD_v2, CutAndShoot, NoTaDS). `cut_job`/`estimate_cut` (Adaptive_FFD, QuFlex, SCIM_MILQ_Meta, ResourceAware) always cut gates. `find_cuts`' result is checked: a piece wider than asked or a library error (it fails on Grover) means no wire cut, and `wire` never falls back to gate cuts. The parent's `cutting_context.num_cuts` / `num_wire_cuts` record the cut. All wire cuts go through `cutter_pipeline.py::cut_wires`, a copy of the library's with the per-qubit cut count fixed: qiskit-addon-cutting 0.10 counts with `groupby` on an unsorted list, so cuts on one wire that aren't adjacent in the circuit get too few qubits (a wrong circuit or `Index out of range`); don't call the library's `cut_wires` directly. `cut_job` raises `CutBudgetExceeded` when the cheapest cut needs more than `max_subexperiments` (`scheduling.max_subexperiments`, default 216 = 6^3) subexperiments per subcircuit; `cut_jobs` then leaves the job whole.
+- **Cut with `SchedulingCutterHelper`**, as described below.
+
+### Circuit cutting from an algorithm
+
+`SchedulingCutterHelper` (`pipeline/schedule/cutting/schedule_cutter_helper.py`) is the one
+entry point for cutting.
+
+**Which jobs can be cut.** `can_cut` only accepts root circuits, so subcircuits are never
+re-cut.
+
+**Sizes and placement.** Callers fix the subcircuit *sizes*; `cut_placement.py::plan_cut`
+picks *which qubits* go where to minimise the sampling overhead:
+
+- exact enumeration up to 2·10^5 assignments, else pairwise-swap local search;
+- ties go to the contiguous assignment, so GHZ cuts as before;
+- `estimate_cut` costs a cut without generating it.
+
+**Budget.** `cut_job` raises `CutBudgetExceeded` when the cheapest cut needs more than
+`max_subexperiments` (`scheduling.max_subexperiments`, default 216 = 6^3) subexperiments per
+subcircuit; `cut_jobs` then leaves the job whole. The parent's `cutting_context.num_cuts` /
+`num_wire_cuts` record the cut.
+
+**Cut types** (`scheduling.cut_type`, default `gate`):
+
+| `cut_type` | What it cuts |
+| --- | --- |
+| `gate` | two-qubit gates (QPD, LO): overhead 9 and 6 subexperiments per CNOT |
+| `wire` | LO wire cuts: overhead 16 and 8 subexperiments per wire; never falls back to gate cuts |
+| `auto` | qiskit-addon-cutting's `find_cuts` over LO gate and wire cuts, or the exact gate cut if cheaper (`cutter_pipeline.py::plan_to_fit`) |
+
+- Wire cutting has no classical communication between pieces (LOCC is not supported), so
+  it is the costlier option and `auto` picks gate cuts on every benchmark family.
+- A wire cut adds a qubit, so it can't give caller-fixed sizes. `cut_type` therefore only
+  applies where every piece just has to fit a width: `cut_to_fit` (PreSchedule's mandatory
+  cut) and `cut_jobs` (FFD_v2, CutAndShoot, NoTaDS). `cut_job` / `estimate_cut`
+  (Adaptive_FFD, QuFlex, SCIM_MILQ_Meta, ResourceAware) always cut gates.
+- `find_cuts`' result is checked: a piece wider than asked, or a library error (it fails on
+  Grover), means no wire cut.
+- All wire cuts go through `cutter_pipeline.py::cut_wires`, a copy of the library's with the
+  per-qubit cut count fixed. qiskit-addon-cutting 0.10 counts with `groupby` on an unsorted
+  list, so cuts on one wire that aren't adjacent in the circuit get too few qubits (a wrong
+  circuit or `Index out of range`). Don't call the library's `cut_wires` directly.
 
 ---
 
@@ -70,7 +111,7 @@ Papers that schedule an offline batch across a heterogeneous cluster of independ
 - **Paper differences**: Prototype's informed/resource-optimal schemes duplicate `greedy` after `PreSchedulePhase` and are omitted; swapping whole timeslots (`randint(1)` in prototype) never triggers and is omitted; improvement moves one timeslot to the single best machine as written in the paper rather than duplicating across all machines.
 
 ### `SCIM_MILQ_RL`
-- **Module**: `algorithms/learned/scim_milq_rl.py` (env in `algorithms/learning/scim_env.py`) — Seitz et al., QCE 2024, Sec. V-B
+- **Module**: `algorithms/learned/scim_milq_rl.py` (env in `algorithms/learned/ml/scim_env.py`) — Seitz et al., QCE 2024, Sec. V-B
 - **Core idea**: Subclass of `SCIM_MILQ_Meta` whose trained SB3 PPO agent edits an initial uncut FFD timeslot schedule via `(Cut, Move, Swap, Terminate)` actions.
 - **Parameters & Model**: Observation `(P_max, sum f_i)` where `f_i = max_m (1 - success_probability)` scaled by `depth_ratio` (Eq. 4); reward `-(0.5 * P_max + 5 * sum f)` (Eq. 11, `× 5` on invalid action, `-1e9` on infeasible terminate); rollout ≤ `1000` steps, falling back to the last feasible state if needed.
 - **Checkpoint & Training**: Trained via `experiments/train/scim_milq_rl.py`. Policy `checkpoints/SCIM_MILQ_RL/model.zip` (1M PPO steps) terminates immediately because Eq. 11 charges every step, so it returns the FFD start (no checkpoint beat the start on validation).
@@ -88,7 +129,7 @@ Papers that schedule an offline batch across a heterogeneous cluster of independ
 - **Paper differences**: `X` is per-shot (as in the paper), so the score does not account for added subexperiments; penalties resist cutting. Cuts eligible jobs into 2 equal halves to cost B/C and reverts parent cut fields if A wins; jobs cut by `PreSchedulePhase` take B or C.
 
 ### `FidelityGNN`
-- **Module**: `algorithms/learned/fidelity_gnn.py` (model in `algorithms/learning/fidelity_gnn.py`) — Fulginiti et al., SFWM @ SC26 (`arXiv:2609.09980`, code `github.com/1nnocenzo/pred-distr-tool`)
+- **Module**: `algorithms/learned/fidelity_gnn.py` (model in `algorithms/learned/ml/fidelity_gnn.py`) — Fulginiti et al., SFWM @ SC26 (`arXiv:2609.09980`, code `github.com/1nnocenzo/pred-distr-tool`)
 - **Core idea**: Places jobs in FIFO order onto `argmax_d (w * f_hat(c, d) - (1 - w) * s_d)` (Eq. 3), balancing predicted fidelity against machine load share `s_d`; schedules jobs within each device in descending `f_hat`, one job at a time.
 - **Parameters & Model**: `w = 0.7` (`w = 0` gives round-robin skipping non-fitting devices). `predictor="exact"` (class default) uses `estimators.success_probability`; `predictor="gnn"` (used by configs and `matrix.yaml`) loads a 40-feature gate-DAG GraphSAGE (3 + 1 residual, GraphNorm, `mean|max|sum` readout, MLP `(512, 256, 128)`) from `checkpoints/FidelityGNN/model.pt`.
 - **Notes**: Checkpoint achieves test `R^2 = 0.98`, `RMSE = 0.040` (chosen devices' true fidelity is `0.0044` below `exact`).
@@ -139,33 +180,33 @@ Online algorithms from the literature evaluated under the same cluster model (wh
 - **Paper differences**: Jobs where no device meets `tau` fall back to the best-estimate device (recorded in `below_threshold`) instead of being dropped, keeping job totals comparable; runs one job per QPU, FIFO.
 
 ### `DRLQ`
-- **Module**: `algorithms/learned/drlq.py` (env in `algorithms/learning/{placement_env,drlq}.py`) — Nguyen, Usman & Buyya, IEEE CLOUD 2024 (`arXiv:2407.02748`, QSimPy)
+- **Module**: `algorithms/learned/drlq.py` (env in `algorithms/learned/ml/{placement_env,drlq}.py`) — Nguyen, Usman & Buyya, IEEE CLOUD 2024 (`arXiv:2407.02748`, QSimPy)
 - **Core idea**: Rainbow DQN (`(256, 256)` tanh trunk, dueling noisy heads, C51 10 atoms in `[-10, 10]`) placing one FIFO task per step onto a QNode index; invalid-capacity picks reschedule to the back of the queue (`> 10` attempts force earliest-free fitting QNode). One job per QNode.
 - **Parameters & Reward**: Observation `[arrival=0, qubits, layers, kappa]` + per-QNode `[qubits, D1CPS, next_free]` scaled to `[-1, 1]`; `t_exec = layers * shots / D1CPS` (Eq. 2); reward `(1/t)(1 - 0.1*kappa)` on success, `-10(1 + 0.1*kappa)` on fail (Eq. 12).
 - **Checkpoints & Training**: `model_path` directory loads `machines_<N>/model.pt` per cluster size (`experiments/train/drlq.py`, trained with `lr = 1e-3`). As noted in the paper's setup, `1/t` rewards (`0.001–0.05`) are dwarfed by `-10` on the coarse C51 grid, so trained models mainly learn failure avoidance.
 
 ### `QFOR`
-- **Module**: `algorithms/learned/qfor.py` (env in `algorithms/learning/qfor.py`) — Nguyen, Usman & Buyya, ACM TQC 2026 (`arXiv:2508.04974`)
+- **Module**: `algorithms/learned/qfor.py` (env in `algorithms/learned/ml/qfor.py`) — Nguyen, Usman & Buyya, ACM TQC 2026 (`arXiv:2508.04974`)
 - **Core idea**: Shares `DRLQ`'s placement loop, trained with SB3 PPO on a fidelity-and-time reward `F_score - beta * T / T_bound` (Eq. 17; `beta = 0.5`, `P_fail = -1`).
 - **Parameters & Model**: `F_score = 0.8 * F / F' + 0.1 * complexity + 0.1 * rank` (Eqs. 4–7), `F = prod(1 - eps)` (Eq. 3), `T_exec = shots * critical_path_gate_time` (Eq. 8). Normalised `[0, 1]` state covers task features and per-QNode queue/error/duration stats.
 - **Checkpoint**: `checkpoints/QFOR/model.zip` (`experiments/train/qfor.py`); on validation, improves return over `Greedy` (+3 fidelity points at ~60% longer makespan).
 
 ---
 
-## Reference Policies (`algorithms/baselines/baselines.py` & `heuristics/cut_and_shoot.py`)
+## Reference Policies (`algorithms/baselines/reference_policies.py` & `heuristics/cut_and_shoot.py`)
 
 Simple baselines the reimplemented papers compare against so `experiments/matrix.yaml`'s `analysis.planned_pairs` can test each paper's claims on identical workloads. All take jobs in arrival-then-input order, consider only fitting machines, use `estimators.processing_time`, break ties by input machine order, and (except `ParallelRoundRobin` and `QuCloudPlus`) run one job at a time per machine.
 
 | Policy | Module | Rule |
 | --- | --- | --- |
-| `Greedy` | `baselines/baselines.py` | Earliest-free fitting machine (covers DRLQ Greedy, QFOR FAN, Ravi Only-WT, QuFlex Sequential RR, Qonductor FCFS, Appel shortest queue). |
-| `Random` | `baselines/baselines.py` | Uniformly random fitting machine seeded by `seed` (QCOEM, DRLQ, Appel). |
-| `RoundRobin` | `baselines/baselines.py` | Cyclic machine pointer, skipping machines a job doesn't fit (QCOEM, DRLQ, QFOR, FidelityGNN `w = 0`). |
-| `ParallelRoundRobin` | `baselines/baselines.py` | Next idle machine takes as many queued jobs as fit within 75% of its qubits as one batch (QuFlex). |
-| `BestFidelity` | `baselines/baselines.py` | Highest `estimators.success_probability`, ignoring load (Ravi Only-Fid, FidelityGNN Oracle, NoTaDS / Cut&Shoot whole-on-best-device). |
-| `SEF` | `baselines/baselines.py` | Lowest device-average gate error, regardless of job (QFOR Smallest Error First, Appel raw device fidelity). |
-| `FDF` | `baselines/baselines.py` | Shortest device-average gate duration (QFOR Fastest Duration First). |
-| `QuCloudPlus` | `baselines/baselines.py` | QuCloud+ (Liu & Dou, Alg. 6) as adapted by QGroup/QuFlex: idle machine pairs queue head with candidates by `1 / (qubits * S(\|Δdepth\|))`, within 75% qubits and `<= 0.15` EPST loss. |
+| `Greedy` | `baselines/reference_policies.py` | Earliest-free fitting machine (covers DRLQ Greedy, QFOR FAN, Ravi Only-WT, QuFlex Sequential RR, Qonductor FCFS, Appel shortest queue). |
+| `Random` | `baselines/reference_policies.py` | Uniformly random fitting machine seeded by `seed` (QCOEM, DRLQ, Appel). |
+| `RoundRobin` | `baselines/reference_policies.py` | Cyclic machine pointer, skipping machines a job doesn't fit (QCOEM, DRLQ, QFOR, FidelityGNN `w = 0`). |
+| `ParallelRoundRobin` | `baselines/reference_policies.py` | Next idle machine takes as many queued jobs as fit within 75% of its qubits as one batch (QuFlex). |
+| `BestFidelity` | `baselines/reference_policies.py` | Highest `estimators.success_probability`, ignoring load (Ravi Only-Fid, FidelityGNN Oracle, NoTaDS / Cut&Shoot whole-on-best-device). |
+| `SEF` | `baselines/reference_policies.py` | Lowest device-average gate error, regardless of job (QFOR Smallest Error First, Appel raw device fidelity). |
+| `FDF` | `baselines/reference_policies.py` | Shortest device-average gate duration (QFOR Fastest Duration First). |
+| `QuCloudPlus` | `baselines/reference_policies.py` | QuCloud+ (Liu & Dou, Alg. 6) as adapted by QGroup/QuFlex: idle machine pairs queue head with candidates by `1 / (qubits * S(\|Δdepth\|))`, within 75% qubits and `<= 0.15` EPST loss. |
 | `Vanilla` | `heuristics/cut_and_shoot.py` | `CutAndShoot` ablation with both cutting and shot splitting disabled (least-loaded fitting machine). |
 | `CutOnly` | `heuristics/cut_and_shoot.py` | `CutAndShoot` ablation with cutting enabled and shot splitting disabled (fragments stay on one least-loaded machine). |
 | `ShotwiseOnly` | `heuristics/cut_and_shoot.py` | `CutAndShoot` ablation with cutting disabled and uniform shot splitting enabled. |

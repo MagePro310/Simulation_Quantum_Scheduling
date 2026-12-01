@@ -9,7 +9,7 @@ import pytest
 
 from qsched.paths import PROJECT_ROOT as ROOT
 from qsched.algorithms.learned.qfor import QFOR
-from qsched.algorithms.learning.workloads import (
+from qsched.algorithms.learned.ml.workloads import (
     TRAIN_SEEDS,
     VALIDATION_SEEDS,
     build_workload,
@@ -40,7 +40,7 @@ def test_a_seed_is_one_reproducible_matrix_workload():
 
     jobs, machines = build_workload(config)
     largest = max(m.capacity for m in machines.values())
-    assert all(j.job_information.num_qubits <= largest for j in jobs.values())  # mandatory cut applied
+    assert all(j.job_info.num_qubits <= largest for j in jobs.values())  # mandatory cut applied
 
 
 def test_smoke_training_saves_a_policy_qfor_runs(tmp_path):

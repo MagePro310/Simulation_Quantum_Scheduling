@@ -1,4 +1,13 @@
-"""Reconstruct shot distribution from subcircuit cutting and compare with uncut baseline."""
+"""Rebuild a cut circuit's output distribution from its subcircuits and score it.
+
+    subcircuit QPD results --(qiskit-addon-cutting)--> <Z...Z> expectation values
+        --(inverse Walsh-Hadamard)--> probabilities P(x) over every qubit
+        --(project onto the parent's measured clbits)--> reconstructed counts
+        --(compare with the exact ideal counts)--> fidelity, TVD, overlap
+
+The inverse transform is a direct O(4^n) sum over the parent's n qubits, which bounds
+how large a cut circuit can be.
+"""
 
 import numpy as np
 from qiskit_addon_cutting import reconstruct_expectation_values
@@ -40,7 +49,7 @@ class CircuitReconstructor:
             - tvd: Total Variation Distance in [0.0, 1.0].
             - statistical_overlap: Statistical overlap sum_x min(p_u(x), p_r(x)) = 1 - TVD.
         """
-        # 1. Reconstruct expectation values of all Pauli Z strings
+        # 1. Expectation values of every Pauli Z string, from the subcircuit results
         expvals = np.array(
             reconstruct_expectation_values(
                 cutting_context.sub_results,
@@ -49,42 +58,16 @@ class CircuitReconstructor:
             )
         )
 
+        # 2. Probabilities of every bitstring over all of the parent's qubits
         num_qubits = cutting_context.clean_circuit.num_qubits
-        all_z_strings = cutting_context.all_z_strings
-        bitstrings = [bin(i)[2:].zfill(num_qubits) for i in range(2**num_qubits)]
+        reconstructed_probs = _probabilities_from_z_expectations(
+            expvals, cutting_context.all_z_strings, num_qubits
+        )
 
-        # 2. Inverse Walsh-Hadamard sum, computed directly in O(4^n), to get probabilities P(x)
-        probs = []
-        for x_int in range(2**num_qubits):
-            x_bits = [(x_int >> ((num_qubits - 1) - i)) & 1 for i in range(num_qubits)]
-            prob_x = 0
-            for idx, s in enumerate(all_z_strings):
-                s_bits = [1 if c == "Z" else 0 for c in s]
-                parity = sum(xb * sb for xb, sb in zip(x_bits, s_bits)) % 2
-                sign = (-1) ** parity
-                prob_x += sign * expvals[idx]
-            probs.append(prob_x / float(2**num_qubits))
-
-        probs = np.array(probs)
-        # Clip quasi-probability sampling noise and normalize
-        probs_clipped = np.clip(probs, 0, None)
-        sum_clipped = np.sum(probs_clipped)
-        probs_norm = probs_clipped / sum_clipped if sum_clipped > 0 else np.ones(len(bitstrings)) / len(bitstrings)
-
-        reconstructed_probs = {bs: float(probs_norm[i]) for i, bs in enumerate(bitstrings)}
-
-        # 3. Exact ideal distribution, both sides keyed by the parent's own clbits
-        parent_circuit = cutting_context.parent_job.circuit
-        baseline_seed = derive_seed(seed, "reconstruction", cutting_context.parent_job.job_name or "")
-        try:
-            clbit_map, width = measurement_map(parent_circuit)
-            reconstructed_probs = project_to_clbits(reconstructed_probs, num_qubits, clbit_map, width)
-            uncut_counts = ideal_counts(parent_circuit, shots, seed=baseline_seed)
-        except UnsupportedIdealCircuit:
-            qc_uncut = cutting_context.clean_circuit.copy()
-            qc_uncut.measure_all()
-            uncut_counts = ideal_counts(qc_uncut, shots, seed=baseline_seed)
-
+        # 3. Ideal reference; both sides keyed by the parent's own clbits
+        reconstructed_probs, uncut_counts = _align_with_ideal(
+            cutting_context, reconstructed_probs, num_qubits, shots, seed
+        )
         reconstructed_counts = {
             key: int(np.round(p * shots)) for key, p in reconstructed_probs.items()
         }
@@ -97,10 +80,51 @@ class CircuitReconstructor:
         h_fidelity = compute_hellinger_fidelity(uncut_counts, reconstructed_counts)
         statistical_overlap = float(np.sum(np.minimum(uncut_probs, recon_probs)))
 
-        return (
-            uncut_counts,
-            reconstructed_counts,
-            h_fidelity,
-            tvd,
-            statistical_overlap,
-        )
+        return uncut_counts, reconstructed_counts, h_fidelity, tvd, statistical_overlap
+
+
+def _probabilities_from_z_expectations(
+    expvals: np.ndarray, all_z_strings: list[str], num_qubits: int
+) -> dict[str, float]:
+    """P(x) = 2^-n * sum_s (-1)^(x.s) <Z^s>, clipped at 0 and renormalised.
+
+    Quasi-probability sampling noise can make some P(x) negative; those are clipped.
+    Bitstrings are written with qubit 0 leftmost, as the Z strings are.
+    """
+    bitstrings = [bin(i)[2:].zfill(num_qubits) for i in range(2**num_qubits)]
+
+    probs = []
+    for x_int in range(2**num_qubits):
+        x_bits = [(x_int >> ((num_qubits - 1) - i)) & 1 for i in range(num_qubits)]
+        prob_x = 0
+        for idx, s in enumerate(all_z_strings):
+            s_bits = [1 if c == "Z" else 0 for c in s]
+            parity = sum(xb * sb for xb, sb in zip(x_bits, s_bits)) % 2
+            prob_x += (-1) ** parity * expvals[idx]
+        probs.append(prob_x / float(2**num_qubits))
+
+    clipped = np.clip(np.array(probs), 0, None)
+    total = np.sum(clipped)
+    normalised = clipped / total if total > 0 else np.ones(len(bitstrings)) / len(bitstrings)
+    return {bs: float(normalised[i]) for i, bs in enumerate(bitstrings)}
+
+
+def _align_with_ideal(
+    cutting_context, reconstructed_probs: dict[str, float], num_qubits: int, shots: int, seed: int
+) -> tuple[dict[str, float], dict]:
+    """Return (reconstruction projected onto the parent's clbits, the parent's ideal counts).
+
+    Falls back to every qubit, against the clean circuit with measure_all(), when the
+    parent's measurements can't be read (non-terminal ones).
+    """
+    parent = cutting_context.parent_job
+    baseline_seed = derive_seed(seed, "reconstruction", parent.job_name or "")
+    probs = reconstructed_probs
+    try:
+        clbit_map, width = measurement_map(parent.circuit)
+        probs = project_to_clbits(reconstructed_probs, num_qubits, clbit_map, width)
+        return probs, ideal_counts(parent.circuit, shots, seed=baseline_seed)
+    except UnsupportedIdealCircuit:
+        qc_uncut = cutting_context.clean_circuit.copy()
+        qc_uncut.measure_all()
+        return probs, ideal_counts(qc_uncut, shots, seed=baseline_seed)

@@ -144,75 +144,75 @@ class CircuitPreparation:
                 - for subcircuit: {'type': 'subcircuit', 'obs': obs_reg_name, 'qpd': qpd_reg_name, 'len': n_subexpts}
                 - for uncut: {'type': 'uncut', 'meas': meas_reg_name}
         """
-        # Separate subexperiments from regular uncut circuits
         sub_jobs = {k: v for k, v in jobs.items() if getattr(v, "subexperiments", None) is not None}
         uncut_jobs = {k: v for k, v in jobs.items() if getattr(v, "subexperiments", None) is None}
 
-        # Subexperiments may have varying counts; align them across the maximum length
+        # Subcircuits may have different numbers of variants; the longest sets the count
+        # and shorter ones cycle through theirs
         max_sub_len = max((len(v.subexperiments) for v in sub_jobs.values()), default=1)
 
         joint_circuits = []
         reg_meta = {}
-
         for i in range(max_sub_len):
             joint_qc = QuantumCircuit()
             q_offset = 0
-
-            # 1. Compose subcircuits for variant index i
             for name, job in sub_jobs.items():
-                sub_qc = job.subexperiments[i % len(job.subexperiments)]
-                qr = QuantumRegister(sub_qc.num_qubits, f"q_{name}")
-                joint_qc.add_register(qr)
-
-                # Identify observable and QPD measurement registers
-                obs_cr = next((cr for cr in sub_qc.cregs if "obs" in cr.name), sub_qc.cregs[0])
-                qpd_cr = next((cr for cr in sub_qc.cregs if "qpd" in cr.name), sub_qc.cregs[1] if len(sub_qc.cregs) > 1 else None)
-
-                joint_obs = ClassicalRegister(obs_cr.size, f"obs_{name}")
-                joint_qc.add_register(joint_obs)
-                clbits_to_map = list(joint_obs)
-
-                if qpd_cr:
-                    joint_qpd = ClassicalRegister(qpd_cr.size, f"qpd_{name}")
-                    joint_qc.add_register(joint_qpd)
-                    clbits_to_map += list(joint_qpd)
-                    reg_meta[name] = {
-                        "type": "subcircuit",
-                        "obs": f"obs_{name}",
-                        "qpd": f"qpd_{name}",
-                        "len": len(job.subexperiments),
-                    }
-                else:
-                    reg_meta[name] = {
-                        "type": "subcircuit",
-                        "obs": f"obs_{name}",
-                        "qpd": None,
-                        "len": len(job.subexperiments),
-                    }
-
-                qubits_to_map = list(range(q_offset, q_offset + sub_qc.num_qubits))
-                joint_qc.compose(sub_qc, qubits=qubits_to_map, clbits=clbits_to_map, inplace=True)
-                q_offset += sub_qc.num_qubits
-
-            # 2. Compose uncut circuits, once, alongside the first subexperiment variant
-            for name, job in (uncut_jobs.items() if i == 0 else ()):
-                uncut_qc = job.circuit
-                qr = QuantumRegister(uncut_qc.num_qubits, f"q_{name}")
-                joint_qc.add_register(qr)
-
-                num_clbits = uncut_qc.num_clbits if uncut_qc.num_clbits > 0 else uncut_qc.num_qubits
-                meas_cr = ClassicalRegister(num_clbits, f"meas_{name}")
-                joint_qc.add_register(meas_cr)
-                reg_meta[name] = {"type": "uncut", "meas": f"meas_{name}"}
-
-                qubits_to_map = list(range(q_offset, q_offset + uncut_qc.num_qubits))
-                if uncut_qc.num_clbits > 0:
-                    joint_qc.compose(uncut_qc, qubits=qubits_to_map, clbits=list(meas_cr), inplace=True)
-                else:
-                    joint_qc.compose(uncut_qc, qubits=qubits_to_map, inplace=True)
-                    joint_qc.measure(qubits_to_map, list(meas_cr))
-                q_offset += uncut_qc.num_qubits
-
+                variant = job.subexperiments[i % len(job.subexperiments)]
+                reg_meta[name] = _add_subcircuit(joint_qc, name, variant, q_offset, len(job.subexperiments))
+                q_offset += variant.num_qubits
+            if i == 0:
+                for name, job in uncut_jobs.items():
+                    reg_meta[name] = _add_uncut(joint_qc, name, job.circuit, q_offset)
+                    q_offset += job.circuit.num_qubits
             joint_circuits.append(joint_qc)
 
         return joint_circuits, reg_meta
+
+
+def _add_subcircuit(
+    joint_qc: QuantumCircuit, name: str, variant: QuantumCircuit, q_offset: int, num_variants: int
+) -> dict[str, Any]:
+    """Append one subexperiment variant on fresh registers; return its register metadata.
+
+    Its observable bits go to `obs_<name>` and its QPD bits (if any) to `qpd_<name>`.
+    """
+    joint_qc.add_register(QuantumRegister(variant.num_qubits, f"q_{name}"))
+
+    obs_cr = next((cr for cr in variant.cregs if "obs" in cr.name), variant.cregs[0])
+    qpd_cr = next(
+        (cr for cr in variant.cregs if "qpd" in cr.name),
+        variant.cregs[1] if len(variant.cregs) > 1 else None,
+    )
+
+    joint_obs = ClassicalRegister(obs_cr.size, f"obs_{name}")
+    joint_qc.add_register(joint_obs)
+    clbits_to_map = list(joint_obs)
+    if qpd_cr:
+        joint_qpd = ClassicalRegister(qpd_cr.size, f"qpd_{name}")
+        joint_qc.add_register(joint_qpd)
+        clbits_to_map += list(joint_qpd)
+
+    qubits_to_map = list(range(q_offset, q_offset + variant.num_qubits))
+    joint_qc.compose(variant, qubits=qubits_to_map, clbits=clbits_to_map, inplace=True)
+    return {
+        "type": "subcircuit",
+        "obs": f"obs_{name}",
+        "qpd": f"qpd_{name}" if qpd_cr else None,
+        "len": num_variants,
+    }
+
+
+def _add_uncut(joint_qc: QuantumCircuit, name: str, circuit: QuantumCircuit, q_offset: int) -> dict[str, Any]:
+    """Append an uncut circuit on fresh registers, measuring every qubit if it has no clbits."""
+    joint_qc.add_register(QuantumRegister(circuit.num_qubits, f"q_{name}"))
+    num_clbits = circuit.num_clbits if circuit.num_clbits > 0 else circuit.num_qubits
+    meas_cr = ClassicalRegister(num_clbits, f"meas_{name}")
+    joint_qc.add_register(meas_cr)
+
+    qubits_to_map = list(range(q_offset, q_offset + circuit.num_qubits))
+    if circuit.num_clbits > 0:
+        joint_qc.compose(circuit, qubits=qubits_to_map, clbits=list(meas_cr), inplace=True)
+    else:
+        joint_qc.compose(circuit, qubits=qubits_to_map, inplace=True)
+        joint_qc.measure(qubits_to_map, list(meas_cr))
+    return {"type": "uncut", "meas": f"meas_{name}"}

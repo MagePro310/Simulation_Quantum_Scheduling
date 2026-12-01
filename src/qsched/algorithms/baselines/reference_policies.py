@@ -31,7 +31,7 @@ from __future__ import annotations
 import math
 import random
 
-from qsched.algorithms.common import merge_dependencies, queue_one_at_a_time
+from qsched.algorithms.common import arrival_order, merge_dependencies, queue_one_at_a_time
 from qsched.algorithms.estimators import (
     compile_alone,
     fits,
@@ -46,18 +46,10 @@ from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 
 
-def arrival_order(scheduler_job: dict[str, SchedulerJobInfo]) -> list[str]:
-    """Job names by arrival time, then input order."""
-    position = {name: i for i, name in enumerate(scheduler_job)}
-    return sorted(
-        scheduler_job,
-        key=lambda n: (scheduler_job[n].job_information.arrival_time or 0.0, position[n]),
-    )
-
-
 def fitting_machines(name: str, job: SchedulerJobInfo, machines: dict[str, MachineCharacteristic],
                      algorithm: str) -> list[str]:
-    candidates = [m for m, machine in machines.items() if fits(job.job_information, machine)]
+    """Machines the job fits on, in machine order; raise if there is none."""
+    candidates = [m for m, machine in machines.items() if fits(job.job_info, machine)]
     if not candidates:
         raise ValueError(f"{algorithm}: job '{name}' fits no machine.")
     return candidates
@@ -86,7 +78,7 @@ class Greedy:
             candidates = fitting_machines(name, job, machines, "Greedy")
             chosen = min(candidates, key=lambda m: (free_at[m], position[m]))
             self.decisions[name] = {"machine": chosen, "free_at": dict(free_at)}
-            free_at[chosen] += processing_time(job.job_information, machines[chosen])
+            free_at[chosen] += processing_time(job.job_info, machines[chosen])
             assignment[name] = chosen
         queue_one_at_a_time(scheduler_job, assignment)
         return scheduler_job
@@ -211,7 +203,7 @@ class BestFidelity:
         assignment = {}
         self.decisions = {}
         for name in arrival_order(scheduler_job):
-            info = scheduler_job[name].job_information
+            info = scheduler_job[name].job_info
             fidelity = {
                 m: success_probability(compile_alone(info, machines[m]), machines[m].quantum_machine.target)
                 if is_calibrated(machines[m]) else 1.0
@@ -253,13 +245,13 @@ class ParallelRoundRobin:
         last = -1
         self.batches = []
         while queue:
-            usable = [m for m in order if any(fits(scheduler_job[n].job_information, machines[m]) for n in queue)]
+            usable = [m for m in order if any(fits(scheduler_job[n].job_info, machines[m]) for n in queue)]
             machine = min(usable, key=lambda m: (free_at[m], (order.index(m) - last - 1) % len(order)))
             limit = max(1, math.floor(self.utilization_limit * machines[machine].capacity))
             batch = self._batch(queue, machine, scheduler_job, machines, limit)
             for name in batch:
                 queue.remove(name)
-            free_at[machine] += max(processing_time(scheduler_job[n].job_information, machines[machine]) for n in batch)
+            free_at[machine] += max(processing_time(scheduler_job[n].job_info, machines[machine]) for n in batch)
             last = order.index(machine)
             self.batches.append((machine, batch))
 
@@ -271,7 +263,7 @@ class ParallelRoundRobin:
         than the limit runs alone when it heads the batch."""
         batch, used = [], 0
         for name in queue:
-            info = scheduler_job[name].job_information
+            info = scheduler_job[name].job_info
             if not fits(info, machines[machine]):
                 continue
             width = info.num_qubits
@@ -293,7 +285,7 @@ class ParallelRoundRobin:
                 job.dispatch_order = dispatch[machine]
                 job.depends_on = merge_dependencies(job.depends_on or [], previous[machine])
                 dispatch[machine] += 1
-            previous[machine] = [scheduler_job[n].job_information for n in batch]
+            previous[machine] = [scheduler_job[n].job_info for n in batch]
 
 
 @register_algorithm("QuCloudPlus")
@@ -331,14 +323,14 @@ class QuCloudPlus(ParallelRoundRobin):
         return super().execute(scheduler_job, machines)
 
     def _batch(self, queue, machine, scheduler_job, machines, limit) -> list[str]:
-        fitting = [n for n in queue if fits(scheduler_job[n].job_information, machines[machine])]
+        fitting = [n for n in queue if fits(scheduler_job[n].job_info, machines[machine])]
         if not fitting:
             return []
         first = fitting[0]
-        width = {n: scheduler_job[n].job_information.num_qubits for n in fitting}
+        width = {n: scheduler_job[n].job_info.num_qubits for n in fitting}
         if width[first] > limit:
             return [first]
-        depth = {n: representative_circuit(scheduler_job[n].job_information).depth() for n in fitting}
+        depth = {n: representative_circuit(scheduler_job[n].job_info).depth() for n in fitting}
 
         def fitness(name):
             return 1.0 / (width[name] * (1.0 / (1.0 + math.exp(-abs(depth[name] - depth[first])))))
@@ -358,7 +350,7 @@ class QuCloudPlus(ParallelRoundRobin):
         target = machines[machine]
         if not is_calibrated(target):
             return True
-        infos = {n: scheduler_job[n].job_information for n in names}
+        infos = {n: scheduler_job[n].job_info for n in names}
         # cut subcircuits are compiled as their first subexperiment, like QGroup's EPST
         runnable = {
             n: JobInfo(job_name=n, circuit=representative_circuit(info),

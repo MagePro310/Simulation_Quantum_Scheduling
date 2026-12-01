@@ -13,7 +13,7 @@ from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 def _job(name, qubits, benchmark="ghz"):
     circuit = load_benchmark_circuit(benchmark, qubits)
-    return SchedulerJobInfo(job_information=JobInfo(
+    return SchedulerJobInfo(job_info=JobInfo(
         job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=1024, arrival_time=0.0,
     ))
 
@@ -40,7 +40,7 @@ def test_a_lone_job_on_a_free_cluster_runs_intact():
     result = algorithm.execute({"g": _job("g", 3)}, _cluster())
     assert algorithm.plans == {"g": "A"}
     assert set(result) == {"g"}
-    info = result["g"].job_information
+    info = result["g"].job_info
     assert info.cutting_overhead == 0.0 and info.children_jobs is None  # cut for costing, then undone
 
 
@@ -71,7 +71,7 @@ def test_cutting_a_fitting_job_replaces_it_with_its_subcircuits():
     assert cut
     for name in cut:
         assert name not in result
-        assert any(job.job_information.parent_job is jobs[name].job_information for job in result.values())
+        assert any(job.job_info.parent_job is jobs[name].job_info for job in result.values())
 
 
 def test_assignment_spreads_subcircuits_over_the_subset():

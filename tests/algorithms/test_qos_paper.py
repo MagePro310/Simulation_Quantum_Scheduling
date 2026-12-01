@@ -13,7 +13,7 @@ from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeJakartaV2
 
 def _job(name, qubits, benchmark="ghz"):
     circuit = load_benchmark_circuit(benchmark, qubits)
-    return SchedulerJobInfo(job_information=JobInfo(
+    return SchedulerJobInfo(job_info=JobInfo(
         job_name=name, circuit=circuit, num_qubits=circuit.num_qubits, shots=1024, arrival_time=0.0,
     ))
 
@@ -43,7 +43,7 @@ def test_compatibility_follows_the_paper_with_the_codes_er_pa_terms():
     algorithm._machines = _cluster()
     jobs = {"a": _job("a", 2), "b": _job("b", 3)}
     algorithm._jobs = jobs
-    a, b = jobs["a"].job_information.circuit, jobs["b"].job_information.circuit
+    a, b = jobs["a"].job_info.circuit, jobs["b"].job_info.circuit
     long, short = (a, b) if a.depth() >= b.depth() else (b, a)
     u_eff = long.num_qubits / 7 + short.depth() / long.depth() * short.num_qubits / 7
     expected = (
@@ -92,7 +92,7 @@ def test_jobs_on_one_qpu_run_one_unit_at_a_time():
         queue = sorted((j for j in result.values() if j.assigned_machine == machine), key=lambda j: j.dispatch_order)
         assert [j.dispatch_order for j in queue] == list(range(len(queue)))
         for previous, current in zip(queue, queue[1:]):
-            assert any(dep is previous.job_information for dep in current.depends_on)
+            assert any(dep is previous.job_info for dep in current.depends_on)
 
 
 def test_invalid_parameters_are_rejected():
