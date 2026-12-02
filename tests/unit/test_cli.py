@@ -43,7 +43,7 @@ def test_run_writes_the_json_result_and_quiet_hides_only_progress(monkeypatch, c
     out_json, chart = tmp_path / "ffd.json", str(tmp_path / "ffd.png")
     assert _main(monkeypatch, simulate, "-a", "FFD", "--json-output", str(out_json), "--gantt-output", chart) == 0
     normal = capsys.readouterr().out
-    assert json.loads(out_json.read_text())["name_schedule"] == "FFD"
+    assert json.loads(out_json.read_text())["algorithm"] == "FFD"
 
     assert _main(monkeypatch, simulate, "-a", "FFD", "--quiet", "--gantt-output", chart) == 0
     quiet = capsys.readouterr().out
@@ -84,3 +84,29 @@ def test_batch_exits_1_when_an_algorithm_fails(monkeypatch, tmp_path):
 
 def test_compare_fails_cleanly_on_a_missing_file(monkeypatch, tmp_path):
     assert _main(monkeypatch, compare, str(tmp_path / "missing.csv")) == 1
+
+
+def test_gantt_chart_is_drawn_only_when_asked(tmp_path):
+    """draw_gantt=False (what run_one.py does without --gantt) skips the chart and its file."""
+    from qsched.core.simulation_config import SimulationConfig, WorkloadConfig
+    from qsched.pipeline.runner import run_pipeline
+
+    config = SimulationConfig(
+        workload=WorkloadConfig(benchmark="ghz", jobs={"j1": {"qubits": 2, "shots": 64}}),
+        machines=["FakeBelemV2"],
+    )
+    skipped, drawn = tmp_path / "skipped.png", tmp_path / "drawn.png"
+    without = run_pipeline("FFD", config=config, gantt_output_path=skipped, draw_gantt=False)
+    with_chart = run_pipeline("FFD", config=config, gantt_output_path=drawn)
+
+    assert not skipped.exists()
+    assert drawn.exists()
+    assert without["execution_summary"] == with_chart["execution_summary"]  # the chart changes no result
+
+
+def test_running_the_pipeline_does_not_import_matplotlib():
+    """matplotlib is loaded only to draw a chart (it adds about 0.4 s to every run)."""
+    import subprocess
+
+    code = "import sys, qsched.pipeline.runner; sys.exit('matplotlib' in sys.modules)"
+    assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 0

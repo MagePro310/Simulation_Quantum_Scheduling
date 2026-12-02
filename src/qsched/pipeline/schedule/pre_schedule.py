@@ -1,7 +1,7 @@
 """Mandatory cutting: make every circuit fit the largest machine before the algorithm runs.
 
 A circuit wider than every machine can't run anywhere, so it is cut whatever the
-algorithm. The piece sizes come from `exceed_cutting_policy`:
+algorithm. The piece sizes come from `cutting_policy`:
 
     greedy   as many full-capacity pieces as possible   (12 qubits, capacity 5 -> [5, 5, 2])
     half     equal-sized pieces                         (12 qubits, capacity 5 -> [4, 4, 4])
@@ -23,17 +23,17 @@ logger = get_logger(__name__)
 class PreSchedulePhase:
     """Cut every circuit wider than the largest machine; wrap the rest unchanged."""
 
-    def __init__(self, exceed_cutting_policy: str = "greedy"):
+    def __init__(self, cutting_policy: str = "greedy"):
         """Args:
-            exceed_cutting_policy: How to size the pieces of an oversized circuit ('greedy' or 'half').
+            cutting_policy: How to size the pieces of an oversized circuit ('greedy' or 'half').
         """
-        self.exceed_cutting_policy = exceed_cutting_policy.lower()
+        self.cutting_policy = cutting_policy.lower()
         # Oversized jobs whose cheapest cut exceeds the budget: name -> (job, reason)
         self.rejected: dict[str, tuple[JobInfo, str]] = {}
 
-    def set_exceed_cutting_policy(self, policy: str) -> None:
+    def set_cutting_policy(self, policy: str) -> None:
         """Set mandatory cutting policy for oversized circuits: 'greedy' or 'half'."""
-        self.exceed_cutting_policy = policy.lower()
+        self.cutting_policy = policy.lower()
 
     def execute(
         self,
@@ -65,7 +65,7 @@ class PreSchedulePhase:
             cluster_sizes = SchedulingCutterHelper.calculate_cluster_sizes(
                 num_qubits=job_info.width,
                 target_qubits=max_capacity,
-                mode=self.exceed_cutting_policy,
+                mode=self.cutting_policy,
             )
             try:
                 # Gate cuts into cluster_sizes, or (scheduling.cut_type wire/auto) any

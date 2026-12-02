@@ -40,7 +40,7 @@ def check_compatibility(results: list[ResultRow]) -> tuple[bool, list[str]]:
     successful = [r for r in results if r.get("process_status") == "SUCCESS"]
     checks = [
         ("workload_fingerprint", lambda vals: f"Different workload fingerprints detected: {vals}"),
-        ("machine_config", lambda _vals: "Different machine configurations detected"),
+        ("name_machines", lambda _vals: "Different machine configurations detected"),
         ("seed", lambda vals: f"Different seeds used: {vals}"),
         ("queue_policy", lambda vals: f"Different queue policies used: {vals}"),
         ("cutting_policy", lambda vals: f"Different cutting policies used: {vals}"),
@@ -81,7 +81,7 @@ def _write_workload_and_cutting(
     baseline_result = results_by_algo[baseline_algo]
     f.write("## Workload and Configuration\n\n")
     f.write(
-        f"- **Circuits**: {baseline_result.get('num_circuits', 'N/A')} ({baseline_result.get('name_circuits', 'N/A')})\n"
+        f"- **Jobs**: {baseline_result.get('num_jobs', 'N/A')} ({baseline_result.get('benchmark', 'N/A')})\n"
     )
     f.write(f"- **Average Qubits**: {baseline_result.get('average_qubits', 'N/A')}\n")
     f.write(f"- **Machines**: {baseline_result.get('name_machines', 'N/A')}\n")
@@ -95,11 +95,11 @@ def _write_workload_and_cutting(
         res = results_by_algo[algo]
         if res.get("process_status") != "SUCCESS":
             continue
-        exceed_p = res.get("cutting_policy") or res.get("exceed_cutting_policy") or "greedy"
+        cutting_policy = res.get("cutting_policy") or "greedy"
         is_opt = str(res.get("optional_cutting", "False")).lower() in ("true", "1")
         opt_p = res.get("optional_cutting_policy", "")
         opt_s = f"Yes ({opt_p})" if is_opt else "No (mandatory only)"
-        f.write(f"| {algo} | {exceed_p} | {opt_s} |\n")
+        f.write(f"| {algo} | {cutting_policy} | {opt_s} |\n")
     f.write("\n")
 
 

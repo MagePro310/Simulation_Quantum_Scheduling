@@ -58,7 +58,7 @@ class LPT:
         machine_assignments = self.schedule(scheduler_job, machines)
 
         # 2. Write each job's machine and dispatch order.
-        self._assign_jobs(machine_assignments, scheduler_job)
+        self._assign_jobs(machine_assignments)
         return scheduler_job
 
     def schedule(
@@ -128,11 +128,7 @@ class LPT:
 
         return machine_list
 
-    def _assign_jobs(
-        self,
-        machine_assignments: list[LPTMachine],
-        scheduler_job: dict[str, SchedulerJobInfo],
-    ) -> None:
+    def _assign_jobs(self, machine_assignments: list[LPTMachine]) -> None:
         """Update jobs with machine assignment and dispatch order.
 
         Jobs on the same machine run sequentially in the order they were added.

@@ -149,8 +149,8 @@ def _fragment(qubits, two_qubit_gates):
 
 
 def test_two_qubit_policies_mix_in_an_even_share_so_gate_free_fragments_still_run(monkeypatch):
-    import qsched.algorithms.heuristics.cut_and_shoot as module
-    monkeypatch.setattr(module, "_num_2q_gates", lambda info: info._two_qubit)
+    from qsched.algorithms.heuristics import cut_and_shoot
+    monkeypatch.setattr(cut_and_shoot, "_num_2q_gates", lambda info: info._two_qubit)
     frags = [_fragment(3, 0), _fragment(3, 4)]
     shares = FRAGMENT_SHOT_POLICIES["2qgates_proportional"](frags, 1000)
     even = (1 - TWO_QUBIT_ALPHA) * 1000 / 2

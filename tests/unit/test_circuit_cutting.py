@@ -71,7 +71,7 @@ def test_pre_schedule_phase_integration():
 
 def test_pre_schedule_phase_half_policy():
     """Test PreSchedulePhase with half cutting policy on oversized circuits."""
-    pre_phase = PreSchedulePhase(exceed_cutting_policy="half")
+    pre_phase = PreSchedulePhase(cutting_policy="half")
     qc_large = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7)
 
     origin_jobs = {
@@ -95,10 +95,10 @@ def test_pre_schedule_phase_half_policy():
 
 def test_pre_schedule_phase_set_policy_and_invariant():
     """Test policy setter and capacity invariant check in PreSchedulePhase."""
-    pre_phase = PreSchedulePhase(exceed_cutting_policy="greedy")
-    assert pre_phase.exceed_cutting_policy == "greedy"
-    pre_phase.set_exceed_cutting_policy("half")
-    assert pre_phase.exceed_cutting_policy == "half"
+    pre_phase = PreSchedulePhase(cutting_policy="greedy")
+    assert pre_phase.cutting_policy == "greedy"
+    pre_phase.set_cutting_policy("half")
+    assert pre_phase.cutting_policy == "half"
 
     # Test invariant validation raises ValueError when a job exceeds max_capacity
     violating_job = JobInfo(job_name="huge_job", num_qubits=10)
@@ -332,14 +332,14 @@ def test_concrete_schedule_phase_auto_detects_optional_cutting():
 
     # Case 1: Standard FFD does not perform optional cutting on job_small
     capture_ffd = ResultOfSchedule()
-    phase_ffd = SchedulePhase(algorithm=FFD(), exceed_cutting_policy="greedy")
+    phase_ffd = SchedulePhase(algorithm=FFD(), cutting_policy="greedy")
     res_ffd = phase_ffd.execute(origin_jobs, machines, capture_ffd)
     assert capture_ffd.optional_cutting is False
     assert "job_small" in res_ffd  # Kept uncut
 
     # Case 2: FFD_v2 performs circuit cutting on job_small
     capture_v2 = ResultOfSchedule()
-    phase_v2 = SchedulePhase(algorithm=FFD_v2(), exceed_cutting_policy="greedy")
+    phase_v2 = SchedulePhase(algorithm=FFD_v2(), cutting_policy="greedy")
     res_v2 = phase_v2.execute(origin_jobs, machines, capture_v2)
     assert capture_v2.optional_cutting is True
     assert "job_small_sub_A" in res_v2
@@ -363,7 +363,7 @@ def test_ffd_v2_end_to_end_simulation_and_reconstruction():
     }
 
     capture_res = ResultOfSchedule()
-    phase = SchedulePhase(algorithm=FFD_v2(), exceed_cutting_policy="greedy")
+    phase = SchedulePhase(algorithm=FFD_v2(), cutting_policy="greedy")
     scheduled = phase.execute(origin_jobs, machines, capture_res)
 
     # 4 subcircuits generated:
@@ -420,7 +420,7 @@ def test_adaptive_ffd_on_the_fly_slack_cutting():
     }
 
     capture = ResultOfSchedule()
-    phase = SchedulePhase(algorithm=Adaptive_FFD(), exceed_cutting_policy="greedy")
+    phase = SchedulePhase(algorithm=Adaptive_FFD(), cutting_policy="greedy")
     scheduled = phase.execute(origin_jobs, machines, capture)
 
     # j_slack_cut (4q) was scheduled first into the 5q machine uncut
@@ -455,7 +455,7 @@ def test_adaptive_ffd_no_unnecessary_cuts():
     }
 
     capture = ResultOfSchedule()
-    phase = SchedulePhase(algorithm=Adaptive_FFD(), exceed_cutting_policy="greedy")
+    phase = SchedulePhase(algorithm=Adaptive_FFD(), cutting_policy="greedy")
     scheduled = phase.execute(origin_jobs, machines, capture)
 
     # Both jobs fit perfectly (2 + 3 = 5), so no cutting occurred
@@ -483,8 +483,8 @@ def test_joint_batch_runs_uncut_circuit_once():
 
 
 def test_uncut_job_in_joint_batch_keeps_all_its_shots():
-    from qsched.pipeline.execution import SilentTimelineReporter
     from qsched.pipeline.execution.orchestrator import ExecutionPhase
+    from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
 
     big = JobInfo(job_name="big", circuit=get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7), num_qubits=7, shots=512)
     subs = SchedulingCutterHelper.cut_job(big, cluster_sizes=[5, 2])

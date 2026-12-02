@@ -68,7 +68,7 @@ def test_job_no_device_passes_goes_to_its_best_estimate_and_is_reported():
 
 
 def test_failed_recheck_rolls_back_to_the_next_device(monkeypatch):
-    import qsched.algorithms.heuristics.appel as appel
+    from qsched.algorithms.heuristics import appel
 
     monkeypatch.setattr(appel, "estimate_esp", lambda circuit, device, alpha, k_swap=3.0: 0.9)
     checked = []

@@ -39,11 +39,10 @@ RESULT_HEADERS = [
     "end_timestamp",
     "process_status",
     "error_message",
-    "num_circuits",
-    "name_circuits",
+    "num_jobs",
+    "benchmark",
     "average_qubits",
     "name_machines",
-    "name_schedule",
     "schedule_latency",
     "cutting_time",
     "setup_time",
@@ -67,7 +66,6 @@ RESULT_HEADERS = [
     "machines_json",
     "batches_json",
     "workload_fingerprint",
-    "machine_config",
     "seed",
     "queue_policy",
     "dependency_versions",
@@ -115,18 +113,17 @@ def build_result_row(
     data = result_data or {}
     exec_summary = data.get("execution_summary") or {}
 
-    row = {
+    return {
         "run_index": run_index,
         "algorithm": algorithm,
         "start_timestamp": start_time,
         "end_timestamp": end_time,
         "process_status": status,
         "error_message": error_message or "",
-        "num_circuits": data.get("num_circuits", ""),
-        "name_circuits": data.get("name_circuits", ""),
+        "num_jobs": data.get("num_jobs", ""),
+        "benchmark": data.get("benchmark", ""),
         "average_qubits": data.get("average_qubits", ""),
         "name_machines": json.dumps(data["name_machines"]) if "name_machines" in data else "",
-        "name_schedule": data.get("name_schedule", ""),
         "schedule_latency": data.get("schedule_latency", ""),
         "cutting_time": data.get("cutting_time", ""),
         "setup_time": data.get("setup_time", ""),
@@ -141,14 +138,13 @@ def build_result_row(
         "failed_jobs": exec_summary.get("failed_jobs", ""),
         "blocked_jobs": exec_summary.get("blocked_jobs", ""),
         "rejected_jobs": exec_summary.get("rejected_jobs", ""),
-        "cutting_policy": data.get("exceed_cutting_policy", ""),
+        "cutting_policy": data.get("cutting_policy", ""),
         "optional_cutting": data.get("optional_cutting", False),
         "optional_cutting_policy": data.get("optional_cutting_policy", ""),
         "shot_distribution": data.get("shot_distribution", False),
         "machines_json": json.dumps(exec_summary.get("machines", "")) if exec_summary.get("machines") else "",
         "batches_json": json.dumps(exec_summary.get("batches", "")) if exec_summary.get("batches") else "",
         "workload_fingerprint": data.get("workload_fingerprint", ""),
-        "machine_config": data.get("machine_config", ""),
         "seed": data.get("seed", "0"),
         "queue_policy": data.get("queue_policy", "strict"),
         "dependency_versions": json.dumps(data.get("dependency_versions", {}))
@@ -157,7 +153,6 @@ def build_result_row(
         "git_commit": data.get("git_commit", ""),
         "config_json": json.dumps(data["config"]) if "config" in data else "",
     }
-    return row
 
 
 def main() -> int:

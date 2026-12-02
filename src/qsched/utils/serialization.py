@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from qsched.core.job import SchedulerJobInfo
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.utils.provenance import dependency_versions
 
@@ -12,15 +11,15 @@ from qsched.utils.provenance import dependency_versions
 def serialize_result(capture_result_schedule: ResultOfSchedule) -> dict[str, Any]:
     """Convert ResultOfSchedule to a JSON-serializable dictionary."""
     result_dict: dict[str, Any] = {
-        "num_circuits": capture_result_schedule.num_circuits,
-        "name_circuits": capture_result_schedule.name_circuits,
+        "num_jobs": capture_result_schedule.num_jobs,
+        "benchmark": capture_result_schedule.benchmark,
         "average_qubits": capture_result_schedule.average_qubits,
         "name_machines": capture_result_schedule.name_machines,
-        "name_schedule": capture_result_schedule.name_schedule,
+        "algorithm": capture_result_schedule.algorithm,
         "schedule_latency": capture_result_schedule.schedule_latency,
         "cutting_time": capture_result_schedule.cutting_time,
         "setup_time": capture_result_schedule.setup_time,
-        "exceed_cutting_policy": capture_result_schedule.exceed_cutting_policy,
+        "cutting_policy": capture_result_schedule.cutting_policy,
         "optional_cutting": capture_result_schedule.optional_cutting,
         "optional_cutting_policy": capture_result_schedule.optional_cutting_policy,
         "shot_distribution": capture_result_schedule.shot_distribution,
@@ -77,7 +76,6 @@ def serialize_result(capture_result_schedule: ResultOfSchedule) -> dict[str, Any
     result_dict["seed"] = capture_result_schedule.seed
     result_dict["queue_policy"] = capture_result_schedule.queue_policy
     result_dict["workload_fingerprint"] = capture_result_schedule.workload_fingerprint
-    result_dict["machine_config"] = str(capture_result_schedule.name_machines)
     result_dict["git_commit"] = capture_result_schedule.git_commit
     result_dict["config"] = capture_result_schedule.config
     result_dict["dependency_versions"] = dependency_versions()
@@ -85,19 +83,16 @@ def serialize_result(capture_result_schedule: ResultOfSchedule) -> dict[str, Any
     return result_dict
 
 
-def print_schedule_result(
-    capture_result_schedule: ResultOfSchedule,
-    schedule_result: dict[str, SchedulerJobInfo] | None = None,
-) -> None:
+def print_schedule_result(capture_result_schedule: ResultOfSchedule) -> None:
     """Print comprehensive scheduling and execution results to terminal."""
-    algo = capture_result_schedule.name_schedule or "Unknown"
-    exceed_policy = capture_result_schedule.exceed_cutting_policy
+    algo = capture_result_schedule.algorithm or "Unknown"
+    cutting_policy = capture_result_schedule.cutting_policy
     opt_cutting = capture_result_schedule.optional_cutting
     opt_policy = capture_result_schedule.optional_cutting_policy or "half"
     queue_policy = capture_result_schedule.queue_policy
     latency = capture_result_schedule.schedule_latency
-    num_circuits = capture_result_schedule.num_circuits
-    circ_type = capture_result_schedule.name_circuits or "N/A"
+    num_jobs = capture_result_schedule.num_jobs
+    circ_type = capture_result_schedule.benchmark or "N/A"
     avg_qubits = capture_result_schedule.average_qubits
     machines = capture_result_schedule.name_machines
 
@@ -114,14 +109,14 @@ def print_schedule_result(
     print(f"SCHEDULING & EXECUTION RESULTS: {algo}".center(width))
     print("=" * width)
     print(f"  • Algorithm               : {algo}")
-    print(f"  • Mandatory Cut (Exceed)  : {exceed_policy} (always active for > max_capacity)")
+    print(f"  • Mandatory Cut (Exceed)  : {cutting_policy} (always active for > max_capacity)")
     print(f"  • Optional Cut (Remaining): {opt_str}")
     print(f"  • Queue / Backfill Policy : {queue_policy}")
     print(f"  • Schedule Latency        : {latency:.6f} s (decision only)")
     print(f"  • Cutting Time            : {capture_result_schedule.cutting_time:.6f} s (subexperiment generation)")
     if capture_result_schedule.setup_time:
         print(f"  • Setup Time              : {capture_result_schedule.setup_time:.6f} s (model loading, before latency)")
-    print(f"  • Target Workload         : {num_circuits} circuits ({circ_type}), avg {avg_qubits:.1f} qubits")
+    print(f"  • Target Workload         : {num_jobs} circuits ({circ_type}), avg {avg_qubits:.1f} qubits")
     print(f"  • Target Machines         : {machines_str}")
 
     summary = capture_result_schedule.execution_summary

@@ -62,7 +62,7 @@ def test_weighted_closest_first_fills_the_closest_worker_then_balances():
 
 def test_fitcut_recuts_an_oversized_parent_with_wire_cuts_and_reconstructs_exactly():
     jobs = {"big": benchmark_job("big", 7, "ghz"), "small": benchmark_job("small", 3, "ghz")}
-    scheduled = PreSchedulePhase(exceed_cutting_policy="greedy").execute_mandatory_cut(jobs, max_capacity=5)
+    scheduled = PreSchedulePhase(cutting_policy="greedy").execute_mandatory_cut(jobs, max_capacity=5)
     algorithm = FitCut()
     result = algorithm.execute(scheduled, belem_bogota())
 
@@ -85,7 +85,7 @@ def test_fitcut_recuts_an_oversized_parent_with_wire_cuts_and_reconstructs_exact
 def test_fitcut_keeps_the_gate_cut_when_its_wire_cut_exceeds_the_budget(budget):
     SchedulingCutterHelper.max_subexperiments = 7      # the gate cut needs 6, one wire 8
     jobs = {"big": benchmark_job("big", 7, "ghz")}
-    scheduled = PreSchedulePhase(exceed_cutting_policy="greedy").execute_mandatory_cut(jobs, max_capacity=5)
+    scheduled = PreSchedulePhase(cutting_policy="greedy").execute_mandatory_cut(jobs, max_capacity=5)
     before = set(scheduled)
     algorithm = FitCut()
     result = algorithm.execute(scheduled, belem_bogota())

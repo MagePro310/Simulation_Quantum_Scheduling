@@ -135,6 +135,56 @@ def test_queue_policy_strict_vs_backfill_dispatch():
 
 
 
+def _dependency_chain() -> tuple[dict[str, SchedulerJobInfo], dict[str, ExecutionResult]]:
+    """a (split into shards a_0, a_1) -> b -> c, all 1-qubit jobs on m1."""
+    a = JobInfo(job_name="a", circuit=QuantumCircuit(1), num_qubits=1, arrival_time=0.0)
+    a.shot_shards = {
+        name: JobInfo(job_name=name, circuit=QuantumCircuit(1), num_qubits=1, arrival_time=0.0, shot_parent=a)
+        for name in ("a_0", "a_1")
+    }
+    b = JobInfo(job_name="b", circuit=QuantumCircuit(1), num_qubits=1, arrival_time=0.0)
+    c = JobInfo(job_name="c", circuit=QuantumCircuit(1), num_qubits=1, arrival_time=0.0)
+    scheduler_job = {
+        **{name: SchedulerJobInfo(job_info=shard, assigned_machine="m1") for name, shard in a.shot_shards.items()},
+        "b": SchedulerJobInfo(job_info=b, assigned_machine="m1", depends_on=[a]),
+        "c": SchedulerJobInfo(job_info=c, assigned_machine="m1", depends_on=[b]),
+    }
+    results = {name: ExecutionResult(job_info=job.job_info, status="PENDING") for name, job in scheduler_job.items()}
+    return scheduler_job, results
+
+
+def test_dependency_on_split_job_waits_for_every_shard():
+    """A job depending on a split job starts only once all of its shards succeeded."""
+    scheduler_job, results = _dependency_chain()
+    results["a_0"].status = "SUCCEEDED"
+
+    def select(queue: list[str]) -> list[str]:
+        return JobDispatcher.select_jobs(
+            now=0.0, scheduler_job=scheduler_job, results=results,
+            queue=queue, active=[], capacity=5, policy="backfill",
+        )
+
+    assert select(["b", "c"]) == []
+    results["a_1"].status = "SUCCEEDED"
+    queue = ["b", "c"]
+    assert select(queue) == ["b"]
+    assert queue == ["c"]
+
+
+def test_failed_dependency_blocks_the_chain():
+    """A failed shard blocks its dependents, and the block cascades down the chain."""
+    scheduler_job, results = _dependency_chain()
+    results["a_0"].status = "SUCCEEDED"
+    results["a_1"].status = "FAILED"
+
+    JobDispatcher.block_failed_dependents(scheduler_job, results)
+
+    assert results["b"].status == "BLOCKED"
+    assert results["b"].error_reason == "Dependencies failed: ['a_1']"
+    assert results["c"].status == "BLOCKED"
+    assert results["c"].error_reason == "Dependencies failed: ['b']"
+
+
 def test_batch_qubit_time_defaults_to_whole_batch_and_drives_utilization():
     from qsched.core.execution import BatchExecutionRecord
     from qsched.core.machine import MachineCharacteristic

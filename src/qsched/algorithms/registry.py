@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Protocol
+
+from qsched.algorithms import ALGORITHM_MODULES
 
 if TYPE_CHECKING:
     from qsched.core.job import SchedulerJobInfo
@@ -63,8 +66,11 @@ def get_algorithm(name_or_instance: str | SchedulingAlgorithm, **kwargs: object)
     if not isinstance(name_or_instance, str):
         return name_or_instance
 
-    # Importing the package registers every algorithm
-    import qsched.algorithms  # noqa: F401
+    module = ALGORITHM_MODULES.get(name_or_instance)
+    if name_or_instance not in _REGISTRY and module is not None:
+        # Importing the module registers the algorithm. This runs before the schedule
+        # phase starts timing, so the import never counts in schedule_latency.
+        importlib.import_module(module)
 
     if name_or_instance in _REGISTRY:
         return _REGISTRY[name_or_instance](**kwargs)
@@ -76,8 +82,11 @@ def get_algorithm(name_or_instance: str | SchedulingAlgorithm, **kwargs: object)
 
 
 def list_algorithms() -> list[str]:
-    """Return the sorted registered algorithm names."""
-    # Importing the package registers every algorithm
-    import qsched.algorithms  # noqa: F401
+    """Return the sorted algorithm names: the built-in ones and any registered since."""
+    return sorted(set(ALGORITHM_MODULES) | set(_REGISTRY))
 
-    return sorted(_REGISTRY)
+
+def import_all_algorithms() -> None:
+    """Import every built-in algorithm module, registering all of them."""
+    for module in sorted(set(ALGORITHM_MODULES.values())):
+        importlib.import_module(module)

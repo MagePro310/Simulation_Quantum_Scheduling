@@ -35,25 +35,25 @@ class SchedulePhase:
     def __init__(
         self,
         algorithm: SchedulingAlgorithm | None = None,
-        exceed_cutting_policy: str = "greedy",
+        cutting_policy: str = "greedy",
         max_subexperiments: int | None = DEFAULT_MAX_SUBEXPERIMENTS,
         cut_type: str = "gate",
     ):
         self.algorithm = algorithm
-        self.exceed_cutting_policy = exceed_cutting_policy.lower()
+        self.cutting_policy = cutting_policy.lower()
         self.max_subexperiments = max_subexperiments
         self.cut_type = cut_type.lower()
-        self.pre_phase = PreSchedulePhase(exceed_cutting_policy=self.exceed_cutting_policy)
+        self.pre_phase = PreSchedulePhase(cutting_policy=self.cutting_policy)
 
     @property
     def rejected(self) -> dict[str, tuple[JobInfo, str]]:
         """Oversized jobs refused because no cut fits the budget: name -> (job, reason)."""
         return self.pre_phase.rejected
 
-    def set_exceed_cutting_policy(self, policy: str) -> None:
+    def set_cutting_policy(self, policy: str) -> None:
         """Set mandatory cutting policy for oversized circuits: 'greedy' or 'half'."""
-        self.exceed_cutting_policy = policy.lower()
-        self.pre_phase.set_exceed_cutting_policy(self.exceed_cutting_policy)
+        self.cutting_policy = policy.lower()
+        self.pre_phase.set_cutting_policy(self.cutting_policy)
 
     def execute(
         self,
@@ -132,7 +132,7 @@ class SchedulePhase:
     ) -> None:
         """Write the scheduling metadata of this run into the capture."""
         capture = capture_result_schedule
-        capture.name_schedule = (
+        capture.algorithm = (
             self.algorithm.__class__.__name__ if self.algorithm is not None else "DefaultAlgorithm"
         )
         # Latency is the algorithm's decision time. Generating subexperiments is the same
@@ -140,7 +140,7 @@ class SchedulePhase:
         # reported separately as cutting_time, which includes PreSchedule's cuts.
         capture.schedule_latency = max(elapsed - algorithm_cut_time, 0.0)
         capture.cutting_time = pre_cut_time + algorithm_cut_time
-        capture.exceed_cutting_policy = self.exceed_cutting_policy
+        capture.cutting_policy = self.cutting_policy
         capture.rejected_jobs = {name: reason for name, (_, reason) in self.rejected.items()}
 
         max_capacity = SchedulingCutterHelper.get_max_capacity(machines)

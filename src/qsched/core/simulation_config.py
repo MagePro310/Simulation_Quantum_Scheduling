@@ -222,22 +222,12 @@ class SimulationConfig:
             data = json.load(f)
         return cls.from_dict(data)
 
-    def save_json(self, path: Path | str) -> None:
-        """Save configuration to JSON file."""
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(self.to_dict(), f, indent=2)
-
     @classmethod
     def from_yaml(cls, path: Path | str) -> SimulationConfig:
         """Load configuration from YAML file."""
         with open(path, encoding="utf-8") as f:
             data = yaml.safe_load(f) or {}
         return cls.from_dict(data)
-
-    def save_yaml(self, path: Path | str) -> None:
-        """Save configuration to YAML file."""
-        with open(path, "w", encoding="utf-8") as f:
-            yaml.dump(self.to_dict(), f, sort_keys=False)
 
     @classmethod
     def find_default_config(cls) -> Path | None:

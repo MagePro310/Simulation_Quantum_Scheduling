@@ -2,9 +2,9 @@
 """Run one algorithm on one config and write the serialized result as JSON.
 
 run_experiments.py starts this in its own process for every run, so a timeout
-or a crash (Aer can segfault) only loses that run. The Gantt chart goes to
---gantt if given, otherwise to a temporary file that is deleted: it never
-falls back to results/charts/.
+or a crash (Aer can segfault) only loses that run. The Gantt chart is drawn only
+with --gantt (it never falls back to results/charts/); without it the chart can
+still be redrawn from the JSON's batches.
 """
 
 from __future__ import annotations
@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import tempfile
 from pathlib import Path
 
 
@@ -26,9 +25,9 @@ def main() -> int:
 
     from qsched.pipeline.runner import run_pipeline
 
-    with tempfile.TemporaryDirectory() as scratch:
-        gantt = args.gantt or Path(scratch) / "gantt.png"
-        result = run_pipeline(args.algorithm, config=args.config, gantt_output_path=gantt)
+    result = run_pipeline(
+        args.algorithm, config=args.config, gantt_output_path=args.gantt, draw_gantt=args.gantt is not None
+    )
 
     args.json.parent.mkdir(parents=True, exist_ok=True)
     args.json.write_text(json.dumps(result), encoding="utf-8")

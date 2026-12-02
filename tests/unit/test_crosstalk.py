@@ -9,15 +9,16 @@ from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.simulation_config import ExecutionConfig
-from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.circuit_composer import build_pass_manager
 from qsched.pipeline.execution.crosstalk import (
     apply_crosstalk,
     crosstalk_gate_indices,
     extra_depolarizing_param,
+    noisy_simulator,
     two_qubit_gate_timeline,
 )
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
+from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
 
 
 def _machine(backend, factor: float = 2.0) -> MachineCharacteristic:
@@ -129,7 +130,16 @@ def test_job_alone_without_parallel_cnots_is_unaffected():
     ghz.cx(1, 2)
     ghz.measure(range(3), range(3))
     jobs = {"ghz": JobInfo(job_name="ghz", circuit=ghz, num_qubits=3, shots=1000, arrival_time=0)}
-    off, off_summary = _run(jobs, 1.0)
+    off, _ = _run(jobs, 1.0)
     on, on_summary = _run(jobs, 3.0)
     assert on_summary.crosstalk_exposure == 0.0
     assert on["ghz"].distribution_with_noise == off["ghz"].distribution_with_noise
+
+
+def test_noisy_simulator_is_built_once_per_backend():
+    """Every batch on a backend reuses its simulator; another backend gets its own."""
+    belem, bogota = FakeBelemV2(), FakeBogotaV2()
+    simulator = noisy_simulator(belem)
+    assert noisy_simulator(belem) is simulator
+    assert noisy_simulator(bogota) is not simulator
+    assert simulator.options.method == "statevector"

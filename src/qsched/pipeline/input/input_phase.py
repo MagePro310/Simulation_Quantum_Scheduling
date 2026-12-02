@@ -63,8 +63,8 @@ class InputPhase:
         jobs = self._create_circuit_jobs()
         machines = self._setup_quantum_machines()
 
-        capture_result_schedule.num_circuits = len(jobs)
-        capture_result_schedule.name_circuits = self.config.workload.benchmark
+        capture_result_schedule.num_jobs = len(jobs)
+        capture_result_schedule.benchmark = self.config.workload.benchmark
         capture_result_schedule.average_qubits = _average_qubits(jobs)
         capture_result_schedule.name_machines = list(machines)
 

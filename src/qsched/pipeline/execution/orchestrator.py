@@ -39,8 +39,6 @@ from qsched.pipeline.execution.timeline_reporter import ConsoleTimelineReporter
 
 logger = get_logger(__name__)
 
-DEFAULT_CHART_DIR = CHARTS_DIR
-
 # Shapes the loop passes around
 Schedule = dict[str, SchedulerJobInfo]   # job name -> the algorithm's decisions
 Results = dict[str, ExecutionResult]     # job name -> outcome so far
@@ -97,6 +95,7 @@ class ExecutionPhase:
         queue_policy: str = "strict",
         seed: int = 0,
         gantt_output_path: str | None = None,
+        draw_gantt: bool = True,
         capture_result_schedule: ResultOfSchedule | None = None,
         rejected_jobs: dict[str, tuple[JobInfo, str]] | None = None,
     ) -> dict[str, ExecutionResult]:
@@ -104,6 +103,7 @@ class ExecutionPhase:
 
         `rejected_jobs` (name -> (JobInfo, reason)) are submitted jobs the schedule phase
         refused; each gets a FAILED result, so totals still add up to the submitted jobs.
+        `draw_gantt=False` skips the Gantt chart (`gantt_output_path` is then ignored).
         """
         machine_states = self._initialize_machines(machines, scheduler_job)
         results = self._initialize_results(scheduler_job)
@@ -148,7 +148,8 @@ class ExecutionPhase:
             capture_result_schedule.seed = seed
         MetricsCalculator.print_summary(self.execution_summary)
 
-        self._generate_gantt_safely(capture_result_schedule, gantt_output_path, results, machines)
+        if draw_gantt:
+            self._generate_gantt_safely(capture_result_schedule, gantt_output_path, results, machines)
         return results
 
     def _dispatch_and_execute(
@@ -334,9 +335,9 @@ class ExecutionPhase:
         results: Results, machines: Machines,
     ) -> None:
         """Generate Gantt chart visualization safely without interrupting execution flow."""
-        algo_name = (capture_result_schedule.name_schedule or "Schedule") if capture_result_schedule else "Schedule"
+        algo_name = (capture_result_schedule.algorithm or "Schedule") if capture_result_schedule else "Schedule"
         if not gantt_output_path:
-            gantt_output_path = DEFAULT_CHART_DIR / f"{algo_name}_gantt.png"
+            gantt_output_path = CHARTS_DIR / f"{algo_name}_gantt.png"
 
         try:
             from qsched.analysis.gantt_chart import GanttChart

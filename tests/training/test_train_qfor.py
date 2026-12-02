@@ -17,7 +17,7 @@ from qsched.algorithms.learned.ml.workloads import (
     sample_config,
 )
 from qsched.algorithms.learned.qfor import QFOR
-from qsched.paths import PROJECT_ROOT as ROOT
+from qsched.paths import PROJECT_ROOT
 
 
 def test_training_and_validation_seeds_avoid_every_evaluation_seed():
@@ -45,8 +45,8 @@ def test_a_seed_is_one_reproducible_matrix_workload():
 def test_smoke_training_saves_a_policy_qfor_runs(tmp_path):
     out = tmp_path / "qfor"
     completed = subprocess.run(
-        [sys.executable, str(ROOT / "experiments" / "train" / "qfor.py"), "--smoke", "--out", str(out)],
-        cwd=ROOT, capture_output=True, text=True, timeout=300,
+        [sys.executable, str(PROJECT_ROOT / "experiments" / "train" / "qfor.py"), "--smoke", "--out", str(out)],
+        cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=300,
     )
     assert completed.returncode == 0, completed.stderr[-2000:]
     for name in ("model.zip", "last.zip", "train_log.csv", "train_config.json"):

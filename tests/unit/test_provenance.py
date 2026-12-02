@@ -31,7 +31,7 @@ def _row(**overrides) -> dict[str, str]:
     row = {
         "process_status": "SUCCESS",
         "workload_fingerprint": "abc",
-        "machine_config": "m",
+        "name_machines": "[\"m\"]",
         "seed": "0",
         "queue_policy": "strict",
         "cutting_policy": "greedy",
@@ -81,7 +81,7 @@ def test_batch_csv_carries_provenance_and_report_enforces_compatibility(tmp_path
         rows = list(csv.DictReader(f))
     assert rows[0]["git_commit"] == batch_result["git_commit"]
     assert rows[0]["config_json"]
-    assert rows[0]["num_circuits"] == "1"
+    assert rows[0]["num_jobs"] == "1"
 
     with pytest.raises(ValueError, match="can't be compared"):
         run_comparison(csv_path)

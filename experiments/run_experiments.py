@@ -54,7 +54,8 @@ EXTRA_HEADERS = [
     "factors",
     "wall_time_s",
 ]
-HEADERS = EXTRA_HEADERS + RESULT_HEADERS
+# benchmark and num_jobs are both experiment coordinates and result columns: listed once
+HEADERS = EXTRA_HEADERS + [h for h in RESULT_HEADERS if h not in EXTRA_HEADERS]
 
 
 def _set_path(config: dict, dotted: str, value: Any) -> None:
@@ -255,7 +256,7 @@ def _outcome(row: dict) -> str:
         return f"error: {row['error_message']}"
     return (
         f"makespan {_number(row['makespan'], '.4g')}s  fidelity {_number(row['average_fidelity'], '.3f')}  "
-        f"jobs ok {row['succeeded_jobs']}/{row['num_circuits']}  latency {_number(row['schedule_latency'], '.3g')}s"
+        f"jobs ok {row['succeeded_jobs']}/{row['num_jobs']}  latency {_number(row['schedule_latency'], '.3g')}s"
     )
 
 

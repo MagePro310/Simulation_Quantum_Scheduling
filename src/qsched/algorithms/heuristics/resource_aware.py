@@ -256,7 +256,7 @@ class ResourceAware:
         """Plan A on every QPU the uncut job fits."""
         info = members[unit].job_info
         return [
-            self._score(unit, "A", [(unit, q)], members, timeline, cuts=0, children=None)
+            self._score("A", [(unit, q)], members, timeline, cuts=0, children=None)
             for q in self._machines if fits(info, self._machines[q])
         ]
 
@@ -266,7 +266,7 @@ class ResourceAware:
         for q in self._machines:
             if all(fits(pieces[n].job_info, self._machines[q]) for n in pieces):
                 placement = [(n, q) for n in pieces]
-                plans.append(self._score(unit, "B", placement, pieces, timeline, cuts, children))
+                plans.append(self._score("B", placement, pieces, timeline, cuts, children))
         return plans
 
     def _plans_c(self, unit, pieces, timeline: _Timeline, cuts, children) -> list[_Plan]:
@@ -277,7 +277,7 @@ class ResourceAware:
             for subset in itertools.combinations(ranked, size):
                 placement = self._assign(pieces, list(subset))
                 if placement is not None:
-                    plans.append(self._score(unit, "C", placement, pieces, timeline, cuts, children))
+                    plans.append(self._score("C", placement, pieces, timeline, cuts, children))
         return plans
 
     def _partition(self, unit, members, whole):
@@ -337,7 +337,7 @@ class ResourceAware:
             room[best] -= 1
         return placement
 
-    def _score(self, unit, kind, placement, jobs, timeline: _Timeline, cuts: int, children) -> _Plan:
+    def _score(self, kind, placement, jobs, timeline: _Timeline, cuts: int, children) -> _Plan:
         """Eq. (2) on a trial placement of the plan."""
         first_start = self._place(kind, placement, jobs, timeline.copy())
         per_shot: dict[str, float] = {}

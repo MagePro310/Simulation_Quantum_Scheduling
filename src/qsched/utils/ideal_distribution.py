@@ -12,12 +12,20 @@ rightmost, no register separators.
 
 from __future__ import annotations
 
+import weakref
+from collections import OrderedDict
+
 from qiskit import QuantumCircuit
 from qiskit.quantum_info import Statevector
 from qiskit_aer import AerSimulator
 
 _SKIPPED = {"barrier", "delay"}
 _PROBABILITY_CUTOFF = 1e-12
+
+# Exact distributions already computed, by circuit identity (see _cached_probabilities)
+_CACHE_SIZE = 512
+_CircuitKey = tuple[int, int, int]
+_cache: OrderedDict[int, tuple[weakref.ref[QuantumCircuit], _CircuitKey, dict[str, float]]] = OrderedDict()
 
 
 class UnsupportedIdealCircuit(ValueError):
@@ -98,6 +106,34 @@ def ideal_probabilities(circuit: QuantumCircuit) -> dict[str, float]:
             a gate after a measurement on the same qubit, or a classical bit
             written twice.
     """
+    return dict(_cached_probabilities(circuit))
+
+
+def _cached_probabilities(circuit: QuantumCircuit) -> dict[str, float]:
+    """ideal_probabilities, computed once per circuit object; the dict is shared, read it only.
+
+    The engine asks for the same job's reference at every batch and shot shard it
+    runs in. QuantumCircuit is unhashable, so entries are keyed by id() and keep a
+    weak reference that must still point to the same circuit (an id can be reused
+    once a circuit is gone), with its size as a guard against a circuit changed
+    in place since. The newest _CACHE_SIZE circuits are kept.
+    """
+    key = id(circuit)
+    size = (len(circuit.data), circuit.num_qubits, circuit.num_clbits)
+    entry = _cache.get(key)
+    if entry is not None and entry[0]() is circuit and entry[1] == size:
+        _cache.move_to_end(key)
+        return entry[2]
+
+    distribution = _exact_probabilities(circuit)
+    _cache[key] = (weakref.ref(circuit), size, distribution)
+    _cache.move_to_end(key)
+    if len(_cache) > _CACHE_SIZE:
+        _cache.popitem(last=False)
+    return distribution
+
+
+def _exact_probabilities(circuit: QuantumCircuit) -> dict[str, float]:
     clbit_source, width = measurement_map(circuit)
     order = sorted(set(clbit_source.values()))
     position = {qubit: bit for bit, qubit in enumerate(order)}
@@ -124,7 +160,7 @@ def ideal_counts(circuit: QuantumCircuit, shots: int, *, seed: int) -> dict[str,
     come from derive_seed like every other simulator seed.
     """
     try:
-        return {key: p * shots for key, p in ideal_probabilities(circuit).items()}
+        return {key: p * shots for key, p in _cached_probabilities(circuit).items()}
     except UnsupportedIdealCircuit:
         sampled = circuit.copy()
         if sampled.num_clbits == 0:

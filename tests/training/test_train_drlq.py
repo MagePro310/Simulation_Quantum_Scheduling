@@ -12,7 +12,7 @@ import torch
 from qsched.algorithms.learned.drlq import DRLQ
 from qsched.algorithms.learned.ml.rainbow import NStepBuffer, PrioritizedReplay, RainbowConfig, RainbowLearner
 from qsched.algorithms.learned.ml.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
-from qsched.paths import PROJECT_ROOT as ROOT
+from qsched.paths import PROJECT_ROOT
 
 
 def _learner(**overrides) -> RainbowLearner:
@@ -80,8 +80,8 @@ def test_one_network_per_cluster_size_of_the_matrix(tmp_path):
 def test_smoke_training_saves_a_network_drlq_runs(tmp_path):
     out = tmp_path / "drlq"
     completed = subprocess.run(
-        [sys.executable, str(ROOT / "experiments" / "train" / "drlq.py"), "--smoke", "--out", str(out)],
-        cwd=ROOT, capture_output=True, text=True, timeout=300,
+        [sys.executable, str(PROJECT_ROOT / "experiments" / "train" / "drlq.py"), "--smoke", "--out", str(out)],
+        cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=300,
     )
     assert completed.returncode == 0, completed.stderr[-2000:]
     size = out / "machines_2"  # smoke trains the 2-machine network only

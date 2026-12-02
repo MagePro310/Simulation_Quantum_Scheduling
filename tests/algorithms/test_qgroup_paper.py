@@ -11,8 +11,8 @@ from helpers import cluster, scheduler_job
 from qsched.algorithms.optimizers.qgroup import QGroup, QGroupJob, QGroupMachine, QGroupSchedule, _workload_segments
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
-from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
+from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 
@@ -122,7 +122,7 @@ def test_job_spanning_two_workloads_runs_as_two_shards_and_merges():
     machine = QGroupMachine(id="belem", qubits=5, type_key="belem")
     plan = QGroupPlan({"belem": [QGroupAssignment(machine, sched, 0.0, 1.0)]})
 
-    scheduled = QGroup()._apply_plan(plan, jobs, machines)
+    scheduled = QGroup()._apply_plan(plan, jobs)
     assert sorted(scheduled) == ["long_shot0", "long_shot1", "s1", "s2"]
     assert {n: (p.job_info.shots, p.dispatch_order) for n, p in scheduled.items()} == {
         "long_shot0": (1024, 0), "s1": (1024, 0), "long_shot1": (1024, 1), "s2": (1024, 1),

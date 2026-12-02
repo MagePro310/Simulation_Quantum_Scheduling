@@ -19,6 +19,8 @@ Always-on ZZ coupling of idle qubits is not modelled.
 
 from __future__ import annotations
 
+import weakref
+
 from qiskit import QuantumCircuit
 from qiskit.circuit import CircuitInstruction
 from qiskit.providers import BackendV2
@@ -29,14 +31,27 @@ from qiskit_aer.noise import depolarizing_error
 _NO_DURATION = {"barrier"}
 
 
+_SIMULATORS: weakref.WeakKeyDictionary[BackendV2, AerSimulator] = weakref.WeakKeyDictionary()
+
+
 def noisy_simulator(backend: BackendV2) -> AerSimulator:
     """The backend's noisy simulator, as both batch paths must build it.
 
     The method is fixed to statevector (noise by trajectories). Left on automatic,
     Aer picks density_matrix for circuits holding Kraus channels, and Aer's SamplerV2
     then returns no memory for some classical registers of the joint QPD circuits.
+
+    Built once per backend object and reused: building the noise model takes about
+    0.1 s on a 5-qubit backend and 3 s on a 133-qubit one, and every batch needs it.
+    Reuse does not change results, since the seed is passed to each run (Aer's
+    SamplerV2 passes its own seed too) and running leaves the simulator's options
+    as they were. Callers must not change the returned simulator's options.
     """
-    return AerSimulator.from_backend(backend, method="statevector")
+    simulator = _SIMULATORS.get(backend)
+    if simulator is None:
+        simulator = AerSimulator.from_backend(backend, method="statevector")
+        _SIMULATORS[backend] = simulator
+    return simulator
 
 
 def _coupled_pairs(backend: BackendV2) -> set[frozenset[int]]:

@@ -207,7 +207,7 @@ class QuFlex(QGroup):
             self.cuts[name] = sizes
 
         self.plan, self.makespan_estimate = plan, span
-        return self._apply_plan(plan, current, machines)
+        return self._apply_plan(plan, current)
 
     # ------------------------------------------------------------------ Algorithm 2
 

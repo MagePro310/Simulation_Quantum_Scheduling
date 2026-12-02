@@ -12,7 +12,7 @@ import pytest
 from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
 from qsched.algorithms.learned.ml.fidelity_dataset import device_names, label, matrix_devices, stratified_split
 from qsched.algorithms.learned.ml.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
-from qsched.paths import PROJECT_ROOT as ROOT
+from qsched.paths import PROJECT_ROOT
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
 
@@ -36,8 +36,8 @@ def test_split_is_stratified_70_30_then_80_20():
 def test_smoke_training_saves_a_model_the_gnn_predictor_runs(tmp_path):
     out = tmp_path / "fgnn"
     completed = subprocess.run(
-        [sys.executable, str(ROOT / "experiments" / "train" / "fidelity_gnn.py"), "--smoke", "--out", str(out)],
-        cwd=ROOT, capture_output=True, text=True, timeout=300,
+        [sys.executable, str(PROJECT_ROOT / "experiments" / "train" / "fidelity_gnn.py"), "--smoke", "--out", str(out)],
+        cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=300,
     )
     assert completed.returncode == 0, completed.stderr[-2000:]
     for name in ("model.pt", "dataset.pt", "train_log.csv", "test_metrics.csv", "train_config.json"):

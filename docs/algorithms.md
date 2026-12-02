@@ -9,7 +9,7 @@ Every algorithm the simulator ships, grouped by role, with the modelling choices
 
 An algorithm is a class decorated with `@register_algorithm("Name")` (one exact, case-sensitive name; there are no aliases) whose `execute(scheduler_job, machines)` returns a `dict[str, SchedulerJobInfo]`; `machines` is a `dict[str, MachineCharacteristic]`. The pipeline types an algorithm as the `SchedulingAlgorithm` Protocol (`algorithms/registry.py`), which any class with that `execute` satisfies. See `src/qsched/algorithms/README.md` for a template. The rules that aren't obvious:
 
-- **Import it in `src/qsched/algorithms/__init__.py`.** Registration happens at import time, so an unimported algorithm doesn't exist.
+- **Add its name and module to `ALGORITHM_MODULES` in `src/qsched/algorithms/__init__.py`.** Registration happens when the module is imported; `get_algorithm(name)` imports only that algorithm's module (before the schedule phase starts timing), so a run doesn't load the other algorithms' dependencies, and an algorithm missing from the map doesn't exist. `tests/algorithms/test_algorithm_registry.py` checks the map against what the modules register.
 - **Set `assigned_machine` on every returned job.** An unassigned job never enters a queue, and the run ends with `RuntimeError: Cannot make progress`. Set `dispatch_order` too; it sorts each machine's queue.
 - **Return the dict the engine should run.** Algorithms that cut circuits replace parents with children in the returned dict, so the return value is not necessarily the input.
 - **Cut with `SchedulingCutterHelper`**, as described below.

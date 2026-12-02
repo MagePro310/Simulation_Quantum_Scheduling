@@ -43,6 +43,7 @@ class JobDispatcher:
         return cls._select(
             now, scheduler_job, results, queue, active_jobs, used_qubits, capacity,
             stop_at_blocked=policy_name != "backfill",
+            names_by_info=cls._names_by_info(scheduler_job),
         )
 
     @classmethod
@@ -57,6 +58,7 @@ class JobDispatcher:
         capacity: int,
         *,
         stop_at_blocked: bool,
+        names_by_info: dict[int, list[str]],
     ) -> list[str]:
         """Walk the queue in order, adding each ready job that fits the free qubits.
 
@@ -65,13 +67,13 @@ class JobDispatcher:
         skipped so smaller ready jobs behind it can fill the machine (backfill).
         Jobs that are no longer PENDING are dropped from the queue.
         """
-        to_remove = []
+        to_remove = set()
         for job_name in queue:
             if results[job_name].status != JobStatus.PENDING:
-                to_remove.append(job_name)
+                to_remove.add(job_name)
                 continue
 
-            if not cls._is_job_ready(now, job_name, scheduler_job, results):
+            if not cls._is_job_ready(now, job_name, scheduler_job, results, names_by_info):
                 if stop_at_blocked:
                     break
                 continue
@@ -84,12 +86,39 @@ class JobDispatcher:
 
             active_jobs.append(job_name)
             used_qubits += qubits_needed
-            to_remove.append(job_name)
+            to_remove.add(job_name)
 
-        for name in to_remove:
-            queue.remove(name)
+        if to_remove:
+            queue[:] = [name for name in queue if name not in to_remove]
 
         return active_jobs
+
+    @staticmethod
+    def _names_by_info(scheduler_job: dict[str, SchedulerJobInfo]) -> dict[int, list[str]]:
+        """Schedule entries by the identity of their JobInfo.
+
+        Dependencies are JobInfo objects, matched to schedule entries by identity;
+        this index turns each match into a lookup instead of a scan of the schedule.
+        """
+        index: dict[int, list[str]] = {}
+        for name, job in scheduler_job.items():
+            index.setdefault(id(job.job_info), []).append(name)
+        return index
+
+    @staticmethod
+    def _dependency_names(
+        dependencies: list[JobInfo | None], names_by_info: dict[int, list[str]]
+    ) -> list[str]:
+        """Names of the schedule entries these dependencies refer to (shot shards expanded).
+
+        A dependency that matches no entry is skipped, as before.
+        """
+        return [
+            name
+            for dep_info in JobDispatcher._expand_dependencies(dependencies)
+            if dep_info is not None
+            for name in names_by_info.get(id(dep_info), ())
+        ]
 
     @staticmethod
     def _expand_dependencies(dependencies: list[JobInfo | None]) -> list[JobInfo | None]:
@@ -110,6 +139,7 @@ class JobDispatcher:
         job_name: str,
         scheduler_job: dict[str, SchedulerJobInfo],
         results: dict[str, ExecutionResult],
+        names_by_info: dict[int, list[str]],
     ) -> bool:
         """Check whether a job satisfies both arrival time and DAG dependency constraints."""
         info = scheduler_job[job_name].job_info
@@ -120,13 +150,10 @@ class JobDispatcher:
 
         # 2. DAG dependencies constraint (all parents must be SUCCEEDED)
         dependencies = scheduler_job[job_name].depends_on or []
-        for dep_info in JobDispatcher._expand_dependencies(dependencies):
-            for dep_name, dep_job in scheduler_job.items():
-                if dep_job.job_info is dep_info:
-                    if results[dep_name].status != JobStatus.SUCCEEDED:
-                        return False
-
-        return True
+        return all(
+            results[dep_name].status == JobStatus.SUCCEEDED
+            for dep_name in JobDispatcher._dependency_names(dependencies, names_by_info)
+        )
 
     @staticmethod
     def block_failed_dependents(
@@ -137,17 +164,22 @@ class JobDispatcher:
 
         Cascades recursively through the dependency DAG until no further status changes occur.
         """
+        names_by_info = JobDispatcher._names_by_info(scheduler_job)
+        dependency_names = {
+            job_name: JobDispatcher._dependency_names(job.depends_on, names_by_info)
+            for job_name, job in scheduler_job.items()
+            if job.depends_on
+        }
         while True:
             changed = False
-            for job_name, job in scheduler_job.items():
+            for job_name, dep_names in dependency_names.items():
                 if results[job_name].status != JobStatus.PENDING:
                     continue
 
                 failed_deps = [
                     dep_name
-                    for dep_info in JobDispatcher._expand_dependencies(job.depends_on or [])
-                    for dep_name, dep_job in scheduler_job.items()
-                    if dep_job.job_info is dep_info and results[dep_name].status in {JobStatus.FAILED, JobStatus.BLOCKED}
+                    for dep_name in dep_names
+                    if results[dep_name].status in {JobStatus.FAILED, JobStatus.BLOCKED}
                 ]
 
                 if failed_deps:

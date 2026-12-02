@@ -14,7 +14,7 @@ from qsched.algorithms.learned.ml.workloads import (
     sample_config,
 )
 from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
-from qsched.paths import PROJECT_ROOT as ROOT
+from qsched.paths import PROJECT_ROOT
 
 
 def test_workload_env_respects_the_action_space():
@@ -33,8 +33,8 @@ def test_rollout_of_an_immediate_terminate_keeps_the_ffd_start():
 def test_smoke_training_saves_a_policy_scim_milq_rl_runs(tmp_path):
     out = tmp_path / "scim"
     completed = subprocess.run(
-        [sys.executable, str(ROOT / "experiments" / "train" / "scim_milq_rl.py"), "--smoke", "--out", str(out)],
-        cwd=ROOT, capture_output=True, text=True, timeout=300,
+        [sys.executable, str(PROJECT_ROOT / "experiments" / "train" / "scim_milq_rl.py"), "--smoke", "--out", str(out)],
+        cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=300,
     )
     assert completed.returncode == 0, completed.stderr[-2000:]
     for name in ("model.zip", "last.zip", "train_log.csv", "train_config.json"):

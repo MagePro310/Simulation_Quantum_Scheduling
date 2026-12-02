@@ -727,7 +727,7 @@ class QGroup:
             p=self.params,
             compress=True,
         )
-        return self._apply_plan(plan, scheduler_job, machines)
+        return self._apply_plan(plan, scheduler_job)
 
     def _convert_jobs(self, scheduler_job: dict[str, SchedulerJobInfo]) -> list[QGroupJob]:
         """Convert framework jobs to QGroup format."""
@@ -821,7 +821,6 @@ class QGroup:
         self,
         plan: QGroupPlan,
         scheduler_job: dict[str, SchedulerJobInfo],
-        machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Turn each workload of the plan into one batch on its machine.
 

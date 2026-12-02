@@ -68,7 +68,6 @@ class SilentTimelineReporter:
 
     def print_start(self) -> None:
         """Print nothing."""
-        pass
 
     def print_timeline_status(
         self,
@@ -77,7 +76,6 @@ class SilentTimelineReporter:
         machine_states: dict[str, MachineState],
     ) -> None:
         """Print nothing."""
-        pass
 
     def print_dispatch(
         self,
@@ -87,7 +85,6 @@ class SilentTimelineReporter:
         is_cut: bool = False,
     ) -> None:
         """Print nothing."""
-        pass
 
     def print_completion(
         self,
@@ -96,5 +93,4 @@ class SilentTimelineReporter:
         fidelity: float | None,
     ) -> None:
         """Print nothing."""
-        pass
 

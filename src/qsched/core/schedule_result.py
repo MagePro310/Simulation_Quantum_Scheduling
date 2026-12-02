@@ -52,15 +52,15 @@ class ExecutionSummary:
 class ResultOfSchedule:
     """Capture phase metadata and reference to realization execution summary."""
 
-    num_circuits: int = 0
-    name_circuits: str = ""
+    num_jobs: int = 0
+    benchmark: str = ""
     average_qubits: float = 0.0
     name_machines: list[str] = field(default_factory=list)
-    name_schedule: str = ""
+    algorithm: str = ""
     schedule_latency: float = 0.0  # Algorithm decision time, without subexperiment generation
     cutting_time: float = 0.0  # Subexperiment generation time, PreSchedule and algorithm
     setup_time: float = 0.0  # Algorithm's prepare() before timing: loading trained models, not in latency
-    exceed_cutting_policy: str = "greedy"
+    cutting_policy: str = "greedy"
     optional_cutting: bool = False
     optional_cutting_policy: str | None = None
     shot_distribution: bool = False  # Whether any job's shots were split across shards

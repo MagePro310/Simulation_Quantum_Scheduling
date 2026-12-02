@@ -176,7 +176,7 @@ def test_qucloud_plus_co_locates_only_within_the_epsilon_and_qubit_bounds():
 
 
 def test_qgroup_falls_back_to_fast_schedule_when_the_milp_times_out(monkeypatch):
-    import qsched.algorithms.optimizers.qgroup as qgroup
+    from qsched.algorithms.optimizers import qgroup
     from qsched.algorithms.optimizers.qgroup import QGroupJob, QGroupParameters, schedule
 
     def no_solution(*args, **kwargs):

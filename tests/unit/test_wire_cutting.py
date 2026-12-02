@@ -84,7 +84,7 @@ def test_noiseless_reconstruction_of_a_wire_cut_matches_the_exact_output(cut_typ
 
 def test_mandatory_cut_uses_the_cut_type_and_rejects_what_it_cannot_cut(cut_type):
     cut_type("wire")
-    phase = PreSchedulePhase(exceed_cutting_policy="greedy")
+    phase = PreSchedulePhase(cutting_policy="greedy")
     jobs = {"g": benchmark_job("g", 7, "ghz", arrival_time=None), "small": benchmark_job("small", 3, "ghz", arrival_time=None)}
     scheduled = phase.execute_mandatory_cut(jobs, max_capacity=5)
     assert "small" in scheduled and "g" not in scheduled
@@ -92,7 +92,7 @@ def test_mandatory_cut_uses_the_cut_type_and_rejects_what_it_cannot_cut(cut_type
     assert jobs["g"].cutting_context.num_wire_cuts == 1
 
     SchedulingCutterHelper.max_subexperiments = 7        # below one wire cut's 8
-    phase = PreSchedulePhase(exceed_cutting_policy="greedy")
+    phase = PreSchedulePhase(cutting_policy="greedy")
     phase.execute_mandatory_cut({"g": benchmark_job("g", 7, "ghz", arrival_time=None)}, max_capacity=5)
     assert "g" in phase.rejected
 

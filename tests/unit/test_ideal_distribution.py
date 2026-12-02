@@ -9,9 +9,9 @@ from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 from qsched.core.execution import BatchCounts, PreparedBatch
 from qsched.core.job import JobInfo
 from qsched.core.machine import MachineCharacteristic
-from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.batch_executor import BatchExecutor
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
+from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.shots import ShotDistributionHelper
 from qsched.utils.ideal_distribution import UnsupportedIdealCircuit, ideal_counts, ideal_probabilities
@@ -24,6 +24,19 @@ def _asymmetric(num_qubits: int = 3) -> QuantumCircuit:
     circuit.x(0)
     circuit.measure(range(num_qubits), range(num_qubits))
     return circuit
+
+
+def test_ideal_probabilities_are_cached_per_circuit_and_safe_to_mutate():
+    """The cached distribution is not shared with callers and follows in-place changes."""
+    circuit = QuantumCircuit(2)  # no classical bits: measured on every qubit
+    circuit.x(0)
+    first = ideal_probabilities(circuit)
+    first["01"] = 0.0  # a caller changing its copy must not change the cache
+    assert ideal_probabilities(circuit) == pytest.approx({"01": 1.0})
+
+    circuit.x(1)  # changed in place after it was cached
+    assert ideal_probabilities(circuit) == pytest.approx({"11": 1.0})
+    assert ideal_counts(circuit, 10, seed=0) == pytest.approx({"11": 10.0})
 
 
 def test_ghz_is_exact():

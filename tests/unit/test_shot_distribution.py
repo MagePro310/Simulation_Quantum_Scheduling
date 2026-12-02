@@ -7,10 +7,10 @@ from helpers import belem_bogota, ghz_alg_job
 from qsched.core.execution import BatchExecutionRecord
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.schedule_result import ResultOfSchedule
-from qsched.pipeline.execution import SilentTimelineReporter
 from qsched.pipeline.execution.batch_executor import BatchExecutor
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
 from qsched.pipeline.execution.shot_merger import merge_counts, merge_primitive_results
+from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 from qsched.pipeline.schedule.shots import ShotDistributionHelper

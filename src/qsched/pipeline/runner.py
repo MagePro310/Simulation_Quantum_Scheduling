@@ -32,6 +32,8 @@ def run_pipeline(
     config: SimulationConfig | dict[str, Any] | str | Path | None = None,
     json_output: Path | str | None = None,
     gantt_output_path: str | Path | None = None,
+    *,
+    draw_gantt: bool = True,
 ) -> dict[str, Any]:
     """Simulate one scheduling algorithm on the workload and machines of `config`.
 
@@ -45,6 +47,8 @@ def run_pipeline(
             (None: configs/default_batch.yaml).
         json_output: Where to write the serialized result, if anywhere.
         gantt_output_path: Where to save the Gantt chart (default: results/charts/).
+        draw_gantt: False skips the chart (it can be redrawn from the JSON's batches);
+            drawing it takes about 10% of a run.
 
     Returns:
         The serialized result (the same dict that is written to `json_output`).
@@ -62,7 +66,7 @@ def run_pipeline(
     # 2. Schedule: mandatory cuts, then the algorithm's machine and order decisions
     schedule_phase = SchedulePhase(
         algorithm=algorithm,
-        exceed_cutting_policy=config.scheduling.cutting_policy,
+        cutting_policy=config.scheduling.cutting_policy,
         max_subexperiments=config.scheduling.max_subexperiments,
         cut_type=config.scheduling.cut_type,
     )
@@ -75,12 +79,13 @@ def run_pipeline(
         queue_policy=config.execution.queue_policy,
         seed=config.execution.seed,
         gantt_output_path=str(gantt_output_path) if gantt_output_path else None,
+        draw_gantt=draw_gantt,
         capture_result_schedule=capture,
         rejected_jobs=schedule_phase.rejected,
     )
 
     # 4. Report
-    print_schedule_result(capture, schedule)
+    print_schedule_result(capture)
     result_data = serialize_result(capture)
     if json_output:
         Path(json_output).write_text(json.dumps(result_data, indent=2), encoding="utf-8")

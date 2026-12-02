@@ -127,8 +127,8 @@ def test_input_phase_custom_config():
     assert jobs["t_job2"].circuit.num_qubits == 4
     assert len(machines) == 1
     assert "fake_belem" in machines
-    assert capture.num_circuits == 2
-    assert capture.name_circuits == "ghz"
+    assert capture.num_jobs == 2
+    assert capture.benchmark == "ghz"
 
 
 def test_input_phase_generator_mode():
@@ -173,8 +173,8 @@ def test_run_pipeline_single_source_of_truth():
         config=config,
     )
 
-    assert result["num_circuits"] == 2
+    assert result["num_jobs"] == 2
     assert result["seed"] == 77
     assert result["queue_policy"] == "strict"
-    assert result["exceed_cutting_policy"] == "greedy"
+    assert result["cutting_policy"] == "greedy"
     assert "fake_belem" in result["name_machines"]

@@ -60,15 +60,15 @@ def parse_args(argv=None) -> argparse.Namespace:
 
 
 def build_dataset(args, classes: list[str]) -> dict:
-    from qsched.algorithms.learned.ml import fidelity_dataset as fd
+    from qsched.algorithms.learned.ml import fidelity_dataset
     from qsched.algorithms.learned.ml.workloads import TRAIN_SEEDS, check_disjoint, load_matrix
 
     seeds = list(TRAIN_SEEDS[: args.subcircuit_workloads])
     check_disjoint(seeds, load_matrix())
-    corpus = [c for c in fd.mqt_circuits() if args.families is None or c[1].split("/", 1)[1] in args.families]
-    corpus += fd.random_circuits(args.random_circuits, seed=args.seed)
-    corpus += fd.subcircuits(seeds)
-    work = functools.partial(fd.label_item, classes=tuple(classes))
+    corpus = [c for c in fidelity_dataset.mqt_circuits() if args.families is None or c[1].split("/", 1)[1] in args.families]
+    corpus += fidelity_dataset.random_circuits(args.random_circuits, seed=args.seed)
+    corpus += fidelity_dataset.subcircuits(seeds)
+    work = functools.partial(fidelity_dataset.label_item, classes=tuple(classes))
     if args.workers > 0:
         # spawn, not fork: this process already runs torch's threads, and forked workers
         # can deadlock on a lock one of them held (a full run hung for 48 min this way)

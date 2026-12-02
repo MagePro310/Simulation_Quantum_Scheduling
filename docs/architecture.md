@@ -25,7 +25,8 @@ the batch worker call it:
    No circuits run here.
 3. **Execution** (`pipeline/execution/orchestrator.py`): event loop on a virtual clock. It
    dispatches batches, runs them on Aer, reconstructs cut circuits, computes metrics, and
-   draws the Gantt chart.
+   draws the Gantt chart (unless `run_pipeline(draw_gantt=False)`: drawing it takes about
+   10% of a run, and `analyze.py` can redraw it from the JSON's batches).
 
 ### Data objects
 
@@ -171,7 +172,9 @@ comes from the algorithm's constraints, never from the engine overriding them.
   per batch and as `crosstalk_exposure`, whatever `k`.
 - Noisy runs must use `crosstalk.py::noisy_simulator` (statevector method). Aer 0.17
   rejects `QuantumError` instructions ("Kraus is empty", sometimes a segfault), and with
-  density_matrix its SamplerV2 drops memory of some QPD registers.
+  density_matrix its SamplerV2 drops memory of some QPD registers. It is built once per
+  backend object and shared by every batch (seeds go to each run), so never change the
+  returned simulator's options.
 - The joint path uses Aer's `SamplerV2`, since qiskit-ibm-runtime's rejects non-ISA
   instructions.
 
@@ -181,6 +184,8 @@ comes from the algorithm's constraints, never from the engine overriding them.
   `utils/ideal_distribution.py::ideal_counts` (statevector probabilities × shots, as float
   expected counts), computed from each job's own circuit, never sampled. Only circuits with
   mid-circuit measurement, reset or classical control fall back to a seeded Aer sample.
+  The exact distribution is cached per circuit object (a job's batches and shards reuse
+  it); the sampled fallback is not cached, since it depends on the seed.
 - A cut parent is scored the same way. `CircuitReconstructor` reconstructs over every
   qubit, then projects onto the parent circuit's own measured clbits
   (`ideal_distribution.py::measurement_map` + `project_to_clbits`, marginalising unmeasured
@@ -243,7 +248,7 @@ reconstruction handler, and reporter (protocols in `pipeline/execution/interface
 | --- | --- |
 | `matrix.yaml` | 32 algorithms in `algorithm_groups` baseline / reference / tier1 / tier2 (which must partition `defaults.algorithms`); scenarios S1-S4, machine sets, circuit families, suites `smoke` / `local` / `full` |
 | `run_experiments.py` | one process per run with a hard timeout, parallel `--workers`, resumes from `runs.csv` |
-| `run_one.py` | one run; always passes a Gantt path, so experiment runs never touch `results/charts/` |
+| `run_one.py` | one run; draws the Gantt chart only with `--gantt` (`run_experiments.py --gantt`), so experiment runs never touch `results/charts/` |
 | `summarize.py` | means, 95% CIs, Friedman tests and average ranks overall and per group (`ranks.csv`, `group_ranks.csv`) |
 | `analyze.py` | Nemenyi CD diagrams, Wilcoxon + Holm on `analysis.planned_pairs`, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt from `json/`; writes `analysis/` |
 | `run_full.sh` | server run end to end: checks, tests, smoke, suite with retries, summarize, analyze, archive |

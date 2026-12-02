@@ -8,8 +8,7 @@ The [`src/qsched/algorithms/`](.) directory hosts scheduling algorithms for the 
 
 Shared infrastructure:
 
-- [`interfaces.py`](interfaces.py): `ScheduleAlgorithmProtocol`, the `execute(scheduler_job, machines)` interface (PEP 544).
-- [`registry.py`](registry.py): `@register_algorithm` (one exact, case-sensitive name per algorithm), `get_algorithm(name)`, `list_algorithms()`.
+- [`registry.py`](registry.py): `SchedulingAlgorithm`, the `execute(scheduler_job, machines)` protocol (PEP 544), `@register_algorithm` (one exact, case-sensitive name per algorithm), `get_algorithm(name)`, `list_algorithms()`.
 - [`common.py`](common.py): helpers several algorithms share. To write the schedule, use `queue_batches` (jobs of a batch run together, each batch after the previous one) or `queue_one_at_a_time` (one job at a time per machine) rather than setting `assigned_machine` / `dispatch_order` / `depends_on` by hand. Also `arrival_order`, `merge_dependencies`, `estimate_job_duration`.
 - [`estimators.py`](estimators.py): calibration-based estimates shared by the paper algorithms (compiles as the engine does): `processing_time`, `estimated_fidelity` (job compiled alone, 1.0 without calibration), `success_probability`, `compile_alone`, `compile_jobs`.
 - [`baselines/`](baselines/): simple packing, list-scheduling, and reference policies (`FFD`, `FFD_v2`, `Adaptive_FFD`, `LPT`, `Greedy`, `Random`, `RoundRobin`, etc.).
@@ -17,7 +16,7 @@ Shared infrastructure:
 - [`optimizers/`](optimizers/): MILP/ILP, NSGA-II/III, and scatter-search optimizers (`MILQ`, `NoTaDS`, `QCOEM`, `QGroup`, `Qonductor`, `QuFlex`, `SCIM_MILQ_Meta`).
 - [`learned/`](learned/): the schedulers that use trained ML/RL models (`DRLQ`, `FidelityGNN`, `QFOR`, `SCIM_MILQ_RL`).
   - [`learned/ml/`](learned/ml/): their networks, gym environments, datasets and training helpers (imported lazily, so other algorithms never load torch). `learned/drlq.py` is the DRLQ scheduler; `learned/ml/drlq.py` is its network and environment.
-- [`__init__.py`](__init__.py): imports every algorithm module, which registers it.
+- [`__init__.py`](__init__.py): `ALGORITHM_MODULES`, each algorithm name and the module that registers it. `get_algorithm(name)` imports only that module.
 
 One module per algorithm, grouped as in `experiments/matrix.yaml` (`algorithm_groups`):
 
@@ -83,13 +82,16 @@ before timing `execute` and reports its time as `setup_time`, not `schedule_late
 `execute` should still work without it, so call `self.prepare(machines)` there if it has not
 run yet (see `learned/qfor.py`).
 
-### Step 2: Export in `src/qsched/algorithms/__init__.py`
+### Step 2: Add it to `ALGORITHM_MODULES` in `src/qsched/algorithms/__init__.py`
 
 ```python
-from qsched.algorithms.heuristics.my_algo import MyAlgo
-
-__all__ = [..., "MyAlgo"]
+ALGORITHM_MODULES: dict[str, str] = {
+    ...
+    "MyAlgo": f"{_HEURISTICS}.my_algo",
+}
 ```
+
+`get_algorithm("MyAlgo")` imports this module (which registers the class) only when MyAlgo is run.
 
 ### Step 3: Run Immediately
 

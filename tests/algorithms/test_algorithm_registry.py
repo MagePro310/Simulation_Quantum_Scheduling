@@ -85,3 +85,27 @@ def test_unknown_algorithm_param_is_rejected(name):
 def test_known_algorithm_params_still_accepted():
     assert get_algorithm("Adaptive_FFD", max_overhead_threshold=50.0).max_overhead_threshold == 50.0
     assert get_algorithm("Vanilla", fragment_shot_policy="multiplier") is not None
+
+
+def test_algorithm_modules_lists_every_built_in_algorithm():
+    """ALGORITHM_MODULES names each built-in algorithm and the module that registers it."""
+    from qsched.algorithms import ALGORITHM_MODULES
+    from qsched.algorithms.registry import _REGISTRY, import_all_algorithms
+
+    import_all_algorithms()
+    built_in = {name: cls.__module__ for name, cls in _REGISTRY.items() if cls.__module__.startswith("qsched.")}
+    assert built_in == ALGORITHM_MODULES
+
+
+def test_getting_one_algorithm_does_not_import_the_others():
+    """get_algorithm imports only its module, not the others' dependencies (about 0.25 s per run)."""
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; from qsched.algorithms.registry import get_algorithm; get_algorithm('FFD'); "
+        "sys.exit(sorted(m for m in ('scipy.optimize', 'highspy', 'pymoo', 'qsched.algorithms.optimizers.milq')"
+        " if m in sys.modules) or None)"
+    )
+    completed = subprocess.run([sys.executable, "-c", code], check=False, capture_output=True, text=True)
+    assert completed.returncode == 0, completed.stderr
