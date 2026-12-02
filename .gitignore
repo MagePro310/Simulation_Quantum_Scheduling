@@ -16,9 +16,6 @@ htmlcov/
 # Editor
 .vscode/
 
-# Local agent docs
-AGENTS.md
-
 # Run outputs (keep a file deliberately with `git add -f`)
 results/
 experiments/results/
