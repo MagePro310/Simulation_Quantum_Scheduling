@@ -151,7 +151,6 @@ After that, [docs/architecture.md](docs/architecture.md) covers what the engine 
   algorithms implements.
 - [src/qsched/algorithms/README.md](src/qsched/algorithms/README.md): adding a new algorithm.
 - [experiments/README.md](experiments/README.md): running the experiment matrix.
-- [CLAUDE.md](CLAUDE.md): concise project cheat-sheet (commands, layout, and invariants).
 
 ## Adding an algorithm
 
