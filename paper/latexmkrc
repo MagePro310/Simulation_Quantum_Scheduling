@@ -1,0 +1,7 @@
+# The paper uses fontspec for Vietnamese, so it must be built with LuaLaTeX.
+# pdf_mode 4 selects lualatex; $pdflatex is also pointed at lualatex so that
+# tools passing -pdf (e.g. the LaTeX Workshop default recipe) still work.
+$pdf_mode = 4;
+$postscript_mode = $dvi_mode = 0;
+$lualatex = 'lualatex %O %S';
+$pdflatex = 'lualatex %O %S';
