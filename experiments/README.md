@@ -22,12 +22,18 @@ summarizer for the result tables, and a description of the dataset.
 
 | Group | Algorithms | Why grouped |
 |---|---|---|
-| `baseline` | FFD, FFD_v2, Adaptive_FFD, LPT | This repository's own heuristics |
-| `reference` | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly | The simple policies the papers compare against (`analysis.planned_pairs` tests each paper against its own) |
-| `tier1` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut | Papers that schedule an offline batch on a heterogeneous cluster of independent QPUs |
-| `tier2` | Qonductor, QOS, Ravi, Appel, DRLQ, QFOR | Online schedulers of the same cluster model, given the whole batch at t = 0 |
+| `ours` | FFD, FFD_v2, Adaptive_FFD, LPT | This repository's own heuristics |
+| `baseline_policies` | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly | The simple policies the papers compare against (`analysis.planned_pairs` tests each paper against its own) |
+| `offline_native` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut | Papers that solve this problem: an offline batch on a heterogeneous cluster of independent QPUs |
+| `online_adapted` | Qonductor, QOS, Ravi, Appel, DRLQ, QFOR | Online schedulers of the same cluster model, given the whole batch at t = 0 (outside the setting they were designed for) |
 
+The groups say how well an algorithm's paper fits the problem, not how well it performs.
 `run_experiments.py` refuses a matrix whose groups don't partition `defaults.algorithms`.
+
+`analysis.extra_groups` adds groups that are ranked the same way but may overlap the
+partition; a member is a group or an algorithm name. The matrix has one:
+`ours_vs_offline` = `ours` + `offline_native`, which ranks this repository's heuristics
+against the papers that solve the same problem in one critical-difference diagram (RQ1).
 
 The four learned algorithms need their trained models in `checkpoints/`:
 - FidelityGNN runs with `algorithm_params.FidelityGNN.predictor: gnn`, set in `defaults.scheduling`;
@@ -255,7 +261,8 @@ writes next to `runs.csv`:
   seeds and the mean, standard deviation and 95% confidence half-width of makespan,
   turnaround, waiting time, fidelity, utilization, cutting overhead, crosstalk exposure,
   scheduling latency, cutting time, setup time and success rate;
-- `ranks.csv`: per group (`all`, `baseline`, `tier1`, `tier2`), block and metric, the
+- `ranks.csv`: per group (`all`, the four `algorithm_groups` and the `analysis.extra_groups`),
+  block and metric, the
   Friedman p-value across the group's algorithms and each algorithm's average rank
   (1 = best), the inputs to the critical-difference diagrams;
 - `group_ranks.csv`: per group and metric, each algorithm's rank averaged over all blocks.
@@ -277,7 +284,7 @@ instances (scenario x benchmark x seed).
 
 | Output | Paper | Content |
 |---|---|---|
-| `cd.csv`, `cd/<group>__<metric>.pdf` | RQ1, RQ4 | Friedman p, average ranks and Nemenyi CD per group x benchmark (`all` = pooled) x metric; critical-difference diagrams |
+| `cd.csv`, `cd/<group>__<metric>.pdf` | RQ1, RQ4 | Friedman p, average ranks and Nemenyi CD per group (including `analysis.extra_groups`) x benchmark (`all` = pooled) x metric; critical-difference diagrams |
 | `nemenyi.csv` | RQ1 | Pairwise Nemenyi p-values (pooled over benchmarks) |
 | `wilcoxon.csv` | RQ1, RQ2 | Planned pairs (`analysis.planned_pairs` in `matrix.yaml`): Wilcoxon signed-rank, Holm over the pairs of a metric, effect size r, wins/ties/losses; pooled and per benchmark |
 | `spearman.csv` | RQ2 | Fidelity against utilization, crosstalk exposure, cutting overhead, makespan: pooled over runs, and within each workload instance |
@@ -293,6 +300,8 @@ Every figure is written as PDF (for LaTeX) and PNG.
 Edit `matrix.yaml`; every key maps onto `SimulationConfig` (see `configs/default_batch.yaml`):
 
 - `algorithm_groups`: the analysis groups; they must partition `defaults.algorithms`;
+- `analysis.extra_groups`: further analysis groups, which may overlap (members are group or
+  algorithm names);
 - `defaults`: algorithms, shots, scheduling (including `algorithm_params`) and execution settings, timeout;
 - `machine_sets`, `scenarios`, `benchmarks` (`max_qubits: fit` caps jobs at the largest
   machine of the cluster);

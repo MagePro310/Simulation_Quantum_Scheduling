@@ -1,6 +1,6 @@
 # Scheduling algorithms
 
-Every algorithm the simulator ships, grouped by role, with the modelling choices made where its paper leaves something open. The developer template is in [`src/qsched/algorithms/README.md`](../src/qsched/algorithms/README.md); the analysis groups (`baseline`, `reference`, `tier1`, `tier2`) are defined in [`experiments/matrix.yaml`](../experiments/matrix.yaml).
+Every algorithm the simulator ships, grouped by role, with the modelling choices made where its paper leaves something open. The developer template is in [`src/qsched/algorithms/README.md`](../src/qsched/algorithms/README.md); the analysis groups (`ours`, `baseline_policies`, `offline_native`, `online_adapted`, and the overlapping `ours_vs_offline`) are defined in [`experiments/matrix.yaml`](../experiments/matrix.yaml).
 
 > Paths such as `pipeline/execution/orchestrator.py` are relative to `src/qsched/`;
 > paths that start with a top-level directory (`configs/`, `experiments/`, `checkpoints/`) are relative to the repository root.
@@ -57,9 +57,9 @@ subcircuit; `cut_jobs` then leaves the job whole. The parent's `cutting_context.
 
 ---
 
-## Baselines (`algorithms/baselines/`)
+## Ours (`algorithms/baselines/`)
 
-This repository's own heuristic baselines.
+This repository's own heuristics (analysis group `ours`).
 
 ### `FFD`
 - **Module**: `algorithms/baselines/ffd.py`
@@ -82,9 +82,9 @@ This repository's own heuristic baselines.
 
 ---
 
-## Tier 1: Offline Batch Cluster Schedulers
+## Offline-native: Offline Batch Cluster Schedulers
 
-Papers that schedule an offline batch across a heterogeneous cluster of independent QPUs.
+Papers that schedule an offline batch across a heterogeneous cluster of independent QPUs, the problem this simulator studies (analysis group `offline_native`).
 
 ### `QGroup`
 - **Module**: `algorithms/optimizers/qgroup.py` — Orenstein & Chaudhary, QCE 2024
@@ -153,9 +153,9 @@ Papers that schedule an offline batch across a heterogeneous cluster of independ
 
 ---
 
-## Tier 2: Online Cluster Schedulers
+## Online-adapted: Online Cluster Schedulers
 
-Online algorithms from the literature evaluated under the same cluster model (whole batch given at `t = 0`).
+Online algorithms from the literature evaluated under the same cluster model (whole batch given at `t = 0`), outside the arrival model they were designed for (analysis group `online_adapted`).
 
 ### `Qonductor`
 - **Module**: `algorithms/optimizers/qonductor.py` — Giortamis et al., SC 2025 (`arXiv:2408.04312`)
@@ -193,9 +193,9 @@ Online algorithms from the literature evaluated under the same cluster model (wh
 
 ---
 
-## Reference Policies (`algorithms/baselines/reference_policies.py` & `heuristics/cut_and_shoot.py`)
+## Baseline Policies (`algorithms/baselines/reference_policies.py` & `heuristics/cut_and_shoot.py`)
 
-Simple baselines the reimplemented papers compare against so `experiments/matrix.yaml`'s `analysis.planned_pairs` can test each paper's claims on identical workloads. All take jobs in arrival-then-input order, consider only fitting machines, use `estimators.processing_time`, break ties by input machine order, and (except `ParallelRoundRobin` and `QuCloudPlus`) run one job at a time per machine.
+Analysis group `baseline_policies`: simple baselines the reimplemented papers compare against so `experiments/matrix.yaml`'s `analysis.planned_pairs` can test each paper's claims on identical workloads. All take jobs in arrival-then-input order, consider only fitting machines, use `estimators.processing_time`, break ties by input machine order, and (except `ParallelRoundRobin` and `QuCloudPlus`) run one job at a time per machine.
 
 | Policy | Module | Rule |
 | --- | --- | --- |

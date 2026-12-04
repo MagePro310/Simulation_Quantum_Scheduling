@@ -22,29 +22,29 @@ One module per algorithm, grouped as in `experiments/matrix.yaml` (`algorithm_gr
 
 | Group | Module | Algorithm |
 | --- | --- | --- |
-| baseline | [`baselines/ffd.py`](baselines/ffd.py) | FFD: First Fit Decreasing bin packing |
-| baseline | [`baselines/ffd_v2.py`](baselines/ffd_v2.py) | FFD_v2: cut every eligible circuit up front, then FFD |
-| baseline | [`baselines/adaptive_ffd.py`](baselines/adaptive_ffd.py) | Adaptive_FFD: cut only to fill a bin's slack |
-| baseline | [`baselines/lpt.py`](baselines/lpt.py) | LPT: longest job first, no multi-programming |
-| reference | [`baselines/reference_policies.py`](baselines/reference_policies.py) | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus |
-| reference | [`heuristics/cut_and_shoot.py`](heuristics/cut_and_shoot.py) | Vanilla, CutOnly, ShotwiseOnly (Cut&Shoot's baselines) |
-| tier1 | [`optimizers/qgroup.py`](optimizers/qgroup.py) | QGroup: grouping + MILP (Orenstein & Chaudhary, QCE 2024) |
-| tier1 | [`optimizers/quflex.py`](optimizers/quflex.py) | QuFlex: QGroup + adaptive cutting (Kulkarni et al., SCI 2025) |
-| tier1 | [`optimizers/milq.py`](optimizers/milq.py) | MILQ: time-indexed MILP for makespan (Seitz et al., arXiv:2311.17490) |
-| tier1 | [`optimizers/scim_milq_meta.py`](optimizers/scim_milq_meta.py) | SCIM_MILQ_Meta: scatter search (Seitz et al., QCE 2024) |
-| tier1 | [`learned/scim_milq_rl.py`](learned/scim_milq_rl.py) | SCIM_MILQ_RL: PPO agent of SCIM MILQ (needs a checkpoint) |
-| tier1 | [`optimizers/qcoem.py`](optimizers/qcoem.py) | QCOEM: NSGA-II/III + AASF selection (Pham et al., arXiv:2607.25358) |
-| tier1 | [`heuristics/resource_aware.py`](heuristics/resource_aware.py) | ResourceAware: intact / cut-on-one / cut-across plans (Howe et al., arXiv:2610.30482) |
-| tier1 | [`learned/fidelity_gnn.py`](learned/fidelity_gnn.py) | FidelityGNN: predicted fidelity vs load share (Fulginiti et al., arXiv:2609.09980) |
-| tier1 | [`heuristics/cut_and_shoot.py`](heuristics/cut_and_shoot.py) | CutAndShoot: cutting + shot distribution (Bisicchia et al., IEEE TQE 2026) |
-| tier1 | [`optimizers/notads.py`](optimizers/notads.py) | NoTaDS: cut + ILP placement (Bhoumik et al., arXiv:2309.06005) |
-| tier1 | [`heuristics/fitcut.py`](heuristics/fitcut.py) | FitCut: community-based wire cutting (Kan et al., QCE 2024) |
-| tier2 | [`optimizers/qonductor.py`](optimizers/qonductor.py) | Qonductor: NSGA-II fidelity vs JCT (Giortamis et al., SC 2025) |
-| tier2 | [`heuristics/qos.py`](heuristics/qos.py) | QOS: estimator, multi-programmer, scheduler (Giortamis et al., OSDI 2025) |
-| tier2 | [`heuristics/ravi.py`](heuristics/ravi.py) | Ravi: fidelity vs queue-time utility (Ravi et al., QCE 2021) |
-| tier2 | [`heuristics/appel.py`](heuristics/appel.py) | Appel: predicted ESP filter + earliest completion (arXiv:2611.27927) |
-| tier2 | [`learned/drlq.py`](learned/drlq.py) | DRLQ: Rainbow DQN placement (Nguyen et al., IEEE CLOUD 2024; needs a checkpoint) |
-| tier2 | [`learned/qfor.py`](learned/qfor.py) | QFOR: PPO, fidelity vs time reward (Nguyen et al., ACM TQC 2026; needs a checkpoint) |
+| ours | [`baselines/ffd.py`](baselines/ffd.py) | FFD: First Fit Decreasing bin packing |
+| ours | [`baselines/ffd_v2.py`](baselines/ffd_v2.py) | FFD_v2: cut every eligible circuit up front, then FFD |
+| ours | [`baselines/adaptive_ffd.py`](baselines/adaptive_ffd.py) | Adaptive_FFD: cut only to fill a bin's slack |
+| ours | [`baselines/lpt.py`](baselines/lpt.py) | LPT: longest job first, no multi-programming |
+| baseline_policies | [`baselines/reference_policies.py`](baselines/reference_policies.py) | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus |
+| baseline_policies | [`heuristics/cut_and_shoot.py`](heuristics/cut_and_shoot.py) | Vanilla, CutOnly, ShotwiseOnly (Cut&Shoot's baselines) |
+| offline_native | [`optimizers/qgroup.py`](optimizers/qgroup.py) | QGroup: grouping + MILP (Orenstein & Chaudhary, QCE 2024) |
+| offline_native | [`optimizers/quflex.py`](optimizers/quflex.py) | QuFlex: QGroup + adaptive cutting (Kulkarni et al., SCI 2025) |
+| offline_native | [`optimizers/milq.py`](optimizers/milq.py) | MILQ: time-indexed MILP for makespan (Seitz et al., arXiv:2311.17490) |
+| offline_native | [`optimizers/scim_milq_meta.py`](optimizers/scim_milq_meta.py) | SCIM_MILQ_Meta: scatter search (Seitz et al., QCE 2024) |
+| offline_native | [`learned/scim_milq_rl.py`](learned/scim_milq_rl.py) | SCIM_MILQ_RL: PPO agent of SCIM MILQ (needs a checkpoint) |
+| offline_native | [`optimizers/qcoem.py`](optimizers/qcoem.py) | QCOEM: NSGA-II/III + AASF selection (Pham et al., arXiv:2607.25358) |
+| offline_native | [`heuristics/resource_aware.py`](heuristics/resource_aware.py) | ResourceAware: intact / cut-on-one / cut-across plans (Howe et al., arXiv:2610.30482) |
+| offline_native | [`learned/fidelity_gnn.py`](learned/fidelity_gnn.py) | FidelityGNN: predicted fidelity vs load share (Fulginiti et al., arXiv:2609.09980) |
+| offline_native | [`heuristics/cut_and_shoot.py`](heuristics/cut_and_shoot.py) | CutAndShoot: cutting + shot distribution (Bisicchia et al., IEEE TQE 2026) |
+| offline_native | [`optimizers/notads.py`](optimizers/notads.py) | NoTaDS: cut + ILP placement (Bhoumik et al., arXiv:2309.06005) |
+| offline_native | [`heuristics/fitcut.py`](heuristics/fitcut.py) | FitCut: community-based wire cutting (Kan et al., QCE 2024) |
+| online_adapted | [`optimizers/qonductor.py`](optimizers/qonductor.py) | Qonductor: NSGA-II fidelity vs JCT (Giortamis et al., SC 2025) |
+| online_adapted | [`heuristics/qos.py`](heuristics/qos.py) | QOS: estimator, multi-programmer, scheduler (Giortamis et al., OSDI 2025) |
+| online_adapted | [`heuristics/ravi.py`](heuristics/ravi.py) | Ravi: fidelity vs queue-time utility (Ravi et al., QCE 2021) |
+| online_adapted | [`heuristics/appel.py`](heuristics/appel.py) | Appel: predicted ESP filter + earliest completion (arXiv:2611.27927) |
+| online_adapted | [`learned/drlq.py`](learned/drlq.py) | DRLQ: Rainbow DQN placement (Nguyen et al., IEEE CLOUD 2024; needs a checkpoint) |
+| online_adapted | [`learned/qfor.py`](learned/qfor.py) | QFOR: PPO, fidelity vs time reward (Nguyen et al., ACM TQC 2026; needs a checkpoint) |
 
 Trained checkpoints live in [`checkpoints/`](../../../checkpoints/) at the repository root; see
 [`docs/algorithms.md`](../../../docs/algorithms.md) for each algorithm's modelling choices.

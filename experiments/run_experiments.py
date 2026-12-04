@@ -81,7 +81,10 @@ def _scenarios(experiment: dict, matrix: dict) -> list[tuple[str, dict]]:
 
 
 def check_groups(matrix: dict) -> None:
-    """algorithm_groups must partition defaults.algorithms (summarize.py ranks by group)."""
+    """algorithm_groups must partition defaults.algorithms (summarize.py ranks by group).
+
+    analysis.extra_groups may overlap them, but needs new names and known members.
+    """
     groups = matrix.get("algorithm_groups") or {}
     if not groups:
         return
@@ -93,6 +96,17 @@ def check_groups(matrix: dict) -> None:
         raise ValueError(
             f"algorithm_groups must partition defaults.algorithms: in several groups {duplicates}, "
             f"in no group {missing}, not in defaults {extra}"
+        )
+    extra_groups = (matrix.get("analysis") or {}).get("extra_groups") or {}
+    clashes = sorted(set(extra_groups) & (set(groups) | {"all"}))
+    unknown = sorted({
+        m for members in extra_groups.values() for m in members
+        if m not in groups and m not in matrix["defaults"]["algorithms"]
+    })
+    if clashes or unknown:
+        raise ValueError(
+            f"analysis.extra_groups: names already used {clashes}, "
+            f"members that are neither a group nor an algorithm {unknown}"
         )
 
 

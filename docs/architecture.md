@@ -246,7 +246,7 @@ reconstruction handler, and reporter (protocols in `pipeline/execution/interface
 
 | File | Role |
 | --- | --- |
-| `matrix.yaml` | 32 algorithms in `algorithm_groups` baseline / reference / tier1 / tier2 (which must partition `defaults.algorithms`); scenarios S1-S4, machine sets, circuit families, suites `smoke` / `local` / `full` |
+| `matrix.yaml` | 32 algorithms in `algorithm_groups` ours / baseline_policies / offline_native / online_adapted (which must partition `defaults.algorithms`), plus the overlapping `analysis.extra_groups` (`ours_vs_offline`); scenarios S1-S4, machine sets, circuit families, suites `smoke` / `local` / `full` |
 | `run_experiments.py` | one process per run with a hard timeout, parallel `--workers`, resumes from `runs.csv` |
 | `run_one.py` | one run; draws the Gantt chart only with `--gantt` (`run_experiments.py --gantt`), so experiment runs never touch `results/charts/` |
 | `summarize.py` | means, 95% CIs, Friedman tests and average ranks overall and per group (`ranks.csv`, `group_ranks.csv`) |

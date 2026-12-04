@@ -29,7 +29,6 @@ from pathlib import Path
 from analysis_plots import LABELS, draw_cd, run_gantt, run_pareto, run_scaling
 from analysis_stats import (
     DEFAULT_PAIRS,
-    MATRIX,
     TEST_METRICS,
     algorithm_order,
     build_metric_table,
@@ -43,7 +42,7 @@ from analysis_stats import (
     run_wilcoxon,
     vary_experiments,
 )
-from summarize import METRICS, load, load_groups
+from summarize import METRICS, groups_for, load
 
 DEFAULT_GANTT = {
     "scenario": "S2",
@@ -145,11 +144,8 @@ def main() -> int:
         print("No successful runs in", args.csv)
         return 1
     matrix, settings = load_matrices(args.csv, args.matrix)
-    groups = (
-        load_groups(args.matrix)
-        if args.matrix
-        else (load_groups(args.csv.parent / "matrix.yaml") or load_groups(MATRIX))
-    )
+    groups = groups_for(args.csv, args.matrix)  # the partition: order, colours, Pareto
+    rank_groups = groups_for(args.csv, args.matrix, extra=True)  # plus analysis.extra_groups: CD
     analysis = settings.get("analysis") or {}
     out = args.out or args.csv.parent / "analysis"
     out.mkdir(parents=True, exist_ok=True)
@@ -160,7 +156,7 @@ def main() -> int:
     print(f"{len(rows)} successful runs; main experiment(s): {', '.join(main_names) or 'none'}")
 
     cd_records, nemenyi_records, figures = _run_cd_and_nemenyi(
-        main_rows, order, groups, args.alpha, out, not args.no_figures
+        main_rows, order, rank_groups, args.alpha, out, not args.no_figures
     )
     _write(out / "cd.csv", cd_records)
     _write(out / "nemenyi.csv", nemenyi_records)

@@ -5,7 +5,8 @@ Writes next to the CSV:
 - summary.csv: per experiment x scenario x benchmark x factors x algorithm, the number
   of seeds and mean, standard deviation and 95% confidence half-width of each metric,
   plus the success rate (succeeded jobs / submitted jobs).
-- ranks.csv: per algorithm group (matrix.yaml's algorithm_groups, plus "all"), block
+- ranks.csv: per algorithm group (matrix.yaml's algorithm_groups and analysis.extra_groups,
+  plus "all"), block
   (experiment x scenario x benchmark x factors) and metric, the Friedman test across the
   group's algorithms over the seeds every one of them completed, and each algorithm's
   average rank (1 = best), as used for critical-difference diagrams.
@@ -101,10 +102,33 @@ def summarize(rows: list[dict]) -> list[dict]:
     return out
 
 
-def load_groups(path: Path | None) -> dict[str, list[str]]:
+def load_groups(path: Path | None, *, extra: bool = False) -> dict[str, list[str]]:
+    """algorithm_groups of a matrix (a partition); with extra, analysis.extra_groups after them."""
     if path is None or not path.is_file():
         return {}
-    return dict(yaml.safe_load(path.read_text(encoding="utf-8")).get("algorithm_groups") or {})
+    matrix = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    groups = dict(matrix.get("algorithm_groups") or {})
+    if extra:
+        groups.update(expand_extra_groups(groups, (matrix.get("analysis") or {}).get("extra_groups")))
+    return groups
+
+
+def expand_extra_groups(groups: dict[str, list[str]], extra: dict | None) -> dict[str, list[str]]:
+    """Each extra group's algorithms; a member naming a group of algorithm_groups stands for its algorithms."""
+    out = {}
+    for name, members in (extra or {}).items():
+        algorithms: list[str] = []
+        for member in members:
+            algorithms += [a for a in groups.get(member, [member]) if a not in algorithms]
+        out[name] = algorithms
+    return out
+
+
+def groups_for(csv_path: Path, override: Path | None, *, extra: bool = False) -> dict[str, list[str]]:
+    """Groups of the matrix the runs used (the copy next to the CSV), else experiments/matrix.yaml."""
+    if override:
+        return load_groups(override, extra=extra)
+    return load_groups(csv_path.parent / "matrix.yaml", extra=extra) or load_groups(MATRIX, extra=extra)
 
 
 def rank(rows: list[dict], groups: dict[str, list[str]] | None = None) -> list[dict]:
@@ -180,7 +204,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("csv", type=Path)
     parser.add_argument("--matrix", type=Path, default=None,
-                        help="matrix.yaml with algorithm_groups (default: the copy next to the CSV, else experiments/)")
+                        help="matrix.yaml with algorithm_groups and analysis.extra_groups "
+                             "(default: the copy next to the CSV, else experiments/)")
     args = parser.parse_args()
 
     rows = load(args.csv)
@@ -188,7 +213,7 @@ def main() -> int:
         print("No successful runs in", args.csv)
         return 1
     # the matrix the runs used (run_experiments.py copies it), else the current one
-    groups = load_groups(args.matrix) if args.matrix else (load_groups(args.csv.parent / "matrix.yaml") or load_groups(MATRIX))
+    groups = groups_for(args.csv, args.matrix, extra=True)
     summary = summarize(rows)
     ranks = rank(rows, groups)
     combined = group_ranks(ranks)

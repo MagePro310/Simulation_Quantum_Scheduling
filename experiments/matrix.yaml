@@ -13,20 +13,25 @@
 # ====================================================================
 
 # Algorithm groups for the analysis (summarize.py ranks each group and all together).
-# baseline: this repository's own heuristics. reference: the simple policies the papers compare
-# against (src/qsched/algorithms/baselines/reference_policies.py). tier1: papers that schedule an offline
-# batch on a heterogeneous cluster of independent QPUs (D1 = T or W, D2 = C in tab:lit;
-# a W paper schedules each window or round as such a batch).
-# tier2: online schedulers of the same cluster model, given the whole batch at t = 0.
-# Their union must equal defaults.algorithms (run_experiments.py checks it).
+# ours: this repository's own heuristics. baseline_policies: the simple policies the papers
+# compare against (src/qsched/algorithms/baselines/reference_policies.py). offline_native: papers
+# that solve this problem, an offline batch on a heterogeneous cluster of independent QPUs
+# (D1 = T or W, D2 = C in tab:lit; a W paper schedules each window or round as such a batch).
+# online_adapted: online schedulers of the same cluster model, given the whole batch at t = 0.
+# The groups must partition defaults.algorithms (run_experiments.py checks it);
+# analysis.extra_groups adds overlapping groups
 algorithm_groups:
-  baseline: [FFD, FFD_v2, Adaptive_FFD, LPT]
-  reference: [Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly]
-  tier1: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut]
-  tier2: [Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
+  ours: [FFD, FFD_v2, Adaptive_FFD, LPT]
+  baseline_policies: [Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly]
+  offline_native: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut]
+  online_adapted: [Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
 
 # Settings for analyze.py (statistical tests and figures; no effect on the runs)
 analysis:
+  extra_groups:             # ranked like algorithm_groups but may overlap them; members are group
+                            # or algorithm names (summarize.py, analyze.py)
+    ours_vs_offline: [ours, offline_native]   # RQ1: this repository's heuristics against the papers
+                                              # that solve the same problem
   planned_pairs:            # Wilcoxon signed-rank + Holm: each method against what it extends and
                             # against the baselines its own paper compares with
     - [Adaptive_FFD, FFD]   # ours: cutting to fill a bin's slack

@@ -34,10 +34,10 @@ LABELS = {
 
 TEXT, TEXT_2, GRID, SURFACE = "#191919", "#666666", "#e5e5e5", "#ffffff"
 GROUP_STYLE = {
-    "baseline": ("#257de0", "o"),
-    "tier1": ("#f47230", "s"),
-    "tier2": ("#00b894", "^"),
-    "reference": ("#8c8c8c", "D"),
+    "ours": ("#257de0", "o"),
+    "offline_native": ("#f47230", "s"),
+    "online_adapted": ("#00b894", "^"),
+    "baseline_policies": ("#8c8c8c", "D"),
 }
 OTHER_STYLE = ("#666666", "D")
 SEQUENTIAL = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
