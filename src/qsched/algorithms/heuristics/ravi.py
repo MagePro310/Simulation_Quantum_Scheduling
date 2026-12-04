@@ -109,10 +109,12 @@ class Ravi:
         return scheduler_job
 
     @staticmethod
-    def _estimate(name, job, machines) -> dict[str, tuple[float, float]]:
+    def _estimate(
+        name: str, job: SchedulerJobInfo, machines: dict[str, MachineCharacteristic]
+    ) -> dict[str, tuple[float, float]]:
         """(predicted fidelity, run seconds) on every machine the job fits."""
         info = job.job_info
-        options = {}
+        options: dict[str, tuple[float, float]] = {}
         for machine_name, machine in machines.items():
             if not fits(info, machine):
                 continue

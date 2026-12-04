@@ -620,7 +620,7 @@ def qgroup(
 _UNCALIBRATED_LAYER_TIME = 1e-7
 
 
-def _workload_segments(schedule: QGroupSchedule) -> list[tuple[list[int], list[int]]]:
+def _workload_segments(schedule: QGroupSchedule) -> list[tuple[list[int], int]]:
     """Split a schedule into its workloads: maximal runs of bins with the same job set.
 
     Returns (job indices, bin count per job index) per workload, in time order. Every

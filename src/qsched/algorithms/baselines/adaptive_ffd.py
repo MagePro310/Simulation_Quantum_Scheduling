@@ -144,6 +144,8 @@ class Adaptive_FFD(FFD):
         best = max(candidates, key=lambda b: b.remaining_qubits)
         slack = best.remaining_qubits
         plan = SchedulingCutterHelper.estimate_cut(s_job, [slack, required_qubits - slack])
+        if plan is None:
+            return None
         if SchedulingCutterHelper.within_budget(plan) and plan.overhead <= self.max_overhead_threshold:
             return best
         return None

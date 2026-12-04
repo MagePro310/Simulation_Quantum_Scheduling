@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import math
 import random
+from typing import Any
 
 from qsched.algorithms.common import arrival_order, merge_dependencies, queue_one_at_a_time
 from qsched.algorithms.estimators import (
@@ -60,8 +61,8 @@ def fitting_machines(name: str, job: SchedulerJobInfo, machines: dict[str, Machi
 class Greedy:
     """Earliest-free fitting machine, FIFO, one job at a time per machine."""
 
-    def __init__(self):
-        self.decisions: dict[str, dict] = {}
+    def __init__(self) -> None:
+        self.decisions: dict[str, dict[str, Any]] = {}
 
     def execute(
         self,
@@ -90,7 +91,7 @@ class Greedy:
 class Random:
     """Uniformly random fitting machine, FIFO, one job at a time per machine."""
 
-    def __init__(self, seed: int = 0):
+    def __init__(self, seed: int = 0) -> None:
         self.seed = int(seed)
 
     def execute(
@@ -114,13 +115,13 @@ class Random:
 class RoundRobin:
     """Machines in cyclic order; a job skips machines it doesn't fit (FidelityGNN's w = 0 rule)."""
 
-    def execute(self, scheduler_job, machines):
+    def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
         """Send each job, in arrival order, to the next machine in turn that it fits."""
         if not scheduler_job:
             return scheduler_job
         order = list(machines)
         pointer = 0
-        assignment = {}
+        assignment: dict[str, str] = {}
         for name in arrival_order(scheduler_job):
             fitting = set(fitting_machines(name, scheduler_job[name], machines, "RoundRobin"))
             for step in range(len(order)):
@@ -141,7 +142,7 @@ class _DeviceRanking:
     def score(self, machine: MachineCharacteristic) -> float:   # lower is better
         raise NotImplementedError
 
-    def execute(self, scheduler_job, machines):
+    def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
         if not scheduler_job:
             return scheduler_job
         position = {m: i for i, m in enumerate(machines)}
@@ -178,7 +179,7 @@ class SEF(_DeviceRanking):
 
     name = "SEF"
 
-    def score(self, machine):
+    def score(self, machine: MachineCharacteristic) -> float:
         """Mean calibrated gate error of the machine (lower ranks first)."""
         return device_gate_mean(machine, "error")
 
@@ -189,7 +190,7 @@ class FDF(_DeviceRanking):
 
     name = "FDF"
 
-    def score(self, machine):
+    def score(self, machine: MachineCharacteristic) -> float:
         """Mean calibrated gate duration of the machine (lower ranks first)."""
         return device_gate_mean(machine, "duration")
 
@@ -199,15 +200,15 @@ class BestFidelity:
     """Each job to the machine where its compiled circuit has the highest success
     probability (product of 1 - calibrated error, readout included), ignoring load."""
 
-    def __init__(self):
-        self.decisions: dict[str, dict] = {}
+    def __init__(self) -> None:
+        self.decisions: dict[str, dict[str, Any]] = {}
 
-    def execute(self, scheduler_job, machines):
+    def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
         """Send each job to the fitting machine with its highest estimated fidelity, ignoring load."""
         if not scheduler_job:
             return scheduler_job
         position = {m: i for i, m in enumerate(machines)}
-        assignment = {}
+        assignment: dict[str, str] = {}
         self.decisions = {}
         for name in arrival_order(scheduler_job):
             info = scheduler_job[name].job_info
@@ -234,13 +235,13 @@ class ParallelRoundRobin:
     as long as its longest job, and each batch waits for the previous one on its machine.
     """
 
-    def __init__(self, utilization_limit: float = 0.75):
+    def __init__(self, utilization_limit: float = 0.75) -> None:
         if not 0 < utilization_limit <= 1:
             raise ValueError(f"utilization_limit must be in (0, 1], got {utilization_limit}.")
         self.utilization_limit = float(utilization_limit)
         self.batches: list[tuple[str, list[str]]] = []
 
-    def execute(self, scheduler_job, machines):
+    def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
         """Fill the next idle machine with queued jobs up to the qubit limit, batch by batch."""
         if not scheduler_job:
             return scheduler_job
@@ -265,15 +266,18 @@ class ParallelRoundRobin:
         self._apply(scheduler_job, order)
         return scheduler_job
 
-    def _batch(self, queue, machine, scheduler_job, machines, limit) -> list[str]:
+    def _batch(
+        self, queue: list[str], machine: str, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic], limit: int
+    ) -> list[str]:
         """Every queued job (in order) that still fits within `limit` qubits; a job wider
         than the limit runs alone when it heads the batch."""
-        batch, used = [], 0
+        batch: list[str] = []
+        used = 0
         for name in queue:
             info = scheduler_job[name].job_info
             if not fits(info, machines[machine]):
                 continue
-            width = info.num_qubits
+            width = info.width
             if not batch and width > limit:
                 return [name]
             if used + width <= limit:
@@ -281,9 +285,9 @@ class ParallelRoundRobin:
                 used += width
         return batch
 
-    def _apply(self, scheduler_job, order) -> None:
+    def _apply(self, scheduler_job: dict[str, SchedulerJobInfo], order: list[str]) -> None:
         """Each batch waits for the previous batch on its machine; its jobs run together."""
-        previous: dict[str, list] = {m: [] for m in order}
+        previous: dict[str, list[JobInfo]] = {m: [] for m in order}
         dispatch = {m: 0 for m in order}
         for machine, batch in self.batches:
             for name in batch:
@@ -315,7 +319,7 @@ class QuCloudPlus(ParallelRoundRobin):
     50 is the queue window QGroup's simulation gives every scheduler.
     """
 
-    def __init__(self, epsilon: float = 0.15, utilization_limit: float = 0.75, window: int = 50):
+    def __init__(self, epsilon: float = 0.15, utilization_limit: float = 0.75, window: int = 50) -> None:
         super().__init__(utilization_limit=utilization_limit)
         if not 0 <= epsilon <= 1:
             raise ValueError(f"epsilon must be in [0, 1], got {epsilon}.")
@@ -325,22 +329,24 @@ class QuCloudPlus(ParallelRoundRobin):
         self.window = int(window)
         self._separate: dict[tuple[str, str], float] = {}
 
-    def execute(self, scheduler_job, machines):
+    def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
         """ParallelRoundRobin with QuCloud+'s fitness and EPST-loss rules for building each batch."""
         self._separate = {}
         return super().execute(scheduler_job, machines)
 
-    def _batch(self, queue, machine, scheduler_job, machines, limit) -> list[str]:
+    def _batch(
+        self, queue: list[str], machine: str, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic], limit: int
+    ) -> list[str]:
         fitting = [n for n in queue if fits(scheduler_job[n].job_info, machines[machine])]
         if not fitting:
             return []
         first = fitting[0]
-        width = {n: scheduler_job[n].job_info.num_qubits for n in fitting}
+        width = {n: scheduler_job[n].job_info.width for n in fitting}
         if width[first] > limit:
             return [first]
         depth = {n: representative_circuit(scheduler_job[n].job_info).depth() for n in fitting}
 
-        def fitness(name):
+        def fitness(name: str) -> float:
             return 1.0 / (width[name] * (1.0 / (1.0 + math.exp(-abs(depth[name] - depth[first])))))
 
         candidates = [n for n in fitting[1:1 + self.window] if width[first] + width[n] <= limit]
@@ -354,7 +360,7 @@ class QuCloudPlus(ParallelRoundRobin):
                 workload, used = trial, used + width[candidate]
         return workload
 
-    def _within_epsilon(self, names, machine, scheduler_job, machines) -> bool:
+    def _within_epsilon(self, names: list[str], machine: str, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> bool:
         target = machines[machine]
         if not is_calibrated(target):
             return True

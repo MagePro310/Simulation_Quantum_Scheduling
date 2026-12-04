@@ -43,6 +43,7 @@ Notation in the code (`execute`):
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from qsched.algorithms.common import queue_one_at_a_time
 from qsched.algorithms.estimators import (
@@ -54,6 +55,9 @@ from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.paths import CHECKPOINTS_DIR
+
+if TYPE_CHECKING:  # imported lazily at run time: it loads torch
+    from qsched.algorithms.learned.ml.fidelity_gnn import FidelityPredictor
 
 PREDICTORS = ("exact", "gnn")
 DEFAULT_MODEL_PATH = CHECKPOINTS_DIR / "FidelityGNN" / "model.pt"
@@ -73,7 +77,7 @@ class FidelityGNN:
         self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
         self.predictions: dict[str, dict[str, float]] = {}
         self.assignment: dict[str, str] = {}
-        self._model = None  # FidelityPredictor, loaded by prepare()
+        self._model: FidelityPredictor | None = None  # loaded by prepare()
 
     def prepare(self, machines: dict[str, MachineCharacteristic] | None = None) -> None:
         """Load the GNN (and torch) before scheduling starts when it will be used; the
@@ -146,6 +150,8 @@ class FidelityGNN:
         if self.predictor == "gnn":
             self.prepare(machines)
             model = self._model
+            if model is None:
+                raise RuntimeError("FidelityGNN: prepare() did not load the GNN model.")
             missing = sorted(set(machines) - set(model.device_names))
             if missing:
                 raise ValueError(f"FidelityGNN: the model at '{self.model_path}' was not trained for {missing}.")

@@ -98,8 +98,6 @@ class ReconstructionHandler:
     ) -> None:
         """Propagate a finished job: merge shot shards, then reconstruct cut parents."""
         info = result.job_info
-        if info is None:
-            return
 
         # A shot shard: once every shard is done, the logical job gets a merged result
         if info.shot_parent is not None:
@@ -175,7 +173,7 @@ class ReconstructionHandler:
             p_start = min((r.start_time for r in child_results if r.start_time is not None), default=0.0)
             p_end = max((r.end_time for r in child_results if r.end_time is not None), default=0.0)
             p_duration = merged_busy_time(_leaf_results(child_results, results))
-            overhead = getattr(parent_job, "cutting_overhead", 0.0)
+            overhead = parent_job.cutting_overhead
 
             results[parent_name] = ExecutionResult(
                 job_info=parent_job,
@@ -209,7 +207,7 @@ class ReconstructionHandler:
                 fidelity=0.0,
                 status=JobStatus.FAILED,
                 error_reason=f"Circuit reconstruction failed: {e}",
-                cutting_overhead=getattr(parent_job, "cutting_overhead", 0.0),
+                cutting_overhead=parent_job.cutting_overhead,
             )
 
     @staticmethod

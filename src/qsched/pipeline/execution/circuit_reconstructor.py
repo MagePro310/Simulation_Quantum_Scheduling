@@ -97,7 +97,8 @@ def _probabilities_from_z_expectations(
     """P(x) = 2^-n * sum_s (-1)^(x.s) <Z^s>, clipped at 0 and renormalised.
 
     Quasi-probability sampling noise can make some P(x) negative; those are clipped.
-    Bitstrings are written with qubit 0 leftmost, as the Z strings are.
+    Bitstrings are written with qubit 0 rightmost, as the Z strings are (Qiskit's
+    Pauli label order), which is what project_to_clbits expects.
     """
     bitstrings = [bin(i)[2:].zfill(num_qubits) for i in range(2**num_qubits)]
 

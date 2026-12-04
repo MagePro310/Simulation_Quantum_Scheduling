@@ -70,6 +70,7 @@ from __future__ import annotations
 import itertools
 import math
 from dataclasses import dataclass, field
+from typing import Any
 
 from qsched.algorithms.common import queue_batches
 from qsched.algorithms.estimators import (
@@ -89,6 +90,9 @@ from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCu
 
 # Fields cutting writes on the parent job (cutter_pipeline.py)
 _CUT_FIELDS = ("cutting_overhead", "cutting_context", "children_jobs")
+
+# The subcircuits of a job, its cut count, and the subcircuits if they were cut here
+_Partition = tuple[dict[str, SchedulerJobInfo] | None, int, dict[str, SchedulerJobInfo] | None]
 
 
 @dataclass
@@ -110,7 +114,7 @@ class _Plan:
 class _Timeline:
     """Batch slots per QPU, in execution order."""
 
-    def __init__(self, machines: dict[str, MachineCharacteristic]):
+    def __init__(self, machines: dict[str, MachineCharacteristic]) -> None:
         self.capacity = {name: m.capacity for name, m in machines.items()}
         self.slots: dict[str, list[_Slot]] = {name: [] for name in machines}
 
@@ -156,7 +160,7 @@ class ResourceAware:
         w_qual: float = 0.01,
         top_k: int = 3,
         allow_cutting: bool = True,
-    ):
+    ) -> None:
         self.w_T, self.w_F, self.w_C, self.w_Q = float(w_T), float(w_F), float(w_C), float(w_Q)
         self.delta_F, self.delta_w, self.delta_C = float(delta_F), float(delta_w), float(delta_C)
         self.w_qual = float(w_qual)
@@ -176,7 +180,7 @@ class ResourceAware:
             return scheduler_job
         self._machines = machines
         self._estimate_cache: dict[tuple[int, str], tuple[float, float, float]] = {}
-        self._uncut_state: dict[str, dict] = {}
+        self._uncut_state: dict[str, dict[str, Any]] = {}
         self._errors = {
             name: mean_gate_errors(m.quantum_machine.target) if is_calibrated(m) else (0.0, 0.0)
             for name, m in machines.items()
@@ -202,13 +206,13 @@ class ResourceAware:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _units(scheduler_job):
+    def _units(scheduler_job: dict[str, SchedulerJobInfo]) -> list[tuple[str, dict[str, SchedulerJobInfo]]]:
         """Jobs in FIFO order; subcircuits of one cut parent form one unit."""
         units: dict[str, dict[str, SchedulerJobInfo]] = {}
         arrival: dict[str, tuple[float, int]] = {}
         for index, (name, job) in enumerate(scheduler_job.items()):
             parent = job.job_info.parent_job
-            key = parent.job_name if parent is not None else name
+            key = (parent.job_name or name) if parent is not None else name
             units.setdefault(key, {})[name] = job
             arrival.setdefault(key, (job.job_info.arrival_time or 0.0, index))
         return sorted(units.items(), key=lambda item: arrival[item[0]])
@@ -245,14 +249,14 @@ class ResourceAware:
 
         pieces, cuts, children = self._partition(unit, members, whole)
         if pieces is not None:
-            candidates += self._plans_b(unit, pieces, timeline, cuts, children)
-            candidates += self._plans_c(unit, pieces, timeline, cuts, children)
+            candidates += self._plans_b(pieces, timeline, cuts, children)
+            candidates += self._plans_c(pieces, timeline, cuts, children)
 
         if not candidates:
             raise ValueError(f"ResourceAware: no feasible plan for job '{unit}'.")
         return min(candidates, key=lambda plan: plan.score)
 
-    def _plans_a(self, unit, members, timeline: _Timeline) -> list[_Plan]:
+    def _plans_a(self, unit: str, members: dict[str, SchedulerJobInfo], timeline: _Timeline) -> list[_Plan]:
         """Plan A on every QPU the uncut job fits."""
         info = members[unit].job_info
         return [
@@ -260,18 +264,22 @@ class ResourceAware:
             for q in self._machines if fits(info, self._machines[q])
         ]
 
-    def _plans_b(self, unit, pieces, timeline: _Timeline, cuts, children) -> list[_Plan]:
+    def _plans_b(
+        self, pieces: dict[str, SchedulerJobInfo], timeline: _Timeline, cuts: int, children: dict[str, SchedulerJobInfo] | None
+    ) -> list[_Plan]:
         """Plan B on every QPU all the pieces fit, run one after another."""
-        plans = []
+        plans: list[_Plan] = []
         for q in self._machines:
             if all(fits(pieces[n].job_info, self._machines[q]) for n in pieces):
                 placement = [(n, q) for n in pieces]
                 plans.append(self._score("B", placement, pieces, timeline, cuts, children))
         return plans
 
-    def _plans_c(self, unit, pieces, timeline: _Timeline, cuts, children) -> list[_Plan]:
+    def _plans_c(
+        self, pieces: dict[str, SchedulerJobInfo], timeline: _Timeline, cuts: int, children: dict[str, SchedulerJobInfo] | None
+    ) -> list[_Plan]:
         """Plan C on every subset (2 or more) of the top-k QPUs by availability (Alg. 1 placement)."""
-        plans = []
+        plans: list[_Plan] = []
         ranked = sorted(self._machines, key=timeline.available_at)[: self.top_k]
         for size in range(2, len(ranked) + 1):
             for subset in itertools.combinations(ranked, size):
@@ -280,13 +288,13 @@ class ResourceAware:
                     plans.append(self._score("C", placement, pieces, timeline, cuts, children))
         return plans
 
-    def _partition(self, unit, members, whole):
+    def _partition(self, unit: str, members: dict[str, SchedulerJobInfo], whole: bool) -> _Partition:
         """Subcircuits of the job, its cut count, and the new subcircuits if it was cut here."""
         if not whole:  # already cut by PreSchedulePhase
             info = next(iter(members.values())).job_info
             parent = info.parent_job
-            context = getattr(parent, "cutting_context", None) if parent is not None else None
-            if context is not None and getattr(context, "num_cuts", 0):
+            context = parent.cutting_context if parent is not None else None
+            if context is not None and context.num_cuts:
                 return members, context.num_cuts, None   # exact, also for wire cuts (overhead 16)
             overhead = parent.cutting_overhead if parent is not None else 0.0
             return members, self._cuts_from_overhead(overhead), None
@@ -301,7 +309,7 @@ class ResourceAware:
         return children, plan.num_cuts, children
 
     @staticmethod
-    def _restore(info: JobInfo, state: dict) -> None:
+    def _restore(info: JobInfo, state: dict[str, Any]) -> None:
         """Undo what cutting wrote on a job that runs intact after all (plan A)."""
         for name, value in state.items():
             setattr(info, name, value)
@@ -323,7 +331,7 @@ class ResourceAware:
         load = {q: 0.0 for q in subset}
         room = {q: math.ceil(len(names) / len(subset)) for q in subset}
         order = sorted(names, key=lambda n: -max(cost[(n, q)] for q in subset if (n, q) in cost))
-        placement = []
+        placement: list[tuple[str, str]] = []
         for n in order:
             options = [q for q in subset if room[q] > 0 and (n, q) in cost]
             if not options:
@@ -337,7 +345,15 @@ class ResourceAware:
             room[best] -= 1
         return placement
 
-    def _score(self, kind, placement, jobs, timeline: _Timeline, cuts: int, children) -> _Plan:
+    def _score(
+        self,
+        kind: str,
+        placement: list[tuple[str, str]],
+        jobs: dict[str, SchedulerJobInfo],
+        timeline: _Timeline,
+        cuts: int,
+        children: dict[str, SchedulerJobInfo] | None,
+    ) -> _Plan:
         """Eq. (2) on a trial placement of the plan."""
         first_start = self._place(kind, placement, jobs, timeline.copy())
         per_shot: dict[str, float] = {}
@@ -355,7 +371,9 @@ class ResourceAware:
         )
         return _Plan(kind=kind, placement=placement, score=score, children=children)
 
-    def _place(self, kind, placement, jobs, timeline: _Timeline) -> dict[str, float]:
+    def _place(
+        self, kind: str, placement: list[tuple[str, str]], jobs: dict[str, SchedulerJobInfo], timeline: _Timeline
+    ) -> dict[str, float]:
         """Reserve the plan's work on the timeline; start of the first piece on each QPU.
 
         Plan B runs its subcircuits one after another, so each waits for the QPU's last slot.

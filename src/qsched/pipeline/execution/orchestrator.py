@@ -222,13 +222,14 @@ class ExecutionPhase:
             if results[job_name].status != JobStatus.SUCCEEDED:
                 continue
             info = results[job_name].job_info
-            shot_parent = getattr(info, "shot_parent", None)
+            shot_parent = info.shot_parent
             if shot_parent is not None:
+                assert shot_parent.job_name is not None  # every pipeline job is named
                 job_name = shot_parent.job_name
                 if job_name not in results or job_name in reported:
                     continue
                 info = shot_parent
-            if info and getattr(info, "parent_job", None) is not None:
+            if info.parent_job is not None:
                 continue
             reported.add(job_name)
             result = results[job_name]
@@ -241,12 +242,12 @@ class ExecutionPhase:
         """Require that a split job is replaced by all of its shards and never runs itself."""
         for job_name, job in scheduler_job.items():
             info = job.job_info
-            if info is not None and info.shot_shards:
+            if info.shot_shards:
                 raise ValueError(
                     f"Job {job_name!r} was split into shot shards; return its shards "
                     f"{sorted(info.shot_shards)} instead of the job itself."
                 )
-            shot_parent = getattr(info, "shot_parent", None)
+            shot_parent = info.shot_parent
             if shot_parent is not None:
                 missing = sorted(set(shot_parent.shot_shards or {}) - set(scheduler_job))
                 if missing:

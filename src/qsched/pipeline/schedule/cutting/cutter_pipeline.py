@@ -23,7 +23,10 @@ from qiskit_addon_cutting.instructions import Move
 from qiskit_addon_cutting.qpd import TwoQubitQPDGate, WeightType
 
 from qsched.core.job import JobInfo
+from qsched.log import get_logger
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded, CutPlan, plan_cut
+
+logger = get_logger(__name__)
 
 
 def _label_name(index: int) -> str:
@@ -304,7 +307,8 @@ class CircuitCutter:
                 DeviceConstraints(qubits_per_subcircuit=max_width),
             )
             partitioned = partition_problem(cut_wires(cut_circuit))
-        except Exception:  # the library's search or transforms can fail on some circuits
+        except Exception as err:  # the library's search or transforms can fail on some circuits
+            logger.debug("find_cuts gave no usable LO cut (%s: %s); falling back.", type(err).__name__, err)
             return None
         widths = tuple(sub.num_qubits for sub in partitioned.subcircuits.values())
         if len(widths) < 2 or max(widths) > max_width:

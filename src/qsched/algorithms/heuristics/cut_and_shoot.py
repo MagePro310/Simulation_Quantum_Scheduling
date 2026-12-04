@@ -48,7 +48,8 @@ Notation in the code:
 from __future__ import annotations
 
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
+from typing import Any
 
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import DEFAULT_SHOTS, JobInfo, SchedulerJobInfo
@@ -64,7 +65,7 @@ def _num_qubits(info: JobInfo) -> int:
 
 def _num_2q_gates(info: JobInfo) -> int:
     return sum(
-        1 for instruction in info.circuit.data
+        1 for instruction in info.require_circuit().data
         if instruction.operation.num_qubits == 2 and instruction.operation.name != "barrier"
     )
 
@@ -220,7 +221,9 @@ class CutAndShoot:
                 # Fair split: equal shares, the first machines take the remainder
                 pieces = ShotDistributionHelper.split_shots(s_job, shards_count)
                 # min(machines, shots) shards: with few shots the first machines take them
-                placements = zip(pieces.items(), eligible, strict=False)
+                placements: Iterable[tuple[tuple[str, SchedulerJobInfo], str]] = zip(
+                    pieces.items(), eligible, strict=False
+                )
             else:
                 # No shot split: the job, or every fragment of its cut parent (the paper's
                 # cut-only runs all fragments on one QPU), on the least-loaded machine
@@ -247,7 +250,7 @@ class CutAndShoot:
         """FIFO by arrival time, keeping each cut parent's fragments together."""
         position = {name: index for index, name in enumerate(jobs)}
 
-        def root_key(name: str):
+        def root_key(name: str) -> tuple[float, int, int]:
             info = jobs[name].job_info
             root = info.parent_job or info
             first = min(
@@ -267,7 +270,7 @@ class CutAndShoot:
 class Vanilla(CutAndShoot):
     """Cut&Shoot's vanilla baseline: each circuit whole on one QPU (no cut, no shot split)."""
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(cut_all=False, shot_wise=False, **kwargs)
 
 
@@ -275,7 +278,7 @@ class Vanilla(CutAndShoot):
 class CutOnly(CutAndShoot):
     """Cut&Shoot's cut-only baseline: cut, then all fragments of a circuit on one QPU."""
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(cut_all=True, shot_wise=False, **kwargs)
 
 
@@ -283,5 +286,5 @@ class CutOnly(CutAndShoot):
 class ShotwiseOnly(CutAndShoot):
     """Cut&Shoot's shotwise-only baseline: no cut, each circuit's shots split across QPUs."""
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(cut_all=False, shot_wise=True, **kwargs)

@@ -103,11 +103,15 @@ def parallelism(circuit: QuantumCircuit) -> float:
     return max(0.0, (gates / depth - 1) / (circuit.num_qubits - 1))
 
 
+# A matching-list entry: (QPU, fidelity, run seconds)
+_Match = tuple[str, float, float]
+
+
 @dataclass
 class _Unit:
     names: list[str]
     width: int
-    matching: list[tuple[str, float, float]]  # (QPU, fidelity, run seconds), best fidelity first
+    matching: list[_Match]  # best fidelity first
 
 
 @register_algorithm("QOS")
@@ -214,7 +218,7 @@ class QOS:
         pa_b = (1 - parallelism(a)) * (1 - parallelism(b))
         return self.alpha * u_eff + self.beta * er_b + self.gamma * pa_b
 
-    def _multiprogram(self, names: list[str], matching) -> list[_Unit]:
+    def _multiprogram(self, names: list[str], matching: dict[str, list[_Match]]) -> list[_Unit]:
         """Bundle compatible pairs (most compatible first), then list the units in FIFO order."""
         bundled: dict[str, list[str]] = {}
         self.bundles = []
@@ -230,10 +234,12 @@ class QOS:
                 self.bundles.append((first, second))
         return self._units(names, bundled, matching)
 
-    def _compatible_pairs(self, names: list[str], matching) -> list[tuple[float, str, str]]:
+    def _compatible_pairs(
+        self, names: list[str], matching: dict[str, list[_Match]]
+    ) -> list[tuple[float, str, str]]:
         """(qc, first, second) for pairs sharing a best QPU that fit it with the buffer and
         reach the threshold."""
-        candidates = []
+        candidates: list[tuple[float, str, str]] = []
         for i, first in enumerate(names):
             for second in names[i + 1:]:
                 qpu = matching[first][0][0]
@@ -247,9 +253,12 @@ class QOS:
                     candidates.append((score, first, second))
         return candidates
 
-    def _units(self, names: list[str], bundled: dict[str, list[str]], matching) -> list[_Unit]:
+    def _units(
+        self, names: list[str], bundled: dict[str, list[str]], matching: dict[str, list[_Match]]
+    ) -> list[_Unit]:
         """One unit per bundle or unbundled job, at the position of its first job."""
-        units, seen = [], set()
+        units: list[_Unit] = []
+        seen: set[str] = set()
         for name in names:
             if name in seen:
                 continue
@@ -266,7 +275,7 @@ class QOS:
     # Scheduler (balanced policy)
     # ------------------------------------------------------------------
 
-    def score(self, current, candidate, wait: dict[str, float], width: int) -> float:
+    def score(self, current: _Match, candidate: _Match, wait: dict[str, float], width: int) -> float:
         """Gain of moving from the current matching entry to the next one."""
         (q1, f1, _), (q2, f2, _) = current, candidate
         t1, t2 = wait[q1] + 1e-9, wait[q2] + 1e-9

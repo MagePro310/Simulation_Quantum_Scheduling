@@ -35,6 +35,7 @@ shared cost's in `optimizers/scim_milq_meta.py`. Here f_i (Eq. 4) of a root job 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from qsched.algorithms.estimators import estimated_fidelity, fits, is_calibrated
 from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
@@ -42,6 +43,9 @@ from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.paths import CHECKPOINTS_DIR
+
+if TYPE_CHECKING:  # imported lazily at run time: it loads torch
+    from stable_baselines3 import PPO
 
 DEFAULT_MODEL_PATH = CHECKPOINTS_DIR / "SCIM_MILQ_RL" / "model.zip"
 
@@ -73,7 +77,7 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         }
         self.steps = 0
         self.fell_back = False
-        self._policy = None  # loaded by prepare()
+        self._policy: PPO | None = None  # loaded by prepare()
 
     def prepare(self, machines: dict[str, MachineCharacteristic] | None = None) -> None:
         """Load the trained policy (and torch / SB3) before scheduling starts; the schedule
@@ -100,6 +104,8 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
             return scheduler_job
         self.prepare(machines)
         policy = self._policy
+        if policy is None:
+            raise RuntimeError("SCIM_MILQ_RL: prepare() did not load the policy.")
         env = self.make_env(scheduler_job, machines)
         if policy.action_space != env.action_space:
             raise ValueError(
@@ -122,7 +128,7 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         self.best_cost = self._cost(schedule)[0]
         return self._apply(scheduler_job, schedule, cuts)
 
-    def _load_policy(self):
+    def _load_policy(self) -> PPO:
         if not self.model_path.is_file():
             raise FileNotFoundError(
                 f"SCIM_MILQ_RL: no trained policy at '{self.model_path}'. Train one with "

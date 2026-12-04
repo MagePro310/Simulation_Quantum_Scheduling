@@ -62,6 +62,7 @@ Notation in the code (`estimate_esp`, `esp`, `Appel._bind`):
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 import numpy as np
@@ -71,8 +72,11 @@ from qiskit import QuantumCircuit, transpile
 from qsched.algorithms.common import queue_one_at_a_time
 from qsched.algorithms.estimators import compile_alone, fits, is_calibrated, processing_time, representative_circuit
 from qsched.algorithms.registry import register_algorithm
-from qsched.core.job import SchedulerJobInfo
+from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.log import get_logger
+
+logger = get_logger(__name__)
 
 _SKIP = ("barrier", "measure", "reset", "delay")
 _ONE_Q_PHYSICAL = ("sx", "x")
@@ -109,9 +113,9 @@ class _CircuitStats:
     interaction: dict[tuple[int, int], int]
 
 
-def _mean(values) -> float:
-    values = [v for v in values if v is not None]
-    return sum(values) / len(values) if values else 0.0
+def _mean(values: Iterable[float | None]) -> float:
+    present = [v for v in values if v is not None]
+    return sum(present) / len(present) if present else 0.0
 
 
 def device_telemetry(machine: MachineCharacteristic) -> _Device:
@@ -119,8 +123,9 @@ def device_telemetry(machine: MachineCharacteristic) -> _Device:
     backend = machine.quantum_machine
     target = backend.target
 
-    def stats(names):
-        errors, durations = [], []
+    def stats(names: Iterable[str]) -> tuple[float, float]:
+        errors: list[float] = []
+        durations: list[float | None] = []
         for name in names:
             if name not in target.operation_names:
                 continue
@@ -164,7 +169,8 @@ def circuit_stats(circuit: QuantumCircuit) -> _CircuitStats:
             n1 += 1
         elif len(qubits) == 2:
             n2 += 1
-            pair = tuple(sorted(active[q] for q in qubits))
+            low, high = sorted(active[q] for q in qubits)
+            pair = (low, high)
             interaction[pair] = interaction.get(pair, 0) + 1
     depth = neutral.depth(filter_function=lambda i: i.operation.name not in _SKIP)
     return _CircuitStats(n1, n2, max(len(active), 1), depth, interaction)
@@ -182,8 +188,8 @@ def placement(stats: _CircuitStats, device: _Device) -> list[int]:
             for physical, logical in mapping.items():
                 phi[logical] = physical
             return phi
-    except Exception:  # the code swallows VF2 failures too
-        pass
+    except Exception as err:  # the code swallows VF2 failures too; falls back to greedy placement
+        logger.warning("Appel: VF2 embedding failed (%s: %s); using the greedy placement.", type(err).__name__, err)
 
     finite = np.where(np.isinf(device.distance), device.distance.shape[0], device.distance)
     weight = np.zeros((n, n))
@@ -255,7 +261,7 @@ class Appel:
         k_swap: float = 3.0,
         recheck: bool = True,
         max_retries: int = 3,
-    ):
+    ) -> None:
         if not 0.0 <= tau <= 1.0:
             raise ValueError(f"tau must be in [0, 1], got {tau}.")
         if margin < 0 or max_retries < 0:
@@ -303,7 +309,18 @@ class Appel:
         queue_one_at_a_time(scheduler_job, assignment)
         return scheduler_job
 
-    def _bind(self, name, info, circuit, candidates, predicted, service, free_at, machines, devices) -> str:
+    def _bind(
+        self,
+        name: str,
+        info: JobInfo,
+        circuit: QuantumCircuit,
+        candidates: list[str],
+        predicted: dict[str, float],
+        service: dict[str, float],
+        free_at: dict[str, float],
+        machines: dict[str, MachineCharacteristic],
+        devices: dict[str, _Device],
+    ) -> str:
         """Filter, pick the earliest completion, compile and re-check; roll back on failure."""
         excluded: list[str] = []
         threshold = self.tau

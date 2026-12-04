@@ -40,16 +40,56 @@ def test_hellinger_fidelity_identical_and_orthogonal():
     assert compute_total_variation_distance(c1, c3) == 1.0
 
 
-def test_hellinger_fidelity_edge_cases():
-    """Verify edge cases like empty dicts and None."""
-    assert compute_hellinger_fidelity({}, {}) == 1.0
-    assert compute_hellinger_fidelity({'0': 100}, {}) == 0.0
-    assert compute_hellinger_fidelity({}, {'0': 100}) == 0.0
-    assert compute_hellinger_fidelity(None, {'0': 100}) == 0.0
+@pytest.mark.parametrize("metric", [compute_hellinger_fidelity, compute_total_variation_distance])
+@pytest.mark.parametrize(
+    ("ideal", "noisy"),
+    [({}, {}), (None, None), ({'0': 100}, {}), ({}, {'0': 100}), (None, {'0': 100})],
+)
+def test_empty_counts_raise(metric, ideal, noisy):
+    """Empty or None counts on either side are an error, not a fidelity or distance."""
+    with pytest.raises(ValueError, match="Empty counts"):
+        metric(ideal, noisy)
 
-    assert compute_total_variation_distance({}, {}) == 0.0
-    assert compute_total_variation_distance({'0': 100}, {}) == 1.0
-    assert compute_total_variation_distance(None, {'0': 100}) == 1.0
+
+@pytest.mark.parametrize("metric", [compute_hellinger_fidelity, compute_total_variation_distance])
+@pytest.mark.parametrize(
+    ("ideal", "noisy"),
+    [({'0': 0}, {'0': 0}), ({'0': 0, '1': 0}, {'0': 100}), ({'0': 100}, {'0': 0.0})],
+)
+def test_zero_sum_counts_raise(metric, ideal, noisy):
+    """Counts summing to zero hold no data, which is an error too."""
+    with pytest.raises(ValueError, match="summing to zero"):
+        metric(ideal, noisy)
+
+
+@pytest.mark.parametrize("metric", [compute_hellinger_fidelity, compute_total_variation_distance])
+@pytest.mark.parametrize(
+    ("ideal", "noisy"),
+    [
+        ({'0': 100, '1': -1}, {'0': 100}),  # negative key missing from the other side
+        ({'0': 100}, {'0': -5, '1': 105}),
+        ({'0': 1, '1': -1}, {'0': 100}),  # sums to zero too; reported as negative
+    ],
+)
+def test_negative_counts_raise(metric, ideal, noisy):
+    """A count is never negative, so a negative value is an error."""
+    with pytest.raises(ValueError, match="Negative counts"):
+        metric(ideal, noisy)
+
+
+@pytest.mark.parametrize("metric", [compute_hellinger_fidelity, compute_total_variation_distance])
+@pytest.mark.parametrize(
+    ("ideal", "noisy"),
+    [
+        ({'0': float("nan")}, {'0': 100}),
+        ({'0': 100}, {'0': float("inf"), '1': 1}),
+        ({'0': float("-inf")}, {'0': 100}),  # reported as infinite, not negative
+    ],
+)
+def test_non_finite_counts_raise(metric, ideal, noisy):
+    """A NaN or infinite count is an error."""
+    with pytest.raises(ValueError, match="NaN or infinite counts"):
+        metric(ideal, noisy)
 
 
 def test_execution_phase_calculates_hellinger_fidelity():

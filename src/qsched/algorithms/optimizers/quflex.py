@@ -329,7 +329,7 @@ class QuFlex(QGroup):
         best = None
         for a in range(ceil(n / 2), n):
             plan = SchedulingCutterHelper.estimate_cut(job, [a, n - a])
-            if not SchedulingCutterHelper.within_budget(plan):
+            if plan is None or not SchedulingCutterHelper.within_budget(plan):
                 continue
             key = (plan.num_subexperiments, a)
             if isfinite(plan.num_subexperiments) and (best is None or key < best[0]):

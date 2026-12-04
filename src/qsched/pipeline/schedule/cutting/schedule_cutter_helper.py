@@ -113,8 +113,6 @@ class SchedulingCutterHelper:
         eligible: cut first, then distribute shots.
         """
         job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
-        if not job_info:
-            return False
         if job_info.shot_parent is not None or job_info.shot_shards:
             return False
         return job_info.parent_job is None and job_info.width >= min_qubits
@@ -139,7 +137,7 @@ class SchedulingCutterHelper:
         Returns None if the job can't be cut into these sizes.
         """
         job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
-        if not job_info or not job_info.circuit or not cls.can_cut(job):
+        if not job_info.circuit or not cls.can_cut(job):
             return None
         num_qubits = job_info.width
         resolved_sizes = cls._resolve_sizes(num_qubits, cluster_sizes)
@@ -243,8 +241,8 @@ class SchedulingCutterHelper:
         """
         s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_info=job)
         job_info = s_job.job_info
-        if not job_info or not job_info.circuit:
-            raise ValueError(f"Job {getattr(job_info, 'job_name', 'unknown')} has no valid circuit to cut.")
+        if not job_info.circuit:
+            raise ValueError(f"Job {job_info.job_name} has no valid circuit to cut.")
 
         num_qubits = job_info.width
         cutter = cls._cutter
@@ -300,7 +298,7 @@ class SchedulingCutterHelper:
         max_width). Nothing is generated. None if the job can't be cut so.
         """
         job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
-        if not job_info or not job_info.circuit or not cls.can_cut(job):
+        if not job_info.circuit or not cls.can_cut(job):
             return None
         num_qubits = job_info.width
         sizes = cls._resolve_sizes(num_qubits, cluster_sizes if cluster_sizes is not None else max_width)
@@ -337,8 +335,8 @@ class SchedulingCutterHelper:
             )
         s_job = job if isinstance(job, SchedulerJobInfo) else SchedulerJobInfo(job_info=job)
         job_info = s_job.job_info
-        if not job_info or not job_info.circuit:
-            raise ValueError(f"Job {getattr(job_info, 'job_name', 'unknown')} has no valid circuit to cut.")
+        if not job_info.circuit:
+            raise ValueError(f"Job {job_info.job_name} has no valid circuit to cut.")
         num_qubits = job_info.width
         sizes = cls._resolve_sizes(num_qubits, cluster_sizes if cluster_sizes is not None else max_width)
         logger.info(

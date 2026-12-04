@@ -102,10 +102,10 @@ def _qubit_weighted_fidelity(results: list[ExecutionResult]) -> float:
 def _fill_utilization(summary: ExecutionSummary, machines: dict) -> None:
     """Per-machine busy time and qubit space-time utilization, and the cluster's."""
     total_qubit_time = 0.0
-    total_cluster_capacity = sum(getattr(m, "capacity", 0) for m in machines.values())
+    total_cluster_capacity = sum(m.capacity for m in machines.values())
 
     for machine_name, machine in machines.items():
-        capacity = getattr(machine, "capacity", 1) or 1
+        capacity = machine.capacity or 1
         batches = [b for b in summary.batches if b.machine_name == machine_name and b.status == JobStatus.SUCCEEDED]
         busy_time = sum(b.end_time - b.start_time for b in batches)
         qubit_time = sum(b.occupied_qubit_time for b in batches)

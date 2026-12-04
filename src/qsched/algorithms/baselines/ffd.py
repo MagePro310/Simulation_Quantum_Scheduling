@@ -136,6 +136,8 @@ class FFD:
                 new_bins = self._create_round_bins(machines, round_index)
                 open_bins.extend(new_bins)
                 selected_bin = first_fit(new_bins, required_qubits)
+                if selected_bin is None:  # wider than every machine (PreSchedule cuts these first)
+                    raise ValueError(f"Job {job_name} ({required_qubits} qubits) cannot fit in any machine.")
 
             # Full bins cannot accept another job; partially filled bins stay open.
             selected_bin.add(job_name, scheduler_job[job_name], required_qubits)
@@ -216,8 +218,4 @@ class FFD:
                 next_dispatch_order[machine_name] += 1
 
             # Update only after the whole bin, so its jobs can run together.
-            previous_bin_jobs[machine_name] = [
-                job.job_info
-                for job in packed_bin.jobs.values()
-                if job.job_info is not None
-            ]
+            previous_bin_jobs[machine_name] = [job.job_info for job in packed_bin.jobs.values()]

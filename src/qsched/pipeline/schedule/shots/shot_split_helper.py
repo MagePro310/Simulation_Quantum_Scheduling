@@ -26,7 +26,7 @@ class ShotDistributionHelper:
         already split are not.
         """
         job_info = job.job_info if isinstance(job, SchedulerJobInfo) else job
-        if job_info is None or job_info.circuit is None:
+        if job_info.circuit is None:
             return False
         if job_info.shot_parent is not None or job_info.shot_shards:
             return False
@@ -77,7 +77,7 @@ class ShotDistributionHelper:
         job_info = s_job.job_info
         if not cls.can_split(s_job):
             raise ValueError(
-                f"Job {getattr(job_info, 'job_name', 'unknown')} cannot be split into shot shards."
+                f"Job {job_info.job_name} cannot be split into shot shards."
             )
 
         assert job_info.shots is not None  # can_split requires at least 2 shots

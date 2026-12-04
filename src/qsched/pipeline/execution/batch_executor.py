@@ -86,7 +86,7 @@ class BatchExecutor:
             batch_record.shots = min(batch_record.shots, max_shots)
 
         has_subexperiments = any(
-            getattr(scheduler_job[name].job_info, "subexperiments", None) is not None
+            scheduler_job[name].job_info.subexperiments is not None
             for name in active_jobs
         )
 
@@ -222,8 +222,7 @@ class BatchExecutor:
 
         sub_res = PrimitiveResult(pubs)
 
-        obs_meas = getattr(getattr(sub_res[0], "data", None), "observable_measurements", None)
-        first_counts = dict(obs_meas.get_counts()) if obs_meas else {}
+        first_counts = dict(sub_res[0].data.observable_measurements.get_counts())
 
         return BatchCounts(
             distribution_no_noise=first_counts,

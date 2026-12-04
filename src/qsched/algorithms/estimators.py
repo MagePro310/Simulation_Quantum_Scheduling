@@ -10,9 +10,13 @@ the pre-compilation proxy that FFD and LPT use by design.
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 
 from qiskit import QuantumCircuit
+from qiskit.circuit import CircuitInstruction
+from qiskit.transpiler import Target
 
+from qsched.core.execution import PreparedBatch
 from qsched.core.job import DEFAULT_SHOTS, JobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.utils.timing import num_circuit_runs, shots_duration
@@ -27,7 +31,7 @@ def representative_circuit(job_info: JobInfo) -> QuantumCircuit:
     """The circuit run per shot: a cut subcircuit's first subexperiment, else the job's."""
     if job_info.subexperiments:
         return job_info.subexperiments[0]
-    return job_info.circuit
+    return job_info.require_circuit()
 
 
 def is_calibrated(machine: MachineCharacteristic) -> bool:
@@ -36,7 +40,7 @@ def is_calibrated(machine: MachineCharacteristic) -> bool:
     return backend is not None and getattr(backend, "target", None) is not None
 
 
-def compile_jobs(machine: MachineCharacteristic, jobs: dict[str, JobInfo]):
+def compile_jobs(machine: MachineCharacteristic, jobs: dict[str, JobInfo]) -> PreparedBatch:
     """Compile jobs together exactly as the execution phase composes a batch."""
     from qsched.pipeline.execution.circuit_composer import CircuitPreparation
 
@@ -64,13 +68,16 @@ def processing_time(job_info: JobInfo, machine: MachineCharacteristic) -> float:
     else:
         per_shot = max(circuit.depth(), 1) * UNCALIBRATED_LAYER_TIME
     shots = job_info.shots or DEFAULT_SHOTS
-    return shots_duration(per_shot, shots, machine.rep_delay) * num_circuit_runs(job_info)
+    # rep_delay is always set once the machine exists (MachineCharacteristic.__post_init__)
+    return shots_duration(per_shot, shots, machine.rep_delay or 0.0) * num_circuit_runs(job_info)
 
 
 _NON_OPERATIONS = ("barrier", "delay")
 
 
-def _calibration(target, instruction, compiled):
+def _calibration(
+    target: Target, instruction: CircuitInstruction, compiled: QuantumCircuit
+) -> tuple[float | None, float | None]:
     """(duration, error) of one instruction from the backend target; (None, None) if absent."""
     qargs = tuple(compiled.find_bit(q).index for q in instruction.qubits)
     try:
@@ -82,7 +89,7 @@ def _calibration(target, instruction, compiled):
     return properties.duration, properties.error
 
 
-def critical_path_gate_time(compiled: QuantumCircuit, target, include_measure: bool = False) -> float:
+def critical_path_gate_time(compiled: QuantumCircuit, target: Target, include_measure: bool = False) -> float:
     """Seconds along the critical path of a compiled circuit, summing calibrated gate lengths.
 
     Each operation starts when all its qubits are free; the result is the latest finish.
@@ -103,7 +110,7 @@ def critical_path_gate_time(compiled: QuantumCircuit, target, include_measure: b
     return max(ready, default=0.0)
 
 
-def success_probability(compiled: QuantumCircuit, target, include_readout: bool = True) -> float:
+def success_probability(compiled: QuantumCircuit, target: Target, include_readout: bool = True) -> float:
     """Product of (1 - calibrated error) over every operation of a compiled circuit,
     readout included unless `include_readout` is False (the ESP / EPST estimate)."""
     probability = 1.0
@@ -134,23 +141,30 @@ def estimated_fidelity(job_info: JobInfo, machine: MachineCharacteristic) -> flo
 _NOT_GATES = ("barrier", "delay", "measure", "reset")
 
 
-def mean_gate_errors(target) -> tuple[float, float]:
+def _mean(values: Sequence[float]) -> float:
+    return sum(values) / len(values) if values else 0.0
+
+
+def mean_gate_errors(target: Target) -> tuple[float, float]:
     """Device-average (one-qubit, two-qubit) gate error over every calibrated instance."""
-    one, two = [], []
+    one: list[float] = []
+    two: list[float] = []
+    other: list[float] = []  # gates on three or more qubits: not averaged
     for name in target.operation_names:
         if name in _NOT_GATES:
             continue
         for qargs, properties in (target[name] or {}).items():
             if qargs is None or properties is None or properties.error is None:
                 continue
-            (one if len(qargs) == 1 else two if len(qargs) == 2 else []).append(properties.error)
-    mean = lambda values: sum(values) / len(values) if values else 0.0  # noqa: E731
-    return mean(one), mean(two)
+            (one if len(qargs) == 1 else two if len(qargs) == 2 else other).append(properties.error)
+    return _mean(one), _mean(two)
 
 
-def mean_durations(target) -> tuple[float, float, float]:
+def mean_durations(target: Target) -> tuple[float, float, float]:
     """Device-average (one-qubit gate, two-qubit gate, measurement) duration in seconds."""
-    one, two, measure = [], [], []
+    one: list[float] = []
+    two: list[float] = []
+    measure: list[float] = []
     for name in target.operation_names:
         if name in _NOT_GATES and name != "measure":
             continue
@@ -160,8 +174,7 @@ def mean_durations(target) -> tuple[float, float, float]:
             bucket = measure if name == "measure" else one if len(qargs) == 1 else two if len(qargs) == 2 else None
             if bucket is not None:
                 bucket.append(properties.duration)
-    mean = lambda values: sum(values) / len(values) if values else 0.0  # noqa: E731
-    return mean(one), mean(two), mean(measure)
+    return _mean(one), _mean(two), _mean(measure)
 
 
 def gate_counts(compiled: QuantumCircuit) -> tuple[int, int]:
@@ -193,10 +206,11 @@ def per_job_success_probability(machine: MachineCharacteristic, jobs: dict[str, 
     owner: dict[int, set[str]] = {}
     offset = 0
     for name, info in jobs.items():
-        for virtual in range(offset, offset + info.circuit.num_qubits):
+        width = info.require_circuit().num_qubits
+        for virtual in range(offset, offset + width):
             for physical in (initial[virtual], final[virtual]):
                 owner.setdefault(physical, set()).add(name)
-        offset += info.circuit.num_qubits
+        offset += width
 
     log_success = {name: 0.0 for name in jobs}
     for instruction in compiled.data:

@@ -71,11 +71,18 @@ show_missing = true
 skip_covered = true
 
 [tool.mypy]
-# Type-checked so far: the data model, the pipeline, analysis, utilities and the small
-# top-level modules. Every function there is fully annotated (disallow_untyped_defs).
-# Extend `files` as other packages (algorithms/, cli/) get annotated.
+# Type-checked so far: the data model, the pipeline, analysis, utilities, the small
+# top-level modules, and the algorithm framework with its baselines and heuristics.
+# Every function there is fully annotated (disallow_untyped_defs). Extend `files` as
+# the other packages (algorithms/optimizers, algorithms/learned, cli/) get annotated.
 python_version = "3.12"
 files = [
+    "src/qsched/algorithms/__init__.py",
+    "src/qsched/algorithms/common.py",
+    "src/qsched/algorithms/estimators.py",
+    "src/qsched/algorithms/registry.py",
+    "src/qsched/algorithms/baselines",
+    "src/qsched/algorithms/heuristics",
     "src/qsched/analysis",
     "src/qsched/core",
     "src/qsched/pipeline",
@@ -92,7 +99,10 @@ warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
 # These ship no type information (no py.typed marker)
-module = ["qiskit.*", "qiskit_aer.*", "qiskit_addon_cutting.*", "qiskit_ibm_runtime.*"]
+module = [
+    "qiskit.*", "qiskit_aer.*", "qiskit_addon_cutting.*", "qiskit_ibm_runtime.*",
+    "pymoo.*", "scipy.*", "torch_geometric.*",
+]
 ignore_missing_imports = true
 
 [tool.ruff]

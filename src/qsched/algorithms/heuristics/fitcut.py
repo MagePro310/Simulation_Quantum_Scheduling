@@ -58,19 +58,24 @@ from __future__ import annotations
 import math
 import random
 from collections import defaultdict
+from collections.abc import Callable, Iterable
+from typing import Any
 
 from qiskit import QuantumCircuit
 from qiskit_addon_cutting.instructions import CutWire
 
 from qsched.algorithms.common import arrival_order, queue_one_at_a_time
 from qsched.algorithms.registry import register_algorithm
-from qsched.core.job import SchedulerJobInfo
+from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded
 from qsched.pipeline.schedule.cutting.cutter_pipeline import cut_wires
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
 
 _NOT_GATES = {"barrier", "measure", "delay", "reset"}
+
+# adjacency[a][b]: wires gates a and b share (gate_graph)
+Adjacency = dict[int, dict[int, int]]
 
 
 # ----------------------------------------------------------------------------- graph
@@ -87,7 +92,8 @@ def gate_graph(circuit: QuantumCircuit) -> tuple[list[tuple[int, int]], dict[int
     for instruction in circuit.data:
         if instruction.operation.name in _NOT_GATES or len(instruction.qubits) != 2:
             continue
-        qubits = tuple(circuit.find_bit(q).index for q in instruction.qubits)
+        first, second = (circuit.find_bit(q).index for q in instruction.qubits)
+        qubits = (first, second)
         index = len(gates)
         gates.append(qubits)
         adjacency[index]
@@ -100,16 +106,16 @@ def gate_graph(circuit: QuantumCircuit) -> tuple[list[tuple[int, int]], dict[int
     return gates, dict(adjacency)
 
 
-def segments(members, adjacency) -> int:
+def segments(members: Iterable[int], adjacency: Adjacency) -> int:
     """q_C = 2|C| - internal edge weight (Eq. 3): the wire segments the gates span."""
-    members = set(members)
-    internal = sum(w for u in members for v, w in adjacency[u].items() if v in members and u < v)
-    return 2 * len(members) - internal
+    gates = set(members)
+    internal = sum(w for u in gates for v, w in adjacency[u].items() if v in gates and u < v)
+    return 2 * len(gates) - internal
 
 
 # --------------------------------------------------------------------- communities
 
-def constrained_communities(adjacency, max_qubits: int, seed: int = 0) -> list[set[int]]:
+def constrained_communities(adjacency: Adjacency, max_qubits: int, seed: int = 0) -> list[set[int]]:
     """Louvain modularity communities whose q_C stays <= max_qubits (Eq. 1-4)."""
     nodes = sorted(adjacency)
     if not nodes:
@@ -126,7 +132,14 @@ def constrained_communities(adjacency, max_qubits: int, seed: int = 0) -> list[s
             return units
 
 
-def _louvain_level(units, adjacency, degree, m, max_qubits, rng):
+def _louvain_level(
+    units: list[set[int]],
+    adjacency: Adjacency,
+    degree: dict[int, int],
+    m: float,
+    max_qubits: int,
+    rng: random.Random,
+) -> tuple[bool, list[set[int]]]:
     """One level: local moving of units between communities, then the communities."""
     unit_degree = [sum(degree[u] for u in unit) for unit in units]
     unit_links = _unit_links(units, adjacency)
@@ -134,8 +147,8 @@ def _louvain_level(units, adjacency, degree, m, max_qubits, rng):
     members: dict[int, set[int]] = {i: {i} for i in range(len(units))}
     total = {i: unit_degree[i] for i in range(len(units))}
 
-    def qubits(unit_ids) -> int:
-        return segments(set().union(*(units[i] for i in unit_ids)), adjacency)
+    def qubits(unit_ids: set[int]) -> int:
+        return segments(set[int]().union(*(units[i] for i in unit_ids)), adjacency)
 
     moved_any = False
     improved = True
@@ -147,20 +160,21 @@ def _louvain_level(units, adjacency, degree, m, max_qubits, rng):
             old = community[i]
             members[old].discard(i)
             total[old] -= unit_degree[i]
-            best = _best_community(
-                i, old, community, unit_links[i], total, unit_degree, m,
-                fits=lambda c, i=i: qubits(members[c] | {i}) <= max_qubits,
-            )
+
+            def fits(c: int, unit: int = i) -> bool:
+                return qubits(members[c] | {unit}) <= max_qubits
+
+            best = _best_community(i, old, community, unit_links[i], total, unit_degree, m, fits=fits)
             members[best].add(i)
             total[best] += unit_degree[i]
             community[i] = best
             if best != old:
                 improved = moved_any = True
-    merged = [set().union(*(units[i] for i in ids)) for ids in members.values() if ids]
+    merged = [set[int]().union(*(units[i] for i in ids)) for ids in members.values() if ids]
     return moved_any, merged
 
 
-def _unit_links(units, adjacency) -> list[dict[int, int]]:
+def _unit_links(units: list[set[int]], adjacency: Adjacency) -> list[dict[int, int]]:
     """For each unit, the edge weight it shares with every other unit."""
     owner = {u: i for i, unit in enumerate(units) for u in unit}
     unit_links: list[dict[int, int]] = []
@@ -174,14 +188,23 @@ def _unit_links(units, adjacency) -> list[dict[int, int]]:
     return unit_links
 
 
-def _best_community(i, old, community, links, total, unit_degree, m, fits) -> int:
+def _best_community(
+    i: int,
+    old: int,
+    community: list[int],
+    links: dict[int, int],
+    total: dict[int, int],
+    unit_degree: list[int],
+    m: float,
+    fits: Callable[[int], bool],
+) -> int:
     """The neighbouring community whose modularity gain for unit i is highest and that
     still `fits` (Eq. 4); its own community `old` unless another gains strictly more."""
     weights: dict[int, int] = defaultdict(int)
     for j, w in links.items():
         weights[community[j]] += w
 
-    def gain(c):
+    def gain(c: int) -> float:
         return weights.get(c, 0) / m - total[c] * unit_degree[i] / (2 * m * m)
 
     best, best_gain = old, gain(old)
@@ -196,10 +219,10 @@ def _best_community(i, old, community, links, total, unit_degree, m, fits) -> in
 
 # ------------------------------------------------------------ Weighted Closest-First
 
-def weighted_closest_first(widths: dict, capacities: dict[str, int]) -> dict[str, list]:
+def weighted_closest_first(widths: dict[Any, int], capacities: dict[str, int]) -> dict[str, list[Any]]:
     """Alg. 1: pieces (name -> qubits) to workers (name -> capacity), FC then MO balancing."""
     order = list(capacities)
-    assignment: dict[str, list] = {w: [] for w in order}
+    assignment: dict[str, list[Any]] = {w: [] for w in order}
     for piece, width in widths.items():
         fitting = [w for w in order if capacities[w] >= width]
         if not fitting:
@@ -220,14 +243,15 @@ def weighted_closest_first(widths: dict, capacities: dict[str, int]) -> dict[str
     return assignment
 
 
-def idle_qubits(assignment: dict[str, list], widths: dict, capacities: dict[str, int]) -> int:
+def idle_qubits(assignment: dict[str, list[Any]], widths: dict[Any, int], capacities: dict[str, int]) -> int:
     """Obj_ru (Eq. 6): sum over workers and their pieces of the qubits left unused."""
     return sum(capacities[w] - widths[p] for w, pieces in assignment.items() for p in pieces)
 
 
 # -------------------------------------------------------------- bottom-up merging
 
-def merge_partitions(communities, adjacency, num_qubits: int, capacities: dict[str, int]) -> list[set[int]]:
+def merge_partitions(
+    communities: list[set[int]], adjacency: Adjacency, num_qubits: int, capacities: dict[str, int]) -> list[set[int]]:
     """Alg. 3: move communities between neighbouring partitions while (Obj_nc, Obj_ru) drops."""
     limit = max(capacities.values())
     owner = {u: c for c, members in enumerate(communities) for u in members}
@@ -237,13 +261,13 @@ def merge_partitions(communities, adjacency, num_qubits: int, capacities: dict[s
     ]
     partition = list(range(len(communities)))     # community -> partition id
 
-    def groups(labels):
+    def groups(labels: list[int]) -> dict[int, set[int]]:
         found: dict[int, set[int]] = defaultdict(set)
         for c, p in enumerate(labels):
             found[p] |= communities[c]
         return found
 
-    def objective(labels):
+    def objective(labels: list[int]) -> tuple[int, int] | None:
         widths = {p: segments(g, adjacency) for p, g in groups(labels).items()}
         if max(widths.values()) > limit:
             return None
@@ -260,7 +284,7 @@ def merge_partitions(communities, adjacency, num_qubits: int, capacities: dict[s
                 trial = list(partition)
                 trial[c] = target
                 value = objective(trial)
-                if value is not None and value < best:
+                if value is not None and (best is None or value < best):
                     best, best_target = value, target
             if best_target is not None:
                 partition[c] = best_target
@@ -294,7 +318,9 @@ def mark_wire_cuts(circuit: QuantumCircuit, gate_partition: list[int]) -> tuple[
     return marked, segment_parts
 
 
-def expanded_labels(marked: QuantumCircuit, segment_parts, max_width: int) -> list[int] | None:
+def expanded_labels(
+    marked: QuantumCircuit, segment_parts: list[list[int | None]], max_width: int
+) -> list[int] | None:
     """Subcircuit of every qubit of cut_wires(marked), or None if inconsistent or too wide.
 
     cut_wires puts a qubit's wire segments next to each other, in order, so qubit q's
@@ -302,14 +328,15 @@ def expanded_labels(marked: QuantumCircuit, segment_parts, max_width: int) -> li
     the expanded circuit (QPD gates aside) must join qubits of one subcircuit.
     """
     expanded = cut_wires(marked)
-    labels: list[int | None] = [part for parts in segment_parts for part in parts]
-    if len(labels) != expanded.num_qubits:
+    partial: list[int | None] = [part for parts in segment_parts for part in parts]
+    if len(partial) != expanded.num_qubits:
         return None
     width: dict[int, int] = defaultdict(int)
-    for label in labels:
+    for label in partial:
         if label is not None:
             width[label] += 1
-    if not _label_idle_qubits(labels, width):
+    labels = _label_idle_qubits(partial, width)
+    if labels is None:
         return None
     if not _gates_within_subcircuits(expanded, labels):
         return None
@@ -318,17 +345,18 @@ def expanded_labels(marked: QuantumCircuit, segment_parts, max_width: int) -> li
     return labels
 
 
-def _label_idle_qubits(labels: list[int | None], width: dict[int, int]) -> bool:
-    """Give each qubit without a two-qubit gate (label None) the partition with the fewest
-    qubits so far (the lowest label on ties); False if there is no partition at all."""
-    for q, label in enumerate(labels):
+def _label_idle_qubits(labels: list[int | None], width: dict[int, int]) -> list[int] | None:
+    """The labels with each qubit without a two-qubit gate (label None) given the partition
+    with the fewest qubits so far (the lowest label on ties); None if there is no partition."""
+    resolved: list[int] = []
+    for label in labels:
         if label is None:
             if not width:
-                return False
-            roomiest = min(width, key=lambda p: (width[p], p))
-            labels[q] = roomiest
-            width[roomiest] += 1
-    return True
+                return None
+            label = min(width, key=lambda p: (width[p], p))
+            width[label] += 1
+        resolved.append(label)
+    return resolved
 
 
 def _gates_within_subcircuits(expanded: QuantumCircuit, labels: list[int]) -> bool:
@@ -348,9 +376,9 @@ def _gates_within_subcircuits(expanded: QuantumCircuit, labels: list[int]) -> bo
 class FitCut:
     """Community-based wire cutting of oversized circuits, then Weighted Closest-First."""
 
-    def __init__(self, seed: int = 0):
+    def __init__(self, seed: int = 0) -> None:
         self.seed = int(seed)
-        self.cuts: dict[str, dict] = {}
+        self.cuts: dict[str, dict[str, Any]] = {}
 
     def execute(
         self,
@@ -365,16 +393,18 @@ class FitCut:
         jobs = self._recut_oversized(scheduler_job, capacities)
 
         names = arrival_order(jobs)
-        widths = {name: jobs[name].job_info.num_qubits for name in names}
+        widths = {name: jobs[name].job_info.width for name in names}
         assignment = weighted_closest_first(widths, capacities)
         machine_of = {piece: worker for worker, pieces in assignment.items() for piece in pieces}
         queue_one_at_a_time(jobs, {name: machine_of[name] for name in names})
         return jobs
 
-    def _recut_oversized(self, scheduler_job, capacities) -> dict[str, SchedulerJobInfo]:
+    def _recut_oversized(
+        self, scheduler_job: dict[str, SchedulerJobInfo], capacities: dict[str, int]
+    ) -> dict[str, SchedulerJobInfo]:
         """Replace PreSchedule's pieces of each oversized parent by FitCut's own wire cut."""
         pieces_of: dict[int, list[str]] = defaultdict(list)
-        parents = {}
+        parents: dict[int, JobInfo] = {}
         for name, job in scheduler_job.items():
             parent = job.job_info.parent_job
             if parent is not None and job.job_info.shot_parent is None:
@@ -386,24 +416,27 @@ class FitCut:
             children = self._cut(parent, capacities, scheduler_job[pieces_of[key][0]])
             if children is not None:
                 replaced[key] = children
-        emitted = set()
+        emitted: set[int] = set()
         for name, job in scheduler_job.items():
             parent = job.job_info.parent_job
-            key = id(parent) if parent is not None else None
-            if key in replaced:
-                if key not in emitted:
-                    result.update(replaced[key])
-                    emitted.add(key)
+            parent_key = id(parent) if parent is not None else None
+            if parent_key is not None and parent_key in replaced:
+                if parent_key not in emitted:
+                    result.update(replaced[parent_key])
+                    emitted.add(parent_key)
             else:
                 result[name] = job
         return result
 
-    def _cut(self, parent, capacities, template: SchedulerJobInfo) -> dict[str, SchedulerJobInfo] | None:
-        circuit = parent.circuit.remove_final_measurements(inplace=False) if parent.circuit.num_clbits else parent.circuit.copy()
+    def _cut(
+        self, parent: JobInfo, capacities: dict[str, int], template: SchedulerJobInfo
+    ) -> dict[str, SchedulerJobInfo] | None:
+        source = parent.require_circuit()
+        circuit = source.remove_final_measurements(inplace=False) if source.num_clbits else source.copy()
         limit = max(capacities.values())
         gates, adjacency = gate_graph(circuit)
-        record = {"num_qubits": circuit.num_qubits}
-        self.cuts[parent.job_name] = record
+        record: dict[str, Any] = {"num_qubits": circuit.num_qubits}
+        self.cuts[parent.job_name or ""] = record
         if not gates:
             record["kept_gate_cut"] = "no two-qubit gates"
             return None
@@ -430,5 +463,5 @@ class FitCut:
             return None
         for child in children.values():
             child.depends_on = list(template.depends_on) if template.depends_on else None
-        record["widths"] = sorted(c.job_info.num_qubits for c in children.values())
+        record["widths"] = sorted(c.job_info.width for c in children.values())
         return children
