@@ -4,14 +4,21 @@ Environment (QSimPy's gym env, github.com/Cloudslab/qsimpy, gymenv_qsimpy.py; GP
 reimplemented, not copied):
     observation  [arrival time, qubits, circuit layers, rescheduling count]
                  + per QNode [qubits, D1CPS, next available time]           (Eqs. 7-9)
-                 rescaled linearly from [0, bound] to [-1, 1] (QSimPy's rescale_-1_1)
+                 rescaled from [0, bound] to [-1, 1] (QSimPy's rescale_-1_1; see below)
     action       QNode index                                                (Eqs. 10-11)
     t_exec       layers x shots / D1CPS                                     (Eq. 2)
     reward       (1 / t) (1 - alpha kappa) when placed, t = wait + exec,
                  Delta (1 + alpha kappa) when the QNode cannot hold it      (Eq. 12)
                  Delta = -10, alpha = 0.1 (the paper's tuned values)
-QSimPy's bounds are kept (qubits 500, layers 1e6, D1CPS 1e4, rescheduling 1e3) except
-time: QSimPy's 1e7 s squeezes a batch of seconds into float32 rounding, so 1e3 s.
+Bounds fit this benchmark, not QSimPy's (qubits 500, layers 1e6, time 1e7 s, rescheduling
+1e3), which were set for QNodes of 127 qubits. On 5-7 qubit machines those bounds left
+every feature within 0.03 of -1: the network could not tell a 2-qubit task from a
+7-qubit one, and the 4-machine policy sent every task to the one 7-qubit machine,
+the only choice never penalised. Here qubits are bounded by 10 (the widest circuit of
+the experiment matrix), the rescheduling count by `max_attempts`, D1CPS keeps 1e4.
+Layers (median 8, up to ~320 on the training workloads) and times (a QNode's queue
+reaches ~3000 s) are heavy-tailed, so they are rescaled on a log scale,
+log(1 + x) / log(1 + bound), with bounds 1e3 layers and 1e4 s.
 
 Network (the paper's Rainbow, with the RLlib DQN configuration QSimPy ships,
 results/DQN_qce_1000/*/params.json): MLP trunk (256, 256) tanh; dueling value and
@@ -25,7 +32,8 @@ Notation in the code (`DRLQEnv`; the placement loop is `placement_env.PlacementE
     t_exec          `tasks[i].exec_time[m]` (built by `DRLQ.make_env`: layers x shots / D1CPS)
     wait            the QNode's `free_at[m]` when the task is placed
     Delta, alpha    `delta`, `alpha`;  Eq. 12: `success_reward`, `failure_reward`
-    bounds          `TASK_BOUNDS`, `NODE_BOUNDS` (`_rescale` maps [0, bound] to [-1, 1])
+    bounds          `QUBIT_BOUND`, `LAYER_BOUND`, `TIME_BOUND`, `D1CPS_BOUND`
+                    (`_rescale` and `_rescale_log` map [0, bound] to [-1, 1])
 """
 
 from __future__ import annotations
@@ -41,14 +49,21 @@ import torch.nn.functional as functional
 
 from qsched.algorithms.learned.ml.placement_env import PlacementEnv, PlacementTask
 
-TASK_BOUNDS = (1e3, 500.0, 1e6, 1e3)  # arrival time, qubits, layers, rescheduling count
-NODE_BOUNDS = (500.0, 1e4, 1e3)  # qubits, D1CPS, next available time
+QUBIT_BOUND = 10.0  # widest circuit of the experiment matrix (machines have 5-7 qubits)
+LAYER_BOUND = 1e3  # log scale
+TIME_BOUND = 1e4  # seconds, log scale: arrival time and a QNode's next available time
+D1CPS_BOUND = 1e4
 DEFAULT_NETWORK = {"atoms": 10, "v_min": -10.0, "v_max": 10.0, "hiddens": [256, 256], "head": 256, "sigma0": 0.5}
 
 
-def _rescale(values, bounds) -> np.ndarray:
-    values, bounds = np.asarray(values, dtype=np.float64), np.asarray(bounds, dtype=np.float64)
-    return 2.0 * np.clip(values, 0.0, bounds) / bounds - 1.0
+def _rescale(value: float, bound: float) -> float:
+    """[0, bound] -> [-1, 1], linearly (values outside are clipped)."""
+    return 2.0 * min(max(float(value), 0.0), bound) / bound - 1.0
+
+
+def _rescale_log(value: float, bound: float) -> float:
+    """[0, bound] -> [-1, 1] on log(1 + x), for heavy-tailed features (clipped)."""
+    return 2.0 * math.log1p(min(max(float(value), 0.0), bound)) / math.log1p(bound) - 1.0
 
 
 class DRLQEnv(PlacementEnv):
@@ -63,10 +78,19 @@ class DRLQEnv(PlacementEnv):
     def observation(self, task: int) -> np.ndarray:
         """Task features and every QNode's, rescaled to [-1, 1] (Eqs. 7-9)."""
         info = self.tasks[task].data
-        task_part = _rescale([0.0, info["qubits"], info["layers"], self.attempts[task]], TASK_BOUNDS)
+        task_part = [
+            _rescale_log(0.0, TIME_BOUND),  # arrival time: the whole batch arrives at t = 0
+            _rescale(info["qubits"], QUBIT_BOUND),
+            _rescale_log(info["layers"], LAYER_BOUND),
+            _rescale(self.attempts[task], max(self.max_attempts, 1)),
+        ]
         node_part = np.full((self.max_machines, 3), -1.0)
         for m, (qubits, d1cps) in enumerate(self.nodes):
-            node_part[m] = _rescale([qubits, d1cps, self.free_at[m]], NODE_BOUNDS)
+            node_part[m] = [
+                _rescale(qubits, QUBIT_BOUND),
+                _rescale(d1cps, D1CPS_BOUND),
+                _rescale_log(self.free_at[m], TIME_BOUND),
+            ]
         return np.concatenate([task_part, node_part.ravel()])
 
     def success_reward(self, task, machine, wait, duration) -> float:

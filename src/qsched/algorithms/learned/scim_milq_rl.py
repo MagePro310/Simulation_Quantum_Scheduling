@@ -24,8 +24,17 @@ differs:
   prototype returns the last schedule even if infeasible; here an infeasible end state
   falls back to the last feasible state of the rollout (the start is feasible), whose
   cuts are kept with it.
+- Reward: the relative cost saved at each step (`reward="improvement"`), not the paper's
+  -(mu P_max + nu sum f) charged at every step (`reward="cost"`). Under the paper's
+  reward terminating at once is the best policy, and the trained agent did exactly that,
+  returning the FFD start unchanged; see `ml/scim_env.py`. The policy trained on the
+  paper's reward is kept in checkpoints/SCIM_MILQ_RL/paper_reward/ (point `model_path`
+  at its model.zip to run it). `reward` only shapes training: inference never reads it.
 - Training is `experiments/train/scim_milq_rl.py`; without a policy at `model_path` the
-  algorithm stops with an error. PPO uses SB3's MlpPolicy defaults, as the prototype.
+  algorithm stops with an error. PPO uses SB3's MlpPolicy defaults, as the prototype,
+  and samples actions through masks (sb3-contrib's MaskablePPO,
+  `ScimSchedulingEnv.action_masks`), as the prototype samples its Dict action. A plain
+  PPO checkpoint (paper_reward/, trained unmasked) still loads and runs without masks.
 
 Notation in the code: the environment's symbols are listed in `ml/scim_env.py`, the
 shared cost's in `optimizers/scim_milq_meta.py`. Here f_i (Eq. 4) of a root job is
@@ -34,6 +43,8 @@ shared cost's in `optimizers/scim_milq_meta.py`. Here f_i (Eq. 4) of a root job 
 
 from __future__ import annotations
 
+import json
+import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -45,9 +56,17 @@ from qsched.core.machine import MachineCharacteristic
 from qsched.paths import CHECKPOINTS_DIR
 
 if TYPE_CHECKING:  # imported lazily at run time: it loads torch
+    from sb3_contrib import MaskablePPO
     from stable_baselines3 import PPO
 
 DEFAULT_MODEL_PATH = CHECKPOINTS_DIR / "SCIM_MILQ_RL" / "model.zip"
+
+
+def _is_masked(model_path: Path) -> bool:
+    """Whether an SB3 checkpoint holds a MaskablePPO policy (its policy class comes from sb3_contrib)."""
+    with zipfile.ZipFile(model_path) as archive:
+        data = json.loads(archive.read("data"))
+    return str(data.get("policy_class", {}).get("__module__", "")).startswith("sb3_contrib")
 
 
 @register_algorithm("SCIM_MILQ_RL")
@@ -63,6 +82,7 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         nu: float = 5.0,
         max_jobs: int = 128,
         max_slots: int = 1024,
+        reward: str = "improvement",
         alpha: float = 1.0,
         aggregation: str = "max",
         seed: int = 0,
@@ -73,11 +93,11 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
         self.env_params = {
             "max_steps": int(max_steps), "penalty": float(penalty), "mu": float(mu), "nu": float(nu),
-            "max_jobs": int(max_jobs), "max_slots": int(max_slots),
+            "max_jobs": int(max_jobs), "max_slots": int(max_slots), "reward": str(reward),
         }
         self.steps = 0
         self.fell_back = False
-        self._policy: PPO | None = None  # loaded by prepare()
+        self._policy: MaskablePPO | PPO | None = None  # loaded by prepare()
 
     def prepare(self, machines: dict[str, MachineCharacteristic] | None = None) -> None:
         """Load the trained policy (and torch / SB3) before scheduling starts; the schedule
@@ -116,7 +136,7 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         fallback = (env.schedule.copy(), dict(env.cuts))
         self.steps, self.fell_back = 0, False
         while True:
-            action, _ = policy.predict(observation, deterministic=True)
+            action, _ = self._predict(policy, observation, env)
             observation, _, terminated, truncated, _ = env.step(action)
             self.steps += 1
             if env.feasible():
@@ -128,15 +148,26 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         self.best_cost = self._cost(schedule)[0]
         return self._apply(scheduler_job, schedule, cuts)
 
-    def _load_policy(self) -> PPO:
+    @staticmethod
+    def _predict(policy: MaskablePPO | PPO, observation, env):
+        """The deterministic action; a masked policy picks only among `env.action_masks()`."""
+        from sb3_contrib import MaskablePPO
+
+        if isinstance(policy, MaskablePPO):
+            return policy.predict(observation, action_masks=env.action_masks(), deterministic=True)
+        return policy.predict(observation, deterministic=True)
+
+    def _load_policy(self) -> MaskablePPO | PPO:
+        """MaskablePPO, or plain PPO for a checkpoint trained without masks (paper_reward/)."""
         if not self.model_path.is_file():
             raise FileNotFoundError(
                 f"SCIM_MILQ_RL: no trained policy at '{self.model_path}'. Train one with "
                 "`python experiments/train/scim_milq_rl.py` or pass algorithm_params.SCIM_MILQ_RL.model_path."
             )
+        from sb3_contrib import MaskablePPO
         from stable_baselines3 import PPO
 
-        return PPO.load(self.model_path, device="cpu")
+        return (MaskablePPO if _is_masked(self.model_path) else PPO).load(self.model_path, device="cpu")
 
     @staticmethod
     def _noise(info, machines) -> float:

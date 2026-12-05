@@ -2,7 +2,7 @@
 
     subcircuit QPD results --(qiskit-addon-cutting)--> <Z...Z> expectation values
         --(inverse Walsh-Hadamard)--> probabilities P(x) over every qubit
-        --(project onto the parent's measured clbits)--> reconstructed counts
+        --(project onto the parent's measured clbits)--> reconstructed expected counts
         --(compare with the exact ideal counts)--> fidelity, TVD, overlap
 
 The inverse transform is a direct O(4^n) sum over the parent's n qubits, which bounds
@@ -52,7 +52,7 @@ class CircuitReconstructor:
         Returns:
             Tuple of:
             - uncut_counts: Exact ideal distribution of the parent circuit, as expected counts for `shots`.
-            - reconstructed_counts: Dictionary of {bitstring: count} reconstructed from subcircuits.
+            - reconstructed_counts: Reconstructed distribution as expected counts for `shots` (floats, not rounded).
             - fidelity: Hellinger fidelity score in [0.0, 1.0].
             - tvd: Total Variation Distance in [0.0, 1.0].
             - statistical_overlap: Statistical overlap sum_x min(p_u(x), p_r(x)) = 1 - TVD.
@@ -76,9 +76,9 @@ class CircuitReconstructor:
         reconstructed_probs, uncut_counts = _align_with_ideal(
             cutting_context, reconstructed_probs, num_qubits, shots, seed
         )
-        reconstructed_counts: Counts = {
-            key: int(np.round(p * shots)) for key, p in reconstructed_probs.items()
-        }
+        # Expected counts, unrounded like the ideal side: rounding p * shots could zero
+        # every key (few shots, many outcomes) and make the fidelity undefined
+        reconstructed_counts: Counts = {key: p * shots for key, p in reconstructed_probs.items()}
 
         # 4. Metrics
         keys = sorted(set(reconstructed_probs) | set(uncut_counts))

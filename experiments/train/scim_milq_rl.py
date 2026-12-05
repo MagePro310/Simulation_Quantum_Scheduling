@@ -17,9 +17,18 @@ validation workload as SCIM_MILQ_RL.execute does. The log reports:
 - the share of valid actions and the cuts made.
 The checkpoint with the best mean validation return is `model.zip`.
 
+Reward: `--reward improvement` (default) pays the relative cost each step saves;
+`--reward cost` is the paper's Eq. 11, -(mu P_max + nu sum f) charged at every step,
+under which terminating at once is optimal and the agent learns it within the first
+evaluation (checkpoints/SCIM_MILQ_RL/paper_reward/). See `learned/ml/scim_env.py`.
+
 PPO: Stable-Baselines3's defaults with MlpPolicy, as the prototype trains it
 (src/scheduling/learning/train.py). These are lr 3e-4, n_steps 2048, batch 64, 10 epochs,
-gamma 0.99, GAE 0.95, clip 0.2, and a (64, 64) tanh network. The action space
+gamma 0.99, GAE 0.95, clip 0.2, and a (64, 64) tanh network. Actions are sampled through
+masks (sb3-contrib's MaskablePPO, same defaults; `ScimSchedulingEnv.action_masks`), as the
+prototype samples its Dict action through masks: unmasked, a random Move on 8 jobs and 3
+machines is valid about 0.15% of the time, and the agent learned to terminate at once
+under either reward. The action space
 (max_jobs 128, max_slots 1024) must match SCIM_MILQ_RL's at inference. The paper gives no
 training length; the default of 1M steps is ours.
 """
@@ -49,6 +58,9 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--max-steps", type=int, default=1000, help="episode length (the prototype's 1000)")
     parser.add_argument("--max-workload-jobs", type=int, default=None, help="leave out scenarios with more jobs")
     parser.add_argument("--n-steps", type=int, default=2048, help="rollout steps per environment (SB3 default)")
+    parser.add_argument("--reward", choices=("improvement", "cost"), default="improvement",
+                        help="improvement: relative cost saved per step (default); cost: the paper's Eq. 11 "
+                             "charged every step, under which the agent learns to terminate at once")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--smoke", action="store_true", help="a few hundred steps on small workloads")
@@ -66,7 +78,7 @@ def main(argv=None) -> int:
     import functools
 
     import numpy as np
-    from stable_baselines3 import PPO
+    from sb3_contrib import MaskablePPO
     from stable_baselines3.common.callbacks import BaseCallback
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
@@ -78,7 +90,7 @@ def main(argv=None) -> int:
     val_seeds = list(VALIDATION_SEEDS[: args.val_workloads])
     check_disjoint(train_seeds + val_seeds, load_matrix())
     env_kwargs = {"max_jobs": args.max_jobs, "max_slots": args.max_slots, "max_steps": args.max_steps,
-                  "max_workload_jobs": args.max_workload_jobs}
+                  "max_workload_jobs": args.max_workload_jobs, "reward": args.reward}
 
     started = time.perf_counter()
     shares = max(args.workers, 1)
@@ -95,7 +107,7 @@ def main(argv=None) -> int:
     payload = {
         "algorithm": "SCIM_MILQ_RL",
         "args": {k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
-        "ppo": "stable-baselines3 defaults, MlpPolicy",
+        "ppo": "sb3-contrib MaskablePPO, stable-baselines3 defaults, MlpPolicy",
         "train_seeds": [train_seeds[0], train_seeds[-1]],
         "validation_seeds": [val_seeds[0], val_seeds[-1]],
         "validation_workloads": [e.workload for e in val_envs],
@@ -103,12 +115,12 @@ def main(argv=None) -> int:
     }
     write_metadata(args.out, payload)
 
-    model = PPO("MlpPolicy", vec_env, n_steps=args.n_steps, seed=args.seed, device=args.device, verbose=0)
+    model = MaskablePPO("MlpPolicy", vec_env, n_steps=args.n_steps, seed=args.seed, device=args.device, verbose=0)
     log = CsvLog(args.out / "train_log.csv")
     best = {"return": -np.inf}
 
-    def act(observation):
-        return model.predict(observation, deterministic=True)[0]
+    def act(observation, masks):
+        return model.predict(observation, action_masks=masks, deterministic=True)[0]
 
     def report(steps: int) -> None:
         results = [rollout(env, act) for env in val_envs]

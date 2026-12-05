@@ -26,7 +26,7 @@ def test_workload_env_respects_the_action_space():
 
 def test_rollout_of_an_immediate_terminate_keeps_the_ffd_start():
     env = workload_env(TRAIN_SEEDS[0], max_workload_jobs=8)
-    result = rollout(env, lambda observation: [TERMINATE, 0, 0, 0])
+    result = rollout(env, lambda observation, masks: [TERMINATE, 0, 0, 0])
     assert result["steps"] == 1 and result["cost_ratio"] == 1.0 and result["fell_back"] == 0.0
 
 

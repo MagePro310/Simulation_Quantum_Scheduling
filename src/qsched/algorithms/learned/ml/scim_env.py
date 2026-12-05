@@ -9,19 +9,47 @@ feasible first-fit-decreasing schedule and edits it:
     kind 1  Move     job i to timeslot t (timeslots numbered machine by machine)
     kind 2  Swap     jobs i and j
     kind 3  Terminate
-    reward  R = -(mu P_max + nu sum_i f_i)          (Eq. 11; mu = 0.5, nu = 5, Table III)
-            x penalty (5) after an invalid action, -1e9 for terminating infeasibly
+    cost    C = mu P_max + nu sum_i f_i             (Eq. 11; mu = 0.5, nu = 5, Table III)
+    reward  "improvement" (default, ours; see below):
+                (C_ref before - C_ref after) / C_0 - invalid_cost after an invalid action,
+                C_ref the cost of the latest feasible schedule, C_0 the FFD start's
+            "cost" (the paper's Eq. 11 and the prototype's):
+                -C every step, x penalty (5) after an invalid action,
+                -1e9 for terminating infeasibly
     observation (P_max, sum_i f_i), as the prototype's
+
+Why the default departs from the paper. Its reward charges the whole cost of the
+current schedule at every step, so each extra step costs about C again: a policy that
+terminates at once collects -C_0, and any edit that saves less than half the cost
+lowers the return. On the validation workloads terminating at once had the highest
+return on all of them, even where one move cut the cost by 22% (seed 20006: -20.6
+against -32.1). PPO learned exactly that: the policy trained on "cost" terminates at
+step 1 and returns the FFD start unchanged (checkpoints/SCIM_MILQ_RL/paper_reward/,
+22 validation rollouts over 900k steps all identical). With "improvement" the return of
+an episode is the relative cost saved by the schedule `SCIM_MILQ_RL.execute` returns
+(the latest feasible one), so editing pays exactly when it helps. An infeasible
+intermediate state earns nothing until the schedule is feasible again, since execute
+would fall back to the latest feasible one.
+
+With both changes (masks and "improvement", 1M steps) the agent edits: its best
+checkpoint lowers P_max to 0.976 of the FFD start on average over the 20 validation
+workloads, against 0.907 for SCIM_MILQ_Meta's scatter search. The gain comes from 2 of
+them (0.588 and 0.924); on 14 it still terminates at once. The observation is the
+paper's two numbers (P_max, sum f), which say nothing about which job to move, so a
+stronger agent would need a richer observation than the paper's.
 
 Jobs are numbered machine by machine, timeslot by timeslot. Each machine has as many
 timeslots as there were jobs at the start, so a move can open a new timeslot. Moves and
 swaps may exceed a machine's capacity (the prototype allows it until Terminate).
 
 Choices that differ from the prototype:
-- A MultiDiscrete action space instead of a flattened Dict sampled through masks; the
-  same four actions and three indices. Index ranges are fixed by `max_jobs` and
-  `max_slots` (the prototype used 10^3 and 10^4), so one trained policy fits workloads
-  up to that size; an index beyond the current schedule is an invalid action.
+- A MultiDiscrete action space instead of a flattened Dict; the same four actions and
+  three indices. Index ranges are fixed by `max_jobs` and `max_slots` (the prototype
+  used 10^3 and 10^4), so one trained policy fits workloads up to that size. Like the
+  prototype, actions are sampled through masks (`action_masks`, for sb3-contrib's
+  MaskablePPO): only the current schedule's jobs and timeslots and the cut sizes of its
+  widest job. Unmasked, a random Move on 8 jobs and 3 machines is valid about 0.15% of
+  the time, and the agent learned to terminate at once even under "improvement".
 - The paper's reward sign (Eq. 11); the prototype adds the noise term (-P + 10 f).
 - Only an uncut root circuit can be cut (`SchedulingCutterHelper.can_cut`), at most
   once, into the cheapest placement for the two sizes, within the subexperiment budget.
@@ -31,7 +59,8 @@ Notation in the code (`ScimSchedulingEnv`):
                       max_jobs, max_slots])`; handled by `_cut`, `_move`, `_swap`
     P_max             `core._cost(schedule)[0]` (SCIM_MILQ_Meta's Eq. 7)
     f_i, sum_i f_i    `noise[root] * depth_ratio` per proxy, summed by `total_noise`
-    mu, nu, penalty   `mu`, `nu`, `penalty`;  R: `reward` in `step`
+    mu, nu, penalty   `mu`, `nu`, `penalty`;  R: `_reward` (`reward` selects the form)
+    C, C_ref, C_0     `_cost_value`, `_reference_cost`, `_initial_cost`
 """
 
 from __future__ import annotations
@@ -46,6 +75,7 @@ from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCu
 
 CUT, MOVE, SWAP, TERMINATE = range(4)
 INFEASIBLE_TERMINATION = -1e9
+REWARDS = ("improvement", "cost")
 
 
 class ScimSchedulingEnv(gym.Env):
@@ -66,11 +96,16 @@ class ScimSchedulingEnv(gym.Env):
         nu: float = 5.0,
         max_jobs: int = 128,
         max_slots: int = 1024,
+        reward: str = "improvement",
+        invalid_cost: float = 0.01,
     ):
         super().__init__()
+        if reward not in REWARDS:
+            raise ValueError(f"reward must be one of {REWARDS}, got {reward!r}.")
         self.core, self.scheduler_job, self.machines = core, scheduler_job, machines
         self.noise = noise
         self.max_steps, self.penalty, self.mu, self.nu = int(max_steps), float(penalty), float(mu), float(nu)
+        self.reward, self.invalid_cost = reward, float(invalid_cost)
         self.observation_space = spaces.Box(0.0, np.inf, shape=(2,), dtype=np.float64)
         self.action_space = spaces.MultiDiscrete([4, max_jobs, max_jobs, max_slots])
         num_jobs = sum(len(slot) for machine in initial.machines for slot in machine)
@@ -87,10 +122,13 @@ class ScimSchedulingEnv(gym.Env):
         self.schedule = self._initial.copy()
         self.cuts: dict[str, list[int]] = {}
         self.steps = 0
-        return self._observation(), {}
+        observation = self._observation()
+        self._initial_cost = self._cost_value(observation)
+        self._reference_cost = self._initial_cost  # the FFD start is feasible
+        return observation, {}
 
     def step(self, action):
-        """Apply (kind, i, j, t) and return the Eq. 11 reward."""
+        """Apply (kind, i, j, t) and return the reward (`reward` selects its form)."""
         kind, i, j, t = (int(a) for a in action)
         valid = True
         if kind == CUT:
@@ -103,14 +141,49 @@ class ScimSchedulingEnv(gym.Env):
         self.steps += 1
         truncated = self.steps >= self.max_steps
         observation = self._observation()
-        reward = -(self.mu * observation[0] + self.nu * observation[1]) * (1.0 if valid else self.penalty)
-        if terminated and not self.feasible():
-            reward = INFEASIBLE_TERMINATION
+        reward = self._reward(observation, valid, terminated)
         return observation, float(reward), terminated, truncated, {"valid": valid}
+
+    def _cost_value(self, observation: np.ndarray) -> float:
+        """C = mu P_max + nu sum_i f_i of an observation."""
+        return float(self.mu * observation[0] + self.nu * observation[1])
+
+    def _reward(self, observation: np.ndarray, valid: bool, terminated: bool) -> float:
+        cost = self._cost_value(observation)
+        if self.reward == "cost":  # the paper's Eq. 11, as the prototype computes it each step
+            if terminated and not self.feasible():
+                return INFEASIBLE_TERMINATION
+            return -cost * (1.0 if valid else self.penalty)
+        previous = self._reference_cost
+        if self.feasible():
+            self._reference_cost = cost
+        scale = self._initial_cost if self._initial_cost > 0 else 1.0
+        return (previous - self._reference_cost) / scale - (0.0 if valid else self.invalid_cost)
 
     def feasible(self) -> bool:
         """Whether every timeslot fits its machine."""
         return self.core._feasible(self.schedule)
+
+    def action_masks(self) -> np.ndarray:
+        """Per-dimension masks of the MultiDiscrete action, concatenated (MaskablePPO's format).
+
+        kind: all four; i: the jobs of the current schedule; j: a job index (Swap) or a
+        cut size 2..n-2 of the widest job (Cut); t: the current timeslots. Dimensions are
+        masked independently, so a few combinations are still invalid (a job cut twice,
+        a cut size too large for that job); the environment rejects those.
+        """
+        n_jobs = sum(len(slot) for machine in self.schedule.machines for slot in machine)
+        n_slots = sum(len(machine) for machine in self.schedule.machines)
+        widest = max(
+            (self.core._proxies[pid].width for machine in self.schedule.machines for slot in machine for pid in slot),
+            default=0,
+        )
+        kinds = np.ones(4, dtype=bool)
+        jobs = np.arange(self.action_space.nvec[1]) < n_jobs
+        second = np.arange(self.action_space.nvec[2])
+        second_mask = (second < n_jobs) | ((second >= 2) & (second <= widest - 2))
+        slots = np.arange(self.action_space.nvec[3]) < n_slots
+        return np.concatenate([kinds, jobs, second_mask, slots])
 
     def total_noise(self) -> float:
         """sum_i f_i of the current schedule (Eq. 4 per job or piece)."""
@@ -209,13 +282,15 @@ def pool_env(seeds, pool_seed: int = 0, **kwargs):
 
 def rollout(env: ScimSchedulingEnv, act) -> dict[str, float]:
     """One deterministic episode as SCIM_MILQ_RL.execute runs it: the result is the last
-    feasible schedule if the episode ends infeasible. Costs are Eq. 7 (the core's)."""
+    feasible schedule if the episode ends infeasible. Costs are Eq. 7 (the core's).
+
+    `act(observation, masks)` returns the action; masks are `env.action_masks()`."""
     observation, _ = env.reset()
     initial_cost, initial_noise = float(observation[0]), float(observation[1])
     best = (initial_cost, initial_noise)
     total, steps, valid = 0.0, 0, 0
     while True:
-        observation, reward, terminated, truncated, info = env.step(act(observation))
+        observation, reward, terminated, truncated, info = env.step(act(observation, env.action_masks()))
         total, steps, valid = total + reward, steps + 1, valid + int(info["valid"])
         if env.feasible():
             best = (float(observation[0]), float(observation[1]))

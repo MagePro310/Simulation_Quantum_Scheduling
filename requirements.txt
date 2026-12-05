@@ -14,5 +14,6 @@ scipy==1.15.3
 # Learned components (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR)
 gymnasium==1.3.0
 stable-baselines3==2.9.0
+sb3-contrib==2.9.0
 torch==2.12.1
 torch-geometric==2.8.1

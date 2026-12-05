@@ -51,6 +51,18 @@ def test_drlq_observation_is_rescaled_to_unit_interval(drlq_env):
     assert np.all(observation[-3:] == -1.0)  # padding QNode
 
 
+def test_drlq_observation_separates_task_and_machine_widths(drlq_env):
+    # With QSimPy's 500-qubit bound a 3- and a 6-qubit task differed by 0.012, and every
+    # trained 4-machine policy ignored the width; the features must tell them apart.
+    env = drlq_env
+    env.reset()
+    small = env.observation(0)  # 3 qubits
+    wide = env.observation(1)   # 6 qubits
+    assert wide[1] - small[1] == pytest.approx(0.6)
+    belem, jakarta = small[4], small[7]  # QNode qubit features: 5 and 7 qubits
+    assert jakarta - belem == pytest.approx(0.4)
+
+
 def test_d1cps_includes_rep_delay():
     belem = cluster(fake_belem=FakeBelemV2, fake_jakarta=FakeJakartaV2)["fake_belem"]
     assert 1.0 / d1cps(belem) > belem.rep_delay

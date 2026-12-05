@@ -82,6 +82,21 @@ def test_noiseless_reconstruction_of_a_wire_cut_matches_the_exact_output(cut_typ
     assert fidelity > 0.99
 
 
+def test_reconstruction_with_fewer_shots_than_outcomes_is_still_scored():
+    # A 6-qubit W state has 6 outcomes of 1/6: with 2 shots each expected count is 1/3,
+    # which rounding to integers would zero, leaving the fidelity undefined.
+    job = benchmark_job('j', 6, "wstate", arrival_time=None)
+    children = SchedulingCutterHelper.cut_to_fit(job, 4)
+    sampler = SamplerV2(seed=7)
+    context = job.cutting_context
+    for child in children.values():
+        info = child.job_info
+        context.sub_results[info.partition_label] = sampler.run(info.subexperiments, shots=20000).result()
+    _, reconstructed, fidelity, _, _ = CircuitReconstructor.reconstruct_distribution(context, shots=2, seed=0)
+    assert sum(reconstructed.values()) == pytest.approx(2)
+    assert fidelity > 0.99
+
+
 def test_mandatory_cut_uses_the_cut_type_and_rejects_what_it_cannot_cut(cut_type):
     cut_type("wire")
     phase = PreSchedulePhase(cutting_policy="greedy")

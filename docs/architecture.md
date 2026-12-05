@@ -191,7 +191,14 @@ comes from the algorithm's constraints, never from the engine overriding them.
   (`ideal_distribution.py::measurement_map` + `project_to_clbits`, marginalising unmeasured
   qubits such as DJ's ancilla) and compares with `ideal_counts(parent.circuit)`. The
   parent's `distribution_no_noise` is that ideal, `distribution_with_noise` the
-  reconstruction.
+  reconstruction, as unrounded expected counts (probability × shots) like the ideal side:
+  rounding would zero every key when there are fewer shots than likely outcomes.
+- `utils/fidelity.py` raises `ValueError` rather than scoring when either side is empty,
+  `None`, sums to zero, or holds a negative, NaN or infinite count: a job that ran
+  always has counts on both sides, so these are bugs upstream, not a fidelity of 0. A
+  failure inside a cut parent's reconstruction is caught by
+  `ReconstructionHandler.reconstruct_parent_job` and marks only that parent `FAILED`
+  (fidelity 0); one while scoring an uncut job or merging shot shards propagates.
 - Count keys follow Qiskit's convention (clbit 0 rightmost) on both batch paths.
   `BatchExecutor.split_counts` must keep it, or counts of one job run on both paths
   (batches, shards) mix two bit orders.

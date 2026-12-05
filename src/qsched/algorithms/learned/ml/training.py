@@ -65,6 +65,10 @@ class EnvPool(gym.Env):
         """Step the environment of the current episode."""
         return self.active.step(action)
 
+    def action_masks(self):
+        """The current episode's action masks (for MaskablePPO; only if its environment has them)."""
+        return self.active.action_masks()
+
 
 def rollout(env, act: Callable[[np.ndarray], int]) -> dict[str, float]:
     """Place every task of a placement environment with `act` (deterministic), the way the
