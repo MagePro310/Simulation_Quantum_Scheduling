@@ -225,3 +225,17 @@ def test_policy_for_another_action_space_is_rejected(policy_path):
 def test_missing_policy_says_so(tmp_path):
     with pytest.raises(FileNotFoundError, match="no trained policy"):
         SCIM_MILQ_RL(model_path=str(tmp_path / "none.zip")).execute(_jobs(), abstract_machines(5, 4))
+
+
+@pytest.mark.parametrize("content", ["not a zip", "zip without data", "data not json"])
+def test_file_that_is_not_a_checkpoint_says_so(tmp_path, content):
+    import zipfile
+
+    path = tmp_path / "model.zip"
+    if content == "not a zip":
+        path.write_text("hello")
+    else:
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("other" if content == "zip without data" else "data", "{not json")
+    with pytest.raises(ValueError, match="not a Stable-Baselines3 checkpoint"):
+        SCIM_MILQ_RL(model_path=str(path)).execute(_jobs(), abstract_machines(5, 4))

@@ -63,10 +63,21 @@ DEFAULT_MODEL_PATH = CHECKPOINTS_DIR / "SCIM_MILQ_RL" / "model.zip"
 
 
 def _is_masked(model_path: Path) -> bool:
-    """Whether an SB3 checkpoint holds a MaskablePPO policy (its policy class comes from sb3_contrib)."""
-    with zipfile.ZipFile(model_path) as archive:
-        data = json.loads(archive.read("data"))
-    return str(data.get("policy_class", {}).get("__module__", "")).startswith("sb3_contrib")
+    """Whether an SB3 checkpoint holds a MaskablePPO policy (its policy class comes from sb3_contrib).
+
+    Raises:
+        ValueError: the file is not an SB3 checkpoint (not a zip, or no JSON `data` entry).
+    """
+    try:
+        with zipfile.ZipFile(model_path) as archive:
+            data = json.loads(archive.read("data"))
+        policy_class = data.get("policy_class", {})
+    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, json.JSONDecodeError, AttributeError) as error:
+        raise ValueError(
+            f"SCIM_MILQ_RL: '{model_path}' is not a Stable-Baselines3 checkpoint (a model.zip saved by "
+            "`experiments/train/scim_milq_rl.py`); check algorithm_params.SCIM_MILQ_RL.model_path."
+        ) from error
+    return isinstance(policy_class, dict) and str(policy_class.get("__module__", "")).startswith("sb3_contrib")
 
 
 @register_algorithm("SCIM_MILQ_RL")
