@@ -58,8 +58,8 @@ compared on identical workloads.
 
 | Term | Meaning |
 | --- | --- |
-| **Bin packing (FFD)** | Treat each QPU as a bin of `capacity` qubits and pack jobs into bins, largest first. The repository's own baselines (`FFD`, `FFD_v2`, `Adaptive_FFD`) work this way. |
+| **Bin packing (FFD)** | Treat each QPU as a bin of `capacity` qubits and pack jobs into bins, largest first. The repository's own heuristics (`FFD`, `FFD_v2`, `Adaptive_FFD`; analysis group `ours`) work this way. |
 | **MILP / ILP** | Mixed-integer (linear) programming: the schedule is written as an optimisation problem and solved exactly or within a time limit (`MILQ`, `QGroup`, `NoTaDS`). |
 | **NSGA-II / III** | Evolutionary multi-objective search that returns a set of trade-offs (a Pareto front) between, for example, completion time and error (`QCOEM`, `Qonductor`). |
 | **RL / GNN** | Reinforcement learning agents (`DRLQ`, `QFOR`, `SCIM_MILQ_RL`) and a graph neural network fidelity predictor (`FidelityGNN`), trained ahead of time; their weights are in `checkpoints/`. |
-| **Reference policies** | Simple rules the papers compare against (`Greedy`, `RoundRobin`, `BestFidelity`, ...), kept so each paper's claim can be checked against its own baseline. |
+| **Baseline policies** | Simple rules the papers compare against (`Greedy`, `RoundRobin`, `BestFidelity`, ...; analysis group `baseline_policies`), kept so each paper's claim can be checked against its own baseline. |

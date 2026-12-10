@@ -1,1 +1,1 @@
-"""Baseline and reference scheduling policies (FFD variants, LPT, Greedy, RoundRobin, etc.)."""
+"""This repository's heuristics (FFD variants, LPT) and the baseline policies (Greedy, RoundRobin, etc.)."""

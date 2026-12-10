@@ -1,4 +1,4 @@
-"""Reference baselines: the simple policies the reimplemented papers compare against.
+"""Baseline policies (analysis group `baseline_policies`): the simple policies the reimplemented papers compare against.
 
 None is a contribution of its own. They are here so the benchmark can check each paper's
 claim against its own baseline on the same workloads (matrix.yaml analysis.planned_pairs):

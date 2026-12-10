@@ -2,8 +2,9 @@
 
 import csv
 import json
+import os
 import sys
-from concurrent.futures import ThreadPoolExecutor
+import time
 
 import pytest
 import yaml
@@ -23,6 +24,11 @@ def restore_log_level():
 def _main(monkeypatch, module, *argv) -> int:
     monkeypatch.setattr(sys, "argv", [module.__name__, *argv])
     return module.main()
+
+
+def _run_in_this_process(algo_name, config_dict, timeout):
+    """Stands in for qsched-batch's worker process: forking a test process that may hold torch's threads is unsafe."""
+    return batch._call_worker(batch._worker_task, algo_name, config_dict)
 
 
 def _batch_config(tmp_path, algorithms) -> str:
@@ -57,8 +63,7 @@ def test_run_reports_an_unknown_algorithm(monkeypatch, capsys):
 
 
 def test_batch_writes_a_row_per_algorithm_and_compare_rebuilds_the_report(monkeypatch, tmp_path):
-    # The worker runs in a thread: forking a test process that may hold torch's threads is unsafe
-    monkeypatch.setattr(batch, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(batch, "_run_in_worker", _run_in_this_process)
     assert _main(monkeypatch, batch, "--config", _batch_config(tmp_path, ["FFD", "LPT"]), "--quiet") == 0
 
     [csv_path] = tmp_path.glob("*.csv")
@@ -74,12 +79,48 @@ def test_batch_writes_a_row_per_algorithm_and_compare_rebuilds_the_report(monkey
 
 
 def test_batch_exits_1_when_an_algorithm_fails(monkeypatch, tmp_path):
-    monkeypatch.setattr(batch, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(batch, "_run_in_worker", _run_in_this_process)
     assert _main(monkeypatch, batch, "--config", _batch_config(tmp_path, ["FFD", "NoSuchAlgorithm"]), "--quiet") == 1
     [csv_path] = tmp_path.glob("*.csv")
     with csv_path.open(newline="", encoding="utf-8") as handle:
         statuses = {row["algorithm"]: row["process_status"] for row in csv.DictReader(handle)}
     assert statuses == {"FFD": "SUCCESS", "NoSuchAlgorithm": "FAILED"}
+
+
+# Workers for the batch's process tests: module-level, since a spawned process imports them
+def _hang(algo_name, config):
+    with open(config["pid_file"], "w") as f:
+        f.write(str(os.getpid()))
+    time.sleep(120)
+    return {}
+
+
+def _crash(algo_name, config):
+    os._exit(3)
+
+
+def _echo(algo_name, config):
+    return {"algorithm": algo_name}
+
+
+def test_batch_kills_an_algorithm_that_times_out(tmp_path):
+    pid_file = tmp_path / "pid"
+    started = time.monotonic()
+    outcome = batch._run_in_worker("Slow", {"pid_file": str(pid_file)}, 5, worker=_hang, context="spawn")
+
+    assert outcome == (None, "FAILED", "Process timeout (5s)")
+    assert time.monotonic() - started < 30
+    with pytest.raises(ProcessLookupError):  # killed and reaped, not left running
+        os.kill(int(pid_file.read_text()), 0)
+
+
+def test_batch_records_a_worker_that_dies_and_runs_the_next_one(tmp_path):
+    assert batch._run_in_worker("Crash", {}, 60, worker=_crash, context="spawn") == (
+        None, "FAILED", "Worker process died (exit code 3)"
+    )
+    assert batch._run_in_worker("Next", {}, 60, worker=_echo, context="spawn") == (
+        {"algorithm": "Next"}, "SUCCESS", None
+    )
 
 
 def test_compare_fails_cleanly_on_a_missing_file(monkeypatch, tmp_path):

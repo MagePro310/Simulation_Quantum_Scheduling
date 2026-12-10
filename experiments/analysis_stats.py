@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import yaml
 from scipy import stats
-from summarize import METRICS, _float
+from summarize import METRICS, _float, rank_value, ranks_last
 
 HERE = Path(__file__).resolve().parent
 MATRIX = HERE / "matrix.yaml"
@@ -91,12 +91,21 @@ def group_of(groups: dict[str, list[str]]) -> dict[str, str]:
     return {a: g for g, members in groups.items() for a in members}
 
 
-def build_metric_table(rows: list[dict], algorithms: list[str], metric: str, key=INSTANCE) -> np.ndarray:
-    """Blocks x algorithms values, keeping only blocks where every algorithm has a value."""
+def build_metric_table(
+    rows: list[dict], algorithms: list[str], metric: str, key=INSTANCE, *, for_ranking: bool
+) -> np.ndarray:
+    """Blocks x algorithms values, keeping only blocks where every algorithm has a value.
+
+    for_ranking: a run that timed out, or lost jobs on an outcome metric, gets the worst
+    possible value (summarize.rank_value), so a rank-based test places it last; only
+    rank-based callers may ask for it. Otherwise its block is left out, as a test
+    on the values themselves (Wilcoxon) needs.
+    """
     by_block: dict[tuple, dict[str, float | None]] = defaultdict(dict)
     for row in rows:
         if row["algorithm"] in algorithms:
-            by_block[tuple(row[k] for k in key)][row["algorithm"]] = _float(row.get(metric))
+            value = rank_value(row, metric) if for_ranking else _float(row.get(metric))
+            by_block[tuple(row[k] for k in key)][row["algorithm"]] = value
     data = [
         [block[a] for a in algorithms]
         for _, block in sorted(by_block.items())
@@ -109,12 +118,14 @@ def friedman_nemenyi(data: np.ndarray, lower_is_better: bool, alpha: float) -> d
     n, k = data.shape
     if n < 2 or k < 3:
         return None
-    ranks = stats.rankdata(data if lower_is_better else -data, axis=1).mean(axis=0)
-    varies = np.ptp(data, axis=1).any()
-    p = float(stats.friedmanchisquare(*data.T).pvalue) if varies else 1.0
+    # Friedman's test depends only on the within-block ranks, so it runs on them
+    # (data may hold an incomplete run's infinite value, see build_metric_table)
+    block_ranks = stats.rankdata(data if lower_is_better else -data, axis=1)
+    varies = np.ptp(block_ranks, axis=1).any()
+    p = float(stats.friedmanchisquare(*block_ranks.T).pvalue) if varies else 1.0
     se = math.sqrt(k * (k + 1) / (6 * n))
     q_alpha = float(stats.studentized_range.ppf(1 - alpha, k, np.inf)) / math.sqrt(2)
-    return {"blocks": n, "k": k, "ranks": ranks, "friedman_p": p, "se": se, "cd": q_alpha * se}
+    return {"blocks": n, "k": k, "ranks": block_ranks.mean(axis=0), "friedman_p": p, "se": se, "cd": q_alpha * se}
 
 
 def nemenyi_p(diff: float, se: float, k: int) -> float:
@@ -165,6 +176,12 @@ def wilcoxon_pair(a: np.ndarray, b: np.ndarray, lower_is_better: bool) -> dict:
 
 
 def run_wilcoxon(rows: list[dict], pairs: list[list[str]], alpha: float) -> list[dict]:
+    """Planned pairs, on the instances both runs completed.
+
+    A_incomplete / B_incomplete count the instances left out because that side timed out
+    or lost jobs (the latter on outcome metrics only); read them with the result, since
+    dropping an instance can favour the side that failed it.
+    """
     present = {r["algorithm"] for r in rows}
     pairs = [p for p in pairs if p[0] in present and p[1] in present]
     levels = [("all", rows)] + [
@@ -177,7 +194,7 @@ def run_wilcoxon(rows: list[dict], pairs: list[list[str]], alpha: float) -> list
             lower = METRICS[metric]
             records = []
             for a, b in pairs:
-                data = build_metric_table(subset, [a, b], metric)
+                data = build_metric_table(subset, [a, b], metric, for_ranking=False)
                 if len(data) < 2:
                     continue
                 records.append({
@@ -186,6 +203,8 @@ def run_wilcoxon(rows: list[dict], pairs: list[list[str]], alpha: float) -> list
                     "A": a,
                     "B": b,
                     **wilcoxon_pair(data[:, 0], data[:, 1], lower),
+                    "A_incomplete": _incomplete_runs(subset, a, metric),
+                    "B_incomplete": _incomplete_runs(subset, b, metric),
                 })
             for record, adjusted in zip(records, holm([r["p"] for r in records]), strict=False):
                 record["p_holm"] = adjusted
@@ -195,6 +214,10 @@ def run_wilcoxon(rows: list[dict], pairs: list[list[str]], alpha: float) -> list
                     record["better"] = "A" if record["A_wins"] > record["B_wins"] else "B"
             out += records
     return out
+
+
+def _incomplete_runs(rows: list[dict], algorithm: str, metric: str) -> int:
+    return sum(1 for r in rows if r["algorithm"] == algorithm and ranks_last(r, metric))
 
 
 def _spearman(x: list[float], y: list[float]) -> tuple[float, float, int]:
@@ -399,8 +422,8 @@ def _collect_factor_metric(
 
     ref_rows = [reference[k] for k in reference if k[:2] == (scenario, benchmark)]
     common = [a for a in algorithms if any(r["algorithm"] == a for r in ref_rows)]
-    now = friedman_nemenyi(build_metric_table(panel, common, metric), METRICS[metric], alpha)
-    before = friedman_nemenyi(build_metric_table(ref_rows, common, metric), METRICS[metric], alpha)
+    now = friedman_nemenyi(build_metric_table(panel, common, metric, for_ranking=True), METRICS[metric], alpha)
+    before = friedman_nemenyi(build_metric_table(ref_rows, common, metric, for_ranking=True), METRICS[metric], alpha)
     if now and before:
         tau = stats.kendalltau(now["ranks"], before["ranks"])
         stability.append({

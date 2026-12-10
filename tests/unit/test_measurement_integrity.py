@@ -2,6 +2,8 @@
 
 import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
+from qiskit.exceptions import QiskitError
+from qiskit.transpiler.exceptions import TranspilerError
 
 from helpers import belem_bogota
 from qsched.algorithms.baselines.ffd import FFD
@@ -103,7 +105,7 @@ def _ghz_job(name: str, qubits: int) -> JobInfo:
 
 def test_failed_subcircuit_is_counted_against_parent_job(monkeypatch):
     def fail(*args, **kwargs):
-        raise RuntimeError("injected subcircuit failure")
+        raise QiskitError("injected subcircuit failure")
 
     monkeypatch.setattr(CircuitPreparation, "compose_joint_cutting_batch", staticmethod(fail))
 
@@ -135,7 +137,7 @@ def test_blocked_subcircuits_mark_parent_blocked():
 
 def test_transpile_failure_is_recorded_as_failed_batch(monkeypatch):
     def fail(*args, **kwargs):
-        raise RuntimeError("injected transpile failure")
+        raise TranspilerError("injected transpile failure")
 
     monkeypatch.setattr(CircuitPreparation, "prepare_batch", fail)
 
@@ -149,3 +151,18 @@ def test_transpile_failure_is_recorded_as_failed_batch(monkeypatch):
     assert results["only"].status == "FAILED"
     assert "injected transpile failure" in results["only"].error_reason
     assert capture.execution_summary.failed_jobs == 1
+
+
+def test_a_bug_in_a_batch_propagates_instead_of_failing_the_batch(monkeypatch):
+    # Only Qiskit refusing a batch is a failed run; anything else must not reach the metrics
+    def bug(*args, **kwargs):
+        raise KeyError("injected bug")
+
+    monkeypatch.setattr(CircuitPreparation, "prepare_batch", bug)
+
+    job = _ghz_job("only", 2)
+    scheduled = {
+        "only": SchedulerJobInfo(job_info=job, assigned_machine="belem", dispatch_order=0)
+    }
+    with pytest.raises(KeyError, match="injected bug"):
+        ExecutionPhase().execute(belem_bogota(), scheduled, capture_result_schedule=ResultOfSchedule())

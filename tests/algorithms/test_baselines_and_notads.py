@@ -1,4 +1,4 @@
-"""Greedy and Random reference baselines, and NoTaDS's ILP placement (arXiv:2309.06005v3, Sec. 4)."""
+"""Greedy and Random baseline policies, and NoTaDS's ILP placement (arXiv:2309.06005v3, Sec. 4)."""
 
 
 import pytest

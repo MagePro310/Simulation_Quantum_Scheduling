@@ -39,8 +39,8 @@ execution:
 # 5. Batch Runner & Automated Comparison Configuration
 batch:
   # Default subset of 18 core algorithms for quick interactive batches.
-  # All 32 registered algorithms (adding CutAndShoot, NoTaDS, FitCut, and the 11 reference
-  # baselines) are listed in `qsched-run --list` and `experiments/matrix.yaml`.
+  # All 32 registered algorithms (adding CutAndShoot, NoTaDS, FitCut, and the 11 baseline
+  # policies) are listed in `qsched-run --list` and `experiments/matrix.yaml`.
   algorithms:               # List of algorithms to execute in batch mode
     - "FFD"
     - "FFD_v2"

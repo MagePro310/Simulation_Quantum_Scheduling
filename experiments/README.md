@@ -181,10 +181,11 @@ Sizing:
     CNOT).
 
   Extrapolated from these runs, the whole `full` suite takes roughly 400-470 core-hours,
-  about 14-16 hours on 30 workers (most reference policies run about as fast as FFD; CutOnly
+  about 14-16 hours on 30 workers (most baseline policies run about as fast as FFD; CutOnly
   cuts every circuit, like CutAndShoot). About a third of that is `rq1_rq2_rq4`'s S4 DJ block.
 - **Timeout.** 1800 s per run (`--timeout` overrides). A run that times out is recorded
-  as FAILED with reason `timeout` and is retried on the next invocation.
+  as FAILED with reason `timeout` and is retried on the next invocation; if it still times
+  out, the analysis ranks it last on every metric (see step 5).
 
 ### 3. Run
 
@@ -271,6 +272,19 @@ The groups come from the copy of `matrix.yaml` saved next to `runs.csv`, or from
 `experiments/matrix.yaml` if that copy has none. `--matrix` overrides both.
 
 Averages of time and fidelity only cover succeeded jobs, so read them with `success_rate`.
+A run whose schedule lost jobs (failed or blocked, apart from PreSchedule's rejections,
+which every algorithm shares) is *incomplete*: those averages and the makespan would
+flatter it. `summarize.load` blanks its outcome metrics (makespan, turnaround, waiting,
+fidelity, utilization, crosstalk exposure), so means cover complete runs only
+(`summary.csv`'s `incomplete_runs` counts the others), and every Friedman/Nemenyi ranking
+places it last on those metrics. Cost metrics (latency, cutting time, setup, cutting
+overhead) keep their values. `wilcoxon.csv` leaves out an instance either side did not
+complete and counts them in `A_incomplete` / `B_incomplete`.
+
+A run that timed out is kept too (`summary.csv`'s `timed_out_runs`) and ranks last on
+*every* metric: dropping its block would spare the slow algorithm and lose exactly the
+hardest workloads. A run that crashed (`exit code ...`) is a bug to fix and rerun, so it
+is left out and its block drops out of the rankings it belongs to.
 
 ### 6. Tests and figures
 

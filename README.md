@@ -98,7 +98,7 @@ The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained
 │   │   ├── schedule/        #   2. mandatory cutting, then the algorithm (cutting/, shots/ helpers)
 │   │   └── execution/       #   3. event loop, batches on Aer, reconstruction, metrics
 │   ├── algorithms/          # registry, shared estimators, categorized schedulers
-│   │   ├── baselines/       #   FFD variants, LPT, and reference policies
+│   │   ├── baselines/       #   FFD variants, LPT (ours), and baseline policies
 │   │   ├── heuristics/      #   domain heuristics and utility/shot-splitting schedulers
 │   │   ├── optimizers/      #   MILP/ILP, NSGA-II/III, and scatter-search optimizers
 │   │   └── learned/         #   schedulers that use trained ML/RL models

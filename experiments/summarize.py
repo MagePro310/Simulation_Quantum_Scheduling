@@ -16,8 +16,19 @@ Writes next to the CSV:
 Groups come from the matrix.yaml run_experiments.py copied next to the CSV, or from
 experiments/matrix.yaml if that copy has none (--matrix overrides both).
 
-Time and fidelity averages only cover succeeded jobs (see the paper's metric
-definitions), so read them together with success_rate.
+Runs that rank last. No ranking may favour an algorithm for not finishing:
+- Timed out: the run outlasted the matrix's timeout, so it has no metric at all.
+  load() keeps it (other failed runs are left out: a crash is a bug to fix and rerun,
+  not a property of the algorithm) and the rankings place it last on every metric.
+- Incomplete: the run finished but its schedule lost a job (failed or blocked; rejected
+  jobs don't count, since PreSchedule rejects the same circuits for every algorithm).
+  The engine averages times and fidelity over the jobs that succeeded, and a job that
+  fails early also shortens the makespan, so such a run would look better on these
+  OUTCOME_METRICS than one that ran every job. load() blanks them and the rankings
+  place it last on them; its cost metrics keep their values.
+Means and the other statistics on values leave these out; the rankings (Friedman,
+Nemenyi, critical differences) see them through rank_value. summary.csv counts both
+kinds per cell, next to success_rate.
 
     python experiments/summarize.py experiments/results/local/runs.csv
 """
@@ -28,6 +39,7 @@ import argparse
 import csv
 import json
 import math
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -52,7 +64,19 @@ METRICS = {
     "setup_time": True,
     "success_rate": False,
 }
+# Metrics measured on the jobs that ran, which a run that lost jobs would improve on:
+# averages over succeeded jobs, the makespan, utilization and crosstalk of the batches
+# that ran. The cost metrics (latency, cutting time, setup, cutting overhead) don't depend on it.
+OUTCOME_METRICS = (
+    "makespan",
+    "average_turnaround_time",
+    "average_waiting_time",
+    "average_fidelity",
+    "cluster_qubit_utilization",
+    "crosstalk_exposure",
+)
 BLOCK = ("experiment", "scenario", "benchmark", "factors")
+RUN_ID_SEED = re.compile(r"__s(\d+)__")  # run_experiments.py's run ids: ...__s<seed>__<algorithm>
 
 
 def _float(value: str) -> float | None:
@@ -63,20 +87,79 @@ def _float(value: str) -> float | None:
     return number if math.isfinite(number) else None
 
 
+def _count(row: dict, column: str) -> int:
+    return int(row.get(column) or 0)
+
+
+def lost_jobs(row: dict) -> int:
+    """Jobs the run's schedule lost: failed or blocked, apart from PreSchedule's rejections.
+
+    Rejections are the same for every algorithm (oversized circuits no cut within budget
+    makes fit), so they don't make a run incomplete. A CSV without the rejected_jobs
+    column counts them as lost.
+    """
+    return _count(row, "failed_jobs") - _count(row, "rejected_jobs") + _count(row, "blocked_jobs")
+
+
+def timed_out(row: dict) -> bool:
+    """The run outlasted its timeout (run_experiments.py records it as FAILED, reason "timeout (...)")."""
+    return row["process_status"] != "SUCCESS" and (row.get("error_message") or "").startswith("timeout (")
+
+
 def load(csv_path: Path) -> list[dict]:
-    """Rows of successful runs, the last attempt of each run_id."""
+    """Rows of successful and timed-out runs, the last attempt of each run_id.
+
+    Adds `timed_out`, success_rate, and `incomplete` (True if the run lost jobs, see
+    lost_jobs). A timed-out run's metrics and an incomplete run's OUTCOME_METRICS are
+    blanked (see the module docstring).
+    """
     latest: dict[str, dict] = {}
     with open(csv_path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
             latest[row["run_id"]] = row
     rows = []
     for row in latest.values():
+        row["timed_out"] = timed_out(row)
+        row["incomplete"] = False
+        if row["timed_out"]:
+            rows.append(_timed_out_row(row))
+            continue
         if row["process_status"] != "SUCCESS":
             continue
-        submitted = sum(int(row[k] or 0) for k in ("succeeded_jobs", "failed_jobs", "blocked_jobs"))
-        row["success_rate"] = str(int(row["succeeded_jobs"] or 0) / submitted) if submitted else ""
+        submitted = sum(_count(row, k) for k in ("succeeded_jobs", "failed_jobs", "blocked_jobs"))
+        row["success_rate"] = str(_count(row, "succeeded_jobs") / submitted) if submitted else ""
+        row["incomplete"] = lost_jobs(row) > 0
+        if row["incomplete"]:
+            for metric in OUTCOME_METRICS:
+                row[metric] = ""
         rows.append(row)
     return rows
+
+
+def _timed_out_row(row: dict) -> dict:
+    """A timed-out run's row: no metric, and its seed taken from the run id.
+
+    A run without a result had seed 0 in runs.csv until run_experiments.py added the
+    seed to its coordinates, so it would have been ranked in the wrong block.
+    """
+    for metric in METRICS:
+        row[metric] = ""
+    match = RUN_ID_SEED.search(row["run_id"])
+    if match:
+        row["seed"] = match.group(1)
+    return row
+
+
+def ranks_last(row: dict, metric: str) -> bool:
+    """A ranking places this run last on `metric`: it timed out, or lost jobs and `metric` is an outcome."""
+    return bool(row.get("timed_out") or (row.get("incomplete") and metric in OUTCOME_METRICS))
+
+
+def rank_value(row: dict, metric: str) -> float | None:
+    """The value a ranking compares: worse than any real value for a run that ranks_last."""
+    if ranks_last(row, metric):
+        return math.inf if METRICS[metric] else -math.inf
+    return _float(row.get(metric))
 
 
 def _ci95(values: np.ndarray) -> float:
@@ -93,6 +176,8 @@ def summarize(rows: list[dict]) -> list[dict]:
     for key, members in sorted(groups.items()):
         record = dict(zip(BLOCK + ("algorithm",), key, strict=True))
         record["seeds"] = len(members)
+        record["timed_out_runs"] = sum(1 for m in members if m.get("timed_out"))
+        record["incomplete_runs"] = sum(1 for m in members if m.get("incomplete"))
         for metric in METRICS:
             values = np.array([v for v in (_float(m[metric]) for m in members) if v is not None])
             record[f"{metric}_mean"] = float(values.mean()) if len(values) else ""
@@ -153,18 +238,20 @@ def rank(rows: list[dict], groups: dict[str, list[str]] | None = None) -> list[d
 def _rank_block(group, block, metric, lower_is_better, algorithms, complete) -> dict:
     table = []
     for seed_rows in complete:
-        values = [_float(seed_rows[a][metric]) for a in algorithms]
+        values = [rank_value(seed_rows[a], metric) for a in algorithms]
         if all(v is not None for v in values):
             table.append(values)
     record = {"group": group, **dict(zip(BLOCK, block, strict=True))}
     record.update({"metric": metric, "seeds": len(table)})
     if len(table) >= 2 and len(algorithms) >= 3:
         data = np.array(table)
+        # Friedman's test depends only on these within-seed ranks, so it runs on them:
+        # an incomplete run's infinite value is just the last rank
         ranks = stats.rankdata(data if lower_is_better else -data, axis=1)
         for algorithm, average in zip(algorithms, ranks.mean(axis=0), strict=True):
             record[f"rank_{algorithm}"] = float(average)
-        if np.ptp(data, axis=1).any():
-            record["friedman_p"] = float(stats.friedmanchisquare(*data.T).pvalue)
+        if np.ptp(ranks, axis=1).any():
+            record["friedman_p"] = float(stats.friedmanchisquare(*ranks.T).pvalue)
         else:
             record["friedman_p"] = 1.0
     return record
@@ -221,18 +308,35 @@ def main() -> int:
     _write(args.csv.parent / "ranks.csv", ranks)
     _write(args.csv.parent / "group_ranks.csv", combined)
 
-    print(f"{len(rows)} successful runs -> summary.csv, ranks.csv, group_ranks.csv in {args.csv.parent}")
+    timeouts = sum(1 for r in rows if r["timed_out"])
+    print(
+        f"{len(rows) - timeouts} successful and {timeouts} timed-out runs -> "
+        f"summary.csv, ranks.csv, group_ranks.csv in {args.csv.parent}"
+    )
     print(f"groups: {', '.join(['all', *groups])}")
-    print(f"\n{'block':70s} {'algorithm':13s} {'seeds':>5s} {'makespan':>16s} {'fidelity':>16s} {'success':>8s}")
+    print(
+        f"\n{'block':70s} {'algorithm':13s} {'seeds':>5s} {'makespan':>16s} {'fidelity':>16s} "
+        f"{'success':>8s} {'timeouts':>8s} {'incomplete':>10s}"
+    )
     for r in summary:
         factors = json.loads(r["factors"] or "{}")
         block = "/".join(str(r[k]) for k in BLOCK[:3]) + "".join(
             f" {name.split('.')[-1]}={value}" for name, value in factors.items()
         )
-        mk = f"{r['makespan_mean']:.3f}±{r['makespan_ci95']:.3f}" if r["makespan_ci95"] != "" else f"{r['makespan_mean']:.3f}"
-        fid = f"{r['average_fidelity_mean']:.4f}±{r['average_fidelity_ci95']:.4f}" if r["average_fidelity_ci95"] != "" else f"{r['average_fidelity_mean']:.4f}"
-        print(f"{block[:70]:70s} {r['algorithm']:13s} {r['seeds']:5d} {mk:>16s} {fid:>16s} {r['success_rate_mean']:8.3f}")
+        mk, fid, success = _mean_ci(r, "makespan", 3), _mean_ci(r, "average_fidelity", 4), _mean_ci(r, "success_rate", 3)
+        print(
+            f"{block[:70]:70s} {r['algorithm']:13s} {r['seeds']:5d} {mk:>16s} {fid:>16s} "
+            f"{success.split('±')[0]:>8s} {r['timed_out_runs']:8d} {r['incomplete_runs']:10d}"
+        )
     return 0
+
+
+def _mean_ci(record: dict, metric: str, digits: int) -> str:
+    """mean±ci95 of a summary record, "-" if no run of the cell has the metric (all incomplete)."""
+    mean, ci = record[f"{metric}_mean"], record[f"{metric}_ci95"]
+    if mean == "":
+        return "-"
+    return f"{mean:.{digits}f}±{ci:.{digits}f}" if ci != "" else f"{mean:.{digits}f}"
 
 
 if __name__ == "__main__":

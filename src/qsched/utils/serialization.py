@@ -88,7 +88,7 @@ def print_schedule_result(capture_result_schedule: ResultOfSchedule) -> None:
     algo = capture_result_schedule.algorithm or "Unknown"
     cutting_policy = capture_result_schedule.cutting_policy
     opt_cutting = capture_result_schedule.optional_cutting
-    opt_policy = capture_result_schedule.optional_cutting_policy or "half"
+    opt_policy = capture_result_schedule.optional_cutting_policy
     queue_policy = capture_result_schedule.queue_policy
     latency = capture_result_schedule.schedule_latency
     num_jobs = capture_result_schedule.num_jobs

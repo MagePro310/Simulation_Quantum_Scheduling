@@ -11,7 +11,7 @@ Shared infrastructure:
 - [`registry.py`](registry.py): `SchedulingAlgorithm`, the `execute(scheduler_job, machines)` protocol (PEP 544), `@register_algorithm` (one exact, case-sensitive name per algorithm), `get_algorithm(name)`, `list_algorithms()`.
 - [`common.py`](common.py): helpers several algorithms share. To write the schedule, use `queue_batches` (jobs of a batch run together, each batch after the previous one) or `queue_one_at_a_time` (one job at a time per machine) rather than setting `assigned_machine` / `dispatch_order` / `depends_on` by hand. Also `arrival_order`, `merge_dependencies`, `estimate_job_duration`.
 - [`estimators.py`](estimators.py): calibration-based estimates shared by the paper algorithms (compiles as the engine does): `processing_time`, `estimated_fidelity` (job compiled alone, 1.0 without calibration), `success_probability`, `compile_alone`, `compile_jobs`.
-- [`baselines/`](baselines/): simple packing, list-scheduling, and reference policies (`FFD`, `FFD_v2`, `Adaptive_FFD`, `LPT`, `Greedy`, `Random`, `RoundRobin`, etc.).
+- [`baselines/`](baselines/): this repository's heuristics (group `ours`) and the baseline policies (`FFD`, `FFD_v2`, `Adaptive_FFD`, `LPT`, `Greedy`, `Random`, `RoundRobin`, etc.).
 - [`heuristics/`](heuristics/): domain heuristics and utility/shot-splitting schedulers (`Appel`, `CutAndShoot`, `FitCut`, `QOS`, `Ravi`, `ResourceAware`).
 - [`optimizers/`](optimizers/): MILP/ILP, NSGA-II/III, and scatter-search optimizers (`MILQ`, `NoTaDS`, `QCOEM`, `QGroup`, `Qonductor`, `QuFlex`, `SCIM_MILQ_Meta`).
 - [`learned/`](learned/): the schedulers that use trained ML/RL models (`DRLQ`, `FidelityGNN`, `QFOR`, `SCIM_MILQ_RL`).

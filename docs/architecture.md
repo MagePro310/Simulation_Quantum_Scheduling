@@ -129,6 +129,10 @@ comes from the algorithm's constraints, never from the engine overriding them.
   one composite circuit.
 - A batch containing any cut subcircuit takes the joint-execution path in `BatchExecutor`;
   otherwise it takes the standard multi-programming path.
+- A batch fails (its jobs become FAILED) only on a `QiskitError`: the transpiler, the
+  circuit library or Aer refusing it. Any other exception is a bug and propagates: as a
+  FAILED batch it would pass for a result, with the run's metrics averaged over the jobs
+  that happened to survive (`experiments/summarize.py` ranks such runs last).
 - Both paths compile with `circuit_composer.py::build_pass_manager` (optimization level 1,
   ALAP scheduling so idle time becomes noisy delays) and take `initial_layout` from the
   `LayoutStrategy`. Keep them on that one function.
@@ -267,10 +271,9 @@ Outputs go to `experiments/results/<suite>/` (gitignored by the `results/` rule)
 
 - **Workload precedence:** explicit `workload.jobs` wins over `workload.generator`; the
   generator is used only when `jobs` is empty or absent.
-- **Batch workers are not per-algorithm.** `qsched-batch` uses one
-  `ProcessPoolExecutor(max_workers=1)` for the whole run, so algorithms share a process. A
-  timeout also doesn't kill the worker: the timed-out job keeps running and later
-  algorithms queue behind it while their own timeout clocks run.
+- **`qsched-batch` runs each algorithm in a process of its own** (`cli/batch.py::_run_in_worker`,
+  forked on Linux), killed when it outlasts `execution.timeout`. A timeout or a crash
+  (Aer can segfault) becomes that algorithm's FAILED row and the next one starts fresh.
 - **`cutting_policy: half` means equal-sized pieces**, not recursive halving: 12 qubits at
   capacity 5 gives `[4, 4, 4]` (`greedy` gives `[5, 5, 2]`).
   `SchedulingCutterHelper.calculate_cluster_sizes` is the only sizing code.

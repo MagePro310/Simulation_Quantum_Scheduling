@@ -148,13 +148,8 @@ class SchedulePhase:
         capture.optional_cutting = has_optional_cut
         capture.shot_distribution = has_shot_distribution
 
-        algo_policy = getattr(self.algorithm, "cutting_policy", None) or getattr(
-            self.algorithm, "optional_cutting_policy", None
-        )
-        if has_optional_cut and not algo_policy:
-            capture.optional_cutting_policy = "algorithm_defined"
-        else:
-            capture.optional_cutting_policy = algo_policy
+        # Each algorithm decides its own optional cuts, so there is no policy name to report
+        capture.optional_cutting_policy = "algorithm_defined" if has_optional_cut else None
 
 
 def _detect_cuts_and_shards(

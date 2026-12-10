@@ -81,7 +81,8 @@ def _run_cd_and_nemenyi(
         for benchmark in benchmarks:
             subset = main_rows if benchmark == "all" else [r for r in main_rows if r["benchmark"] == benchmark]
             for metric, lower in METRICS.items():
-                result = friedman_nemenyi(build_metric_table(subset, algorithms, metric), lower, alpha)
+                table = build_metric_table(subset, algorithms, metric, for_ranking=True)
+                result = friedman_nemenyi(table, lower, alpha)
                 if result is None:
                     continue
                 cd_records.append({

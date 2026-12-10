@@ -4,10 +4,16 @@ Features:
 - Extensible layout strategy hook (defaults to Qiskit's native SabreLayout/VF2Layout).
 - Clean separation between subcircuit PubResult extraction and uncut circuit baseline fidelity calculation.
 - Clean presentation delegation via TimelineReporter.
+
+A batch fails (its jobs become FAILED) only on a QiskitError: the transpiler, the circuit
+library or Aer refusing the batch. Any other exception is a bug and propagates, so it
+cannot pass for a failed run and leave the run's metrics computed over the jobs that
+happened to survive.
 """
 
 from typing import cast
 
+from qiskit.exceptions import QiskitError
 from qiskit.primitives.containers import DataBin, PrimitiveResult, PubResult
 from qiskit.utils import should_run_in_parallel
 from qiskit_aer.primitives import SamplerV2 as AerSamplerV2
@@ -198,7 +204,7 @@ class BatchExecutor:
             )
             return batch_record, job_counts, None, None
 
-        except Exception as e:
+        except QiskitError as e:
             return batch_record, None, f"Batch {batch_id} execution failed: {e}", None
 
     @staticmethod
@@ -273,7 +279,7 @@ class BatchExecutor:
                     seed=seed,
                     initial_layout=self.layout_strategy.get_initial_layout(machine.quantum_machine, jobs_dict),
                 )
-            except Exception as e:
+            except QiskitError as e:
                 return batch_record, None, f"Batch {batch_id} preparation failed: {e}", None
 
         batch_record.end_time = now + shots_duration(
@@ -299,7 +305,7 @@ class BatchExecutor:
                     seed=derive_seed(seed, batch_id, name),
                 )
             return batch_record, job_counts, None, prepared_batch
-        except Exception as e:
+        except QiskitError as e:
             return batch_record, None, f"Batch {batch_id} execution failed: {e}", prepared_batch
 
     @staticmethod

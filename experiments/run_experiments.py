@@ -154,6 +154,9 @@ def expand(matrix: dict, suite: str, only: set[str] | None = None) -> list[dict]
                                     "min_qubits": low,
                                     "max_qubits": high,
                                     "factors": json.dumps(factors, sort_keys=True),
+                                    # also the run's execution.seed; set here so that a run
+                                    # without a result (timeout, crash) keeps its seed too
+                                    "seed": seed,
                                 },
                             })
     return runs

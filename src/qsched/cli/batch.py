@@ -9,9 +9,11 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import multiprocessing
 import sys
-from concurrent.futures import ProcessPoolExecutor, TimeoutError
+from collections.abc import Callable
 from datetime import UTC, datetime
+from multiprocessing.connection import Connection
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +32,11 @@ def _worker_task(algo_name: str, config: dict[str, Any]) -> dict[str, Any]:
     from qsched.pipeline.runner import run_pipeline
 
     return run_pipeline(algorithm=algo_name, config=config)
+
+
+# What one algorithm's run gives the batch: (result, "SUCCESS" or "FAILED", error)
+type WorkerOutcome = tuple[dict[str, Any] | None, str, str | None]
+type Worker = Callable[[str, dict[str, Any]], dict[str, Any]]
 
 
 RESULT_HEADERS = [
@@ -58,8 +65,8 @@ RESULT_HEADERS = [
     "blocked_jobs",
     "rejected_jobs",
     "cutting_policy",
-    # Auto-detected telemetry from SchedulePhase._capture (not SimulationConfig inputs;
-    # kept for backward-compatible CSV reporting and analysis).
+    # Auto-detected telemetry from SchedulePhase._capture, not SimulationConfig inputs
+    # (optional_cutting_policy is "algorithm_defined" when an algorithm cut, else empty).
     "optional_cutting",
     "optional_cutting_policy",
     "shot_distribution",
@@ -186,25 +193,24 @@ def main() -> int:
     print(f"\nCreating batch results file: {csv_path}")
     create_csv_with_header(csv_path)
 
-    # One worker process runs the algorithms one after another
+    # Each algorithm runs in a process of its own, killed if it outlasts the timeout
     failed_algorithms: list[str] = []
-    with ProcessPoolExecutor(max_workers=1) as executor:
-        for run_index, algo_name in enumerate(algorithms_to_run, start=1):
-            print(f"\n[{run_index}/{len(algorithms_to_run)}] Running {algo_name}...")
-            start_time = datetime.now(UTC).isoformat()
-            result_data, status, error = _run_in_worker(executor, algo_name, config_dict, timeout)
-            end_time = datetime.now(UTC).isoformat()
+    for run_index, algo_name in enumerate(algorithms_to_run, start=1):
+        print(f"\n[{run_index}/{len(algorithms_to_run)}] Running {algo_name}...")
+        start_time = datetime.now(UTC).isoformat()
+        result_data, status, error = _run_in_worker(algo_name, config_dict, timeout)
+        end_time = datetime.now(UTC).isoformat()
 
-            print(f"  Status: {status}")
-            if error:
-                failed_algorithms.append(algo_name)
-                print(f"  Error: {error}")
+        print(f"  Status: {status}")
+        if error:
+            failed_algorithms.append(algo_name)
+            print(f"  Error: {error}")
 
-            append_result_row(
-                csv_path, run_index, algo_name, start_time, end_time, status, error,
-                result_data if status == "SUCCESS" else None,
-            )
-            print("  Result appended to CSV")
+        append_result_row(
+            csv_path, run_index, algo_name, start_time, end_time, status, error,
+            result_data if status == "SUCCESS" else None,
+        )
+        print("  Result appended to CSV")
 
     print(f"\nBatch complete. Results saved to: {csv_path}")
     if config.batch.auto_compare and csv_path.exists():
@@ -234,19 +240,55 @@ def _print_header(config: SimulationConfig, config_path: Path | None) -> None:
 
 
 def _run_in_worker(
-    executor: ProcessPoolExecutor, algo_name: str, config_dict: dict[str, Any], timeout: float
-) -> tuple[dict[str, Any] | None, str, str | None]:
-    """Run one algorithm in the worker; return (result, "SUCCESS" or "FAILED", error).
+    algo_name: str,
+    config_dict: dict[str, Any],
+    timeout: float,
+    *,
+    worker: Worker = _worker_task,
+    context: str | None = None,
+) -> WorkerOutcome:
+    """Run one algorithm in a fresh process; kill it if it outlasts `timeout` seconds.
 
-    A timeout does not stop the worker: the run keeps going in the background and
-    the next algorithm queues behind it.
+    A process per algorithm means a run that times out or crashes (Aer can segfault)
+    cannot hold up or break the algorithms after it, and each one's timeout clock
+    covers only its own run. `worker` and `context` (a multiprocessing start method;
+    None for the platform default, fork on Linux) are there for the tests.
     """
-    future = executor.submit(_worker_task, algo_name, config_dict)
+    ctx = multiprocessing.get_context(context)
+    receiver, sender = ctx.Pipe(duplex=False)
+    # Not a daemon: the run may start processes of its own (Qiskit's parallel transpile)
+    process = ctx.Process(target=_worker_main, args=(sender, worker, algo_name, config_dict))
+    process.start()
+    sender.close()  # the child now holds the only sending end, so its exit closes the pipe
     try:
-        return future.result(timeout=timeout), "SUCCESS", None
-    except TimeoutError:
-        return None, "FAILED", f"Process timeout ({timeout}s)"
-    except Exception as e:
+        if not receiver.poll(timeout):
+            return None, "FAILED", f"Process timeout ({timeout}s)"
+        try:
+            outcome: WorkerOutcome = receiver.recv()
+        except EOFError:  # the process ended without sending anything
+            process.join()
+            return None, "FAILED", f"Worker process died (exit code {process.exitcode})"
+        return outcome
+    finally:
+        receiver.close()
+        if process.is_alive():
+            process.kill()
+        process.join()
+
+
+def _worker_main(sender: Connection, worker: Worker, algo_name: str, config_dict: dict[str, Any]) -> None:
+    """Entry point of the worker process: run the algorithm and send back its outcome."""
+    try:
+        sender.send(_call_worker(worker, algo_name, config_dict))
+    finally:
+        sender.close()
+
+
+def _call_worker(worker: Worker, algo_name: str, config_dict: dict[str, Any]) -> WorkerOutcome:
+    """Run `worker` in this process, recording an exception as a FAILED outcome."""
+    try:
+        return worker(algo_name, config_dict), "SUCCESS", None
+    except Exception as e:  # any failure of one algorithm becomes its row, not the batch's end
         return None, "FAILED", f"Exception: {str(e)[:500]}"
 
 

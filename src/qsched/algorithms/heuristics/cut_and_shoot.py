@@ -21,7 +21,7 @@ qubit-driven proportional (q_i / sum q * S) and exponential (e^q_i / sum e^q * S
 (alpha e^g_i / sum e^g * S + (1 - alpha) S/F).
 
 The paper compares against three ablations of the pipeline (Sec. IV), registered here as
-reference policies: Vanilla (no cut, no shot split), CutOnly (cut, all fragments of a
+baseline policies: Vanilla (no cut, no shot split), CutOnly (cut, all fragments of a
 circuit on one QPU) and ShotwiseOnly (no cut, shots split across QPUs).
 
 Adaptations, since this framework schedules a batch of jobs on small QPUs:

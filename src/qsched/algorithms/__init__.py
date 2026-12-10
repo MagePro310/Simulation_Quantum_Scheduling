@@ -7,7 +7,7 @@ algorithms (scipy.optimize, highspy, pymoo, ...). A new algorithm module must be
 added to the map. See README.md in this directory for the algorithm contract.
 
 Modules are organized into category subpackages:
-- `baselines/`: FFD variants, LPT, and reference policies
+- `baselines/`: FFD variants, LPT (group `ours`), and baseline policies
 - `heuristics/`: domain heuristics and utility/shot-splitting schedulers
 - `optimizers/`: MILP/ILP, NSGA-II/III, and scatter-search optimizers
 - `learned/`: schedulers that use trained ML/RL models (their torch code is in
