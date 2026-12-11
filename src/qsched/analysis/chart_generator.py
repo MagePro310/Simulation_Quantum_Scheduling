@@ -196,7 +196,7 @@ def _generate_job_outcomes_chart(
     plt.tight_layout()
     chart_path = output_dir / "job_outcomes.png"
     plt.savefig(chart_path, dpi=150, bbox_inches="tight")
-    plt.close()
+    plt.close(fig)
     return chart_path
 
 
@@ -236,7 +236,7 @@ def _generate_machine_utilization_chart(
     plt.tight_layout()
     chart_path = output_dir / "machine_utilization.png"
     plt.savefig(chart_path, dpi=150, bbox_inches="tight")
-    plt.close()
+    plt.close(fig)
     return chart_path
 
 

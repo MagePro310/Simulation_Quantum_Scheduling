@@ -68,10 +68,10 @@ class InputPhase:
         capture_result_schedule.average_qubits = _average_qubits(jobs)
         capture_result_schedule.name_machines = list(machines)
 
-        logger.info("Created circuit jobs: " + "".join(
+        logger.info("Created circuit jobs: %s", "".join(
             f"[{job_name}: {job.require_circuit().num_qubits} qubits] " for job_name, job in jobs.items()
         ))
-        logger.info("Created quantum machines: " + "".join(
+        logger.info("Created quantum machines: %s", "".join(
             f"[{machine_name}: {machine.capacity} qubits] " for machine_name, machine in machines.items()
         ))
 

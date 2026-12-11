@@ -142,7 +142,7 @@ def test_device_rankings_send_every_job_to_the_best_device():
 def test_best_fidelity_ignores_load():
     algorithm = BestFidelity()
     result = algorithm.execute(_jobs(4), _twins())
-    for _name, decision in algorithm.decisions.items():
+    for decision in algorithm.decisions.values():
         assert decision["machine"] == max(decision["fidelity"], key=decision["fidelity"].get)
     assert len({j.assigned_machine for j in result.values()}) == 1      # same circuits, same best QPU
 

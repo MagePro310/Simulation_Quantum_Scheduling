@@ -21,7 +21,6 @@ Section 7. Everything goes to <csv dir>/analysis/ (--out overrides):
 from __future__ import annotations
 
 import argparse
-import csv
 import itertools
 import sys
 from pathlib import Path
@@ -42,7 +41,7 @@ from analysis_stats import (
     run_wilcoxon,
     vary_experiments,
 )
-from summarize import METRICS, groups_for, load
+from summarize import METRICS, groups_for, load, write_csv
 
 DEFAULT_GANTT = {
     "scenario": "S2",
@@ -53,15 +52,9 @@ DEFAULT_GANTT = {
 
 
 def _write(path: Path, records: list[dict]) -> None:
-    if not records:
-        return
-    fields: list[str] = []
-    for record in records:
-        fields += [k for k in record if k not in fields]
-    with open(path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=fields)
-        writer.writeheader()
-        writer.writerows(records)
+    """write_csv, skipping analyses that produced nothing."""
+    if records:
+        write_csv(path, records)
 
 
 def _run_cd_and_nemenyi(

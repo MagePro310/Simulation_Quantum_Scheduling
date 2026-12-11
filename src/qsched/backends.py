@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-import qiskit_ibm_runtime.fake_provider as fake_provider
 from qiskit.providers import BackendV2
+from qiskit_ibm_runtime import fake_provider
 
 
 def get_fake_backend(name_or_backend: str | BackendV2 | type[BackendV2]) -> BackendV2:
@@ -45,7 +45,7 @@ def default_rep_delay(backend: BackendV2) -> float:
     if conf is None and hasattr(backend, "configuration"):
         try:
             conf = backend.configuration().to_dict()
-        except Exception:
+        except (AttributeError, NotImplementedError):  # a backend without a usable configuration
             conf = None
     value = (conf or {}).get("default_rep_delay")
     return float(value) * 1e-6 if value is not None else 0.0

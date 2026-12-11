@@ -51,13 +51,16 @@ from typing import TYPE_CHECKING
 from qsched.algorithms.estimators import estimated_fidelity, fits, is_calibrated
 from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
 from qsched.algorithms.registry import register_algorithm
-from qsched.core.job import SchedulerJobInfo
+from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.paths import CHECKPOINTS_DIR
 
 if TYPE_CHECKING:  # imported lazily at run time: it loads torch
+    import numpy as np
     from sb3_contrib import MaskablePPO
     from stable_baselines3 import PPO
+
+    from qsched.algorithms.learned.ml.scim_env import ScimSchedulingEnv
 
 DEFAULT_MODEL_PATH = CHECKPOINTS_DIR / "SCIM_MILQ_RL" / "model.zip"
 
@@ -102,10 +105,8 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         if max_steps < 1 or max_jobs < 1 or max_slots < 1:
             raise ValueError("max_steps, max_jobs and max_slots must be >= 1.")
         self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
-        self.env_params = {
-            "max_steps": int(max_steps), "penalty": float(penalty), "mu": float(mu), "nu": float(nu),
-            "max_jobs": int(max_jobs), "max_slots": int(max_slots), "reward": str(reward),
-        }
+        self.max_steps, self.penalty, self.mu, self.nu = int(max_steps), float(penalty), float(mu), float(nu)
+        self.max_jobs, self.max_slots, self.reward = int(max_jobs), int(max_slots), str(reward)
         self.steps = 0
         self.fell_back = False
         self._policy: MaskablePPO | PPO | None = None  # loaded by prepare()
@@ -116,14 +117,19 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         if self._policy is None:
             self._policy = self._load_policy()
 
-    def make_env(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]):
+    def make_env(
+        self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]
+    ) -> ScimSchedulingEnv:
         """The episode for this batch (also what a training script steps through)."""
         from qsched.algorithms.learned.ml.scim_env import ScimSchedulingEnv
 
         self._setup(machines)
         initial = self._initialise(scheduler_job, machines)[0]
         noise = {name: self._noise(job.job_info, machines) for name, job in scheduler_job.items()}
-        return ScimSchedulingEnv(self, scheduler_job, machines, initial, noise, **self.env_params)
+        return ScimSchedulingEnv(
+            self, scheduler_job, machines, initial, noise, max_steps=self.max_steps, penalty=self.penalty, mu=self.mu,
+            nu=self.nu, max_jobs=self.max_jobs, max_slots=self.max_slots, reward=self.reward,
+        )
 
     def execute(
         self,
@@ -156,11 +162,13 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
                 break
         schedule, cuts = (env.schedule, env.cuts) if env.feasible() else fallback
         self.fell_back = not env.feasible()
-        self.best_cost = self._cost(schedule)[0]
+        self.best_cost = self.cost(schedule)[0]
         return self._apply(scheduler_job, schedule, cuts)
 
     @staticmethod
-    def _predict(policy: MaskablePPO | PPO, observation, env):
+    def _predict(
+        policy: MaskablePPO | PPO, observation: np.ndarray, env: ScimSchedulingEnv
+    ) -> tuple[np.ndarray, tuple[np.ndarray, ...] | None]:
         """The deterministic action; a masked policy picks only among `env.action_masks()`."""
         from sb3_contrib import MaskablePPO
 
@@ -181,7 +189,7 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         return (MaskablePPO if _is_masked(self.model_path) else PPO).load(self.model_path, device="cpu")
 
     @staticmethod
-    def _noise(info, machines) -> float:
+    def _noise(info: JobInfo, machines: dict[str, MachineCharacteristic]) -> float:
         """Eq. 4 at the root: the worst error over the machines the job fits."""
         errors = [
             1.0 - estimated_fidelity(info, machine)

@@ -85,7 +85,7 @@ def test_execution_follows_the_workloads_of_x():
 
     # Every piece belongs to one workload; shards of a job add up to its shots
     shots_by_job: dict[str, int] = {}
-    for _name, piece in scheduled.items():
+    for piece in scheduled.values():
         root = piece.job_info.shot_parent or piece.job_info
         shots_by_job[root.job_name] = shots_by_job.get(root.job_name, 0) + piece.job_info.shots
     assert shots_by_job == {"long": 2048, "s1": 1024, "s2": 1024}

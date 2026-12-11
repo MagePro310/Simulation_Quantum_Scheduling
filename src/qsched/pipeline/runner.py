@@ -89,7 +89,7 @@ def run_pipeline(
     result_data = serialize_result(capture)
     if json_output:
         Path(json_output).write_text(json.dumps(result_data, indent=2), encoding="utf-8")
-        logger.info(f"\nJSON output written to: {json_output}")
+        logger.info("\nJSON output written to: %s", json_output)
     return result_data
 
 

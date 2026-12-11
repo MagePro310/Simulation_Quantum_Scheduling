@@ -145,7 +145,7 @@ def test_input_phase_generator_mode():
 
     capture = ResultOfSchedule()
     input_phase = InputPhase(config=config)
-    jobs, machines = input_phase.create_input(capture)
+    jobs, _machines = input_phase.create_input(capture)
 
     assert len(jobs) == 3
     for job in jobs.values():

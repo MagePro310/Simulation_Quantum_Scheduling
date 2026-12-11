@@ -10,10 +10,10 @@ from pathlib import Path
 import matplotlib as mpl
 
 mpl.use("Agg")
-import matplotlib.patheffects as path_effects  # noqa: E402
-import matplotlib.pyplot as plt  # noqa: E402
-import matplotlib.ticker as ticker  # noqa: E402
-from matplotlib.patches import Patch  # noqa: E402
+import matplotlib.patheffects as path_effects
+import matplotlib.pyplot as plt
+from matplotlib import ticker
+from matplotlib.patches import Patch
 
 from qsched.core.job import ExecutionResult
 from qsched.core.machine import MachineCharacteristic
@@ -417,4 +417,4 @@ class GanttChart:
         out.parent.mkdir(parents=True, exist_ok=True)
         plt.savefig(out, dpi=300, bbox_inches="tight")
         plt.close(fig)
-        logger.info(f"Gantt chart saved to: {out}")
+        logger.info("Gantt chart saved to: %s", out)

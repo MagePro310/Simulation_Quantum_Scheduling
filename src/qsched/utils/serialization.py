@@ -96,10 +96,7 @@ def print_schedule_result(capture_result_schedule: ResultOfSchedule) -> None:
     avg_qubits = capture_result_schedule.average_qubits
     machines = capture_result_schedule.name_machines
 
-    if isinstance(machines, list):
-        machines_str = ", ".join(machines)
-    else:
-        machines_str = str(machines)
+    machines_str = ", ".join(machines) if isinstance(machines, list) else str(machines)
 
     opt_str = f"Enabled ({opt_policy})" if opt_cutting else "Disabled (exceed only)"
 

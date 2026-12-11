@@ -19,10 +19,15 @@ import time
 from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, SupportsFloat
 
 import gymnasium as gym
 import numpy as np
+
+if TYPE_CHECKING:
+    from stable_baselines3.common.callbacks import BaseCallback
+
+    from qsched.algorithms.learned.ml.placement_env import PlacementEnv
 
 
 def build_envs(make: Callable[[int], gym.Env], seeds: Sequence[int], workers: int = 0) -> list[gym.Env]:
@@ -53,7 +58,7 @@ class EnvPool(gym.Env):
         self._rng = np.random.default_rng(seed)
         self.active = first
 
-    def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):
+    def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None) -> tuple[Any, dict[str, Any]]:
         """Start an episode on one of the pooled environments, drawn at random."""
         super().reset(seed=seed)
         if seed is not None:
@@ -61,16 +66,19 @@ class EnvPool(gym.Env):
         self.active = self.envs[int(self._rng.integers(len(self.envs)))]
         return self.active.reset()
 
-    def step(self, action):
+    def step(self, action: Any) -> tuple[Any, SupportsFloat, bool, bool, dict[str, Any]]:
         """Step the environment of the current episode."""
         return self.active.step(action)
 
-    def action_masks(self):
+    def action_masks(self) -> np.ndarray:
         """The current episode's action masks (for MaskablePPO; only if its environment has them)."""
-        return self.active.action_masks()
+        masks = getattr(self.active, "action_masks", None)
+        if masks is None:
+            raise AttributeError(f"{type(self.active).__name__} has no action masks.")
+        return masks()
 
 
-def rollout(env, act: Callable[[np.ndarray], int]) -> dict[str, float]:
+def rollout(env: PlacementEnv, act: Callable[[np.ndarray], int]) -> dict[str, float]:
     """Place every task of a placement environment with `act` (deterministic), the way the
     algorithms do (`placement_env.run_policy`: past max_attempts, the fallback QNode).
 
@@ -102,12 +110,20 @@ def rollout(env, act: Callable[[np.ndarray], int]) -> dict[str, float]:
     }
 
 
-def greedy_act(env) -> Callable[[np.ndarray], int]:
+def greedy_act(env: PlacementEnv) -> Callable[[np.ndarray], int]:
     """The fitting QNode that frees up first (DRLQ's Greedy baseline)."""
-    return lambda observation: env.fallback(env.current)
+
+    def act(observation: np.ndarray) -> int:
+        task = env.current
+        assert task is not None  # a policy is only asked while a task waits
+        return env.fallback(task)
+
+    return act
 
 
-def evaluate[E](envs: Sequence[E], make_act: Callable[[E], Callable[[np.ndarray], int]]) -> dict[str, float]:
+def evaluate(
+    envs: Sequence[PlacementEnv], make_act: Callable[[PlacementEnv], Callable[[np.ndarray], int]]
+) -> dict[str, float]:
     """Mean of each rollout measure over the environments."""
     results = [rollout(env, make_act(env)) for env in envs]
     means = {}
@@ -115,6 +131,24 @@ def evaluate[E](envs: Sequence[E], make_act: Callable[[E], Callable[[np.ndarray]
         values = [r[key] for r in results if not np.isnan(r[key])]
         means[key] = float(np.mean(values)) if values else float("nan")
     return means
+
+
+def periodic_callback(every: int, report: Callable[[int], None]) -> BaseCallback:
+    """A stable-baselines3 callback calling report(num_timesteps) at step 0 and then every `every` steps."""
+    from stable_baselines3.common.callbacks import BaseCallback
+
+    class _Periodic(BaseCallback):
+        def __init__(self) -> None:
+            super().__init__()
+            self.next_eval = 0
+
+        def _on_step(self) -> bool:
+            if self.num_timesteps >= self.next_eval:
+                self.next_eval += every
+                report(self.num_timesteps)
+            return True
+
+    return _Periodic()
 
 
 def write_metadata(out_dir: str | Path, payload: dict[str, object]) -> Path:
@@ -127,7 +161,7 @@ def write_metadata(out_dir: str | Path, payload: dict[str, object]) -> Path:
         import torch
 
         device = torch.cuda.get_device_name(0) if torch.cuda.is_available() else "cpu only"
-        versions = {"torch": torch.__version__}
+        versions = {"torch": str(torch.__version__)}
     except ImportError:
         device, versions = "unknown", {}
     try:

@@ -63,7 +63,10 @@ Notation in the code (`execute`; note the device index is `k`, the paper's j):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
+from qiskit import QuantumCircuit
 from scipy.optimize import Bounds, LinearConstraint, milp
 
 from qsched.algorithms.common import arrival_order, queue_one_at_a_time
@@ -77,7 +80,7 @@ from qsched.utils.timing import num_circuit_runs
 _NOT_GATES = {"measure", "barrier", "delay", "reset"}
 
 
-def level_time(circuit, t1: float = 1.0, t2: float = 10.0) -> float:
+def level_time(circuit: QuantumCircuit, t1: float = 1.0, t2: float = 10.0) -> float:
     """Sec. 4.2: sum over the circuit's levels of t2 if the level has a two-qubit gate, else t1."""
     from qiskit.converters import circuit_to_dag
 
@@ -89,7 +92,7 @@ def level_time(circuit, t1: float = 1.0, t2: float = 10.0) -> float:
     return total
 
 
-def area(circuit) -> float:
+def area(circuit: QuantumCircuit) -> float:
     """Qubits x two-qubit depth (at least 1)."""
     depth = circuit.depth(filter_function=lambda instruction: instruction.operation.num_qubits >= 2
                           and instruction.operation.name not in _NOT_GATES)
@@ -180,7 +183,9 @@ class NoTaDS:
         return 1.0 - success_probability(compiled, machine.quantum_machine.target)
 
     @staticmethod
-    def _assignment_rows(pairs, n_jobs: int, n_machines: int, weight, extra: int):
+    def _assignment_rows(
+        pairs: Sequence[tuple[int, int]], n_jobs: int, n_machines: int, weight: np.ndarray, extra: int
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Constraint rows of (1) and (2) over the pair variables, plus `extra` trailing columns."""
         size = len(pairs) + extra
         one = np.zeros((n_jobs, size))
@@ -190,7 +195,7 @@ class NoTaDS:
             load[k, column] = weight[i]
         return one, load
 
-    def _min_tau(self, pairs, weight, n_jobs: int, n_machines: int) -> float:
+    def _min_tau(self, pairs: Sequence[tuple[int, int]], weight: np.ndarray, n_jobs: int, n_machines: int) -> float:
         """Smallest common bound tau for which (1) and (2) are feasible."""
         one, load = self._assignment_rows(pairs, n_jobs, n_machines, weight, extra=1)
         load[:, -1] = -1.0
@@ -208,7 +213,7 @@ class NoTaDS:
         return self._lpt_tau(pairs, weight, n_machines)
 
     @staticmethod
-    def _lpt_tau(pairs, weight, n_machines: int) -> float:
+    def _lpt_tau(pairs: Sequence[tuple[int, int]], weight: np.ndarray, n_machines: int) -> float:
         allowed: dict[int, list[int]] = {}
         for i, k in pairs:
             allowed.setdefault(i, []).append(k)
@@ -218,7 +223,10 @@ class NoTaDS:
             loads[k] += weight[i]
         return max(loads)
 
-    def _place(self, pairs, weight, cost, n_jobs: int, n_machines: int, tau: float) -> np.ndarray:
+    def _place(
+        self, pairs: Sequence[tuple[int, int]], weight: np.ndarray, cost: np.ndarray, n_jobs: int, n_machines: int,
+        tau: float,
+    ) -> np.ndarray:
         """The paper's ILP (1)-(3) with tau_j = tau on every device."""
         one, load = self._assignment_rows(pairs, n_jobs, n_machines, weight, extra=0)
         bound = tau * (1 + 1e-9) + 1e-9

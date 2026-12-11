@@ -33,7 +33,6 @@ class RecordingLayout:
 
     def get_initial_layout(self, backend, jobs):
         self.calls.append(tuple(jobs))
-        return None
 
 
 def test_standard_path_uses_layout_and_alap_schedule():

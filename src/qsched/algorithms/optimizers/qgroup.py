@@ -34,18 +34,19 @@ Notation in the code:
 
 from __future__ import annotations
 
-from collections.abc import Callable, Hashable, Sequence
+from collections.abc import Callable, Hashable, Iterable, Sequence
 from dataclasses import dataclass
 from functools import reduce
 from math import ceil, exp, floor, gcd, isfinite, log
 
 import numpy as np
-from scipy.optimize import Bounds, LinearConstraint, milp
+from scipy.optimize import Bounds, LinearConstraint, OptimizeResult, milp
 from scipy.sparse import coo_matrix
 
 from qsched.algorithms.common import merge_dependencies
 from qsched.algorithms.estimators import compile_jobs, per_job_success_probability, representative_circuit
 from qsched.algorithms.registry import register_algorithm
+from qsched.core.execution import PreparedBatch
 from qsched.core.job import DEFAULT_SHOTS, JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 
@@ -53,7 +54,7 @@ from qsched.core.machine import MachineCharacteristic
 # QGroup Core Data Structures
 # ============================================================================
 
-def _positive_int(value, name):
+def _positive_int(value: object, name: str) -> None:
     if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
         raise ValueError(f"{name} must be a positive integer")
 
@@ -65,7 +66,7 @@ class QGroupJob:
     qubits: int
     shots: int
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         _positive_int(self.qubits, "qubits")
         _positive_int(self.shots, "shots")
         if not self.id:
@@ -80,7 +81,7 @@ class QGroupMachine:
     type_key: Hashable
     available_at: float = 0.0
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         _positive_int(self.qubits, "qubits")
         hash(self.type_key)
         if not self.id or not isfinite(self.available_at) or self.available_at < 0:
@@ -100,7 +101,7 @@ class QGroupParameters:
     time_limit: float | None = None
     max_variables: int = 2_000_000
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         _positive_int(self.delta, "delta")
         _positive_int(self.max_variables, "max_variables")
         if not isfinite(self.eta) or not 0 < self.eta <= 1:
@@ -148,7 +149,7 @@ class QGroupPlan:
     assignments: dict[str, list[QGroupAssignment]]
 
     @property
-    def makespan(self):
+    def makespan(self) -> float:
         """Finish time of the last workload on any machine."""
         return max((a.finish for rows in self.assignments.values() for a in rows), default=0.0)
 
@@ -156,6 +157,8 @@ class QGroupPlan:
 # Type aliases for callbacks
 RuntimeCallback = Callable[[QGroupJob, QGroupMachine], float]
 FidelityCallback = Callable[[QGroupJob, QGroupMachine, QGroupSchedule], float]
+Group = tuple[QGroupJob, ...]  # jobs scheduled together on one machine
+Bins = tuple[int, ...]  # b_j: shot bins per job
 
 
 # ============================================================================
@@ -205,7 +208,7 @@ def partition(
     return _groups_from_cuts(cut, ordered)
 
 
-def _validate_partition_inputs(jobs, runtimes, alpha) -> None:
+def _validate_partition_inputs(jobs: Sequence[QGroupJob], runtimes: Sequence[float], alpha: float) -> None:
     """Reject mismatched lengths, duplicate ids, a negative alpha or non-positive runtimes."""
     if len(jobs) != len(runtimes):
         raise ValueError("jobs and runtimes have different lengths")
@@ -217,7 +220,7 @@ def _validate_partition_inputs(jobs, runtimes, alpha) -> None:
         raise ValueError("runtimes must be positive and finite")
 
 
-def _interval_dp(times: list[float], alpha: float, cost) -> np.ndarray:
+def _interval_dp(times: list[float], alpha: float, cost: Callable[[Sequence[float]], float]) -> np.ndarray:
     """cut[start, length]: where the cheapest grouping of that run splits (0: one group)."""
     n = len(times)
     dp = np.full((n, n + 1), np.inf)
@@ -236,9 +239,10 @@ def _interval_dp(times: list[float], alpha: float, cost) -> np.ndarray:
     return cut
 
 
-def _groups_from_cuts(cut: np.ndarray, ordered: tuple) -> list[tuple]:
+def _groups_from_cuts(cut: np.ndarray, ordered: Group) -> list[Group]:
     """Follow the DP's split points from the whole run down to its groups."""
-    groups, stack = [], [(0, len(ordered))]
+    groups: list[Group] = []
+    stack = [(0, len(ordered))]
     while stack:
         start, length = stack.pop()
         k = int(cut[start, length])
@@ -253,7 +257,9 @@ def _groups_from_cuts(cut: np.ndarray, ordered: tuple) -> list[tuple]:
 # Algorithm 2: Schedule (MILP Optimization)
 # ============================================================================
 
-def compute_bins(Q: int, shots: Sequence[int], qubits: Sequence[int], delta: int = 1, eta: float = 1.0):
+def compute_bins(
+    Q: int, shots: Sequence[int], qubits: Sequence[int], delta: int = 1, eta: float = 1.0
+) -> tuple[int, Bins, int, int]:
     """Helper to compute bins and capacity."""
     _positive_int(Q, "Q")
     _positive_int(delta, "delta")
@@ -277,7 +283,10 @@ def compute_bins(Q: int, shots: Sequence[int], qubits: Sequence[int], delta: int
     return delta, bins, estimate, capacity
 
 
-def _result(jobs, delta, bins, X, times, p, optimal, status):
+def _result(
+    jobs: Sequence[QGroupJob], delta: int, bins: Bins, X: np.ndarray, times: Sequence[float], p: QGroupParameters,
+    optimal: bool, status: str,
+) -> QGroupSchedule:
     """Create a Schedule result from MILP solution."""
     X = np.asarray(X, dtype=np.int8)
     X = X[:, X.any(axis=0)]
@@ -290,7 +299,9 @@ def _result(jobs, delta, bins, X, times, p, optimal, status):
     return QGroupSchedule(tuple(jobs), delta, bins, X, W, C, D, duration, optimal, status)
 
 
-def _inputs(Q, jobs, runtimes, p):
+def _inputs(
+    Q: int, jobs: Sequence[QGroupJob], runtimes: Sequence[float], p: QGroupParameters
+) -> tuple[int, Bins, int, int]:
     """Validate inputs and compute bins."""
     if len(jobs) != len(runtimes) or len({j.id for j in jobs}) != len(jobs):
         raise ValueError("length mismatch or duplicate job ids")
@@ -326,7 +337,10 @@ def fast_schedule(
     return _result(jobs, delta, bins, X, runtimes, p, False, "greedy")
 
 
-def _solve(jobs, times, p, delta, bins, capacity, B):
+def _solve(
+    jobs: Sequence[QGroupJob], times: Sequence[float], p: QGroupParameters, delta: int, bins: Bins, capacity: int,
+    B: int,
+) -> QGroupSchedule | None:
     """Solve the binary MILP of one group over B bins (None if it is infeasible).
 
     Columns: for each job, one start variable per feasible first bin (from `offsets[i]`);
@@ -334,7 +348,8 @@ def _solve(jobs, times, p, delta, bins, capacity, B):
     workload). The objective charges every bin in use its run time and every change d.
     """
     n = len(jobs)
-    offsets, count = [], 0
+    offsets: list[int] = []
+    count = 0
     for b in bins:
         offsets.append(count)
         count += B - b + 1
@@ -351,7 +366,7 @@ def _solve(jobs, times, p, delta, bins, capacity, B):
     objective[c0:] = p.overhead
     matrix = coo_matrix((rows.data, (rows.rows, rows.cols)), shape=(len(rows.lower), size)).tocsc()
 
-    options = {"mip_rel_gap": 0.0}
+    options: dict[str, float] = {"mip_rel_gap": 0.0}
     if p.time_limit is not None:
         options["time_limit"] = p.time_limit
 
@@ -370,7 +385,7 @@ class _Constraints:
         self.lower: list[float] = []
         self.upper: list[float] = []
 
-    def add(self, terms, lo=-np.inf, hi=np.inf) -> None:
+    def add(self, terms: Iterable[tuple[int, float]], lo: float = -np.inf, hi: float = np.inf) -> None:
         r = len(self.lower)
         for col, val in terms:
             self.rows.append(r)
@@ -380,14 +395,16 @@ class _Constraints:
         self.upper.append(hi)
 
 
-def _bilp_constraints(jobs, bins, capacity, B, offsets, x0, a0, c0) -> _Constraints:
+def _bilp_constraints(
+    jobs: Sequence[QGroupJob], bins: Bins, capacity: int, B: int, offsets: list[int], x0: int, a0: int, c0: int
+) -> _Constraints:
     """Each job starts once and runs b_j consecutive bins; then, per bin, capacity and
     the links between X, A (bin in use, bins used first) and C (workload change)."""
     n = len(jobs)
     rows = _Constraints()
     constraint = rows.add
 
-    def x(i, t):
+    def x(i: int, t: int) -> int:
         return x0 + i * B + t
 
     for i, b in enumerate(bins):
@@ -411,7 +428,10 @@ def _bilp_constraints(jobs, bins, capacity, B, offsets, x0, a0, c0) -> _Constrai
     return rows
 
 
-def _schedule_from_fit(fit, jobs, delta, bins, times, p, B, x0, a0):
+def _schedule_from_fit(
+    fit: OptimizeResult, jobs: Sequence[QGroupJob], delta: int, bins: Bins, times: Sequence[float],
+    p: QGroupParameters, B: int, x0: int, a0: int,
+) -> QGroupSchedule | None:
     """The schedule from scipy's milp result: None if infeasible, raise if no point in time."""
     if fit.status == 2:
         return None
@@ -492,12 +512,13 @@ def assign(
     if any(not any(j in group for group in eligible.values()) for j in queue):
         raise ValueError("at least one job cannot fit any machine under eta")
 
-    result = {m.id: [] for m in machines}
+    result: dict[str, list[QGroupAssignment]] = {m.id: [] for m in machines}
     available = {m.id: m.available_at for m in machines}
     remaining = {j.id for j in queue}
-    groups, schedules = {}, {}
+    groups: dict[int, list[Group]] = {}
+    schedules: dict[int, dict[tuple[str, ...], QGroupSchedule]] = {}
 
-    def rebuild(k):
+    def rebuild(k: int) -> None:
         """Regroup type k's remaining eligible jobs and schedule each group."""
         jobs = [j for j in eligible[k] if j.id in remaining]
         groups[k] = partition(jobs, [times[k,j.id] for j in jobs], p.alpha,
@@ -528,10 +549,18 @@ def assign(
     return QGroupPlan(result)
 
 
-def _scored_candidates(job, machine_types, groups, schedules, available, fidelity, p):
+def _scored_candidates(
+    job: QGroupJob,
+    machine_types: Sequence[Sequence[QGroupMachine]],
+    groups: dict[int, list[Group]],
+    schedules: dict[int, dict[tuple[str, ...], QGroupSchedule]],
+    available: dict[str, float],
+    fidelity: FidelityCallback,
+    p: QGroupParameters,
+) -> list[tuple[float, int, QGroupMachine, Group, QGroupSchedule]]:
     """(score, type index, machine, group, schedule) for every machine that could take the
     job's group: finish time - fidelity_weight x ln(min EPST of the group)."""
-    candidates = []
+    candidates: list[tuple[float, int, QGroupMachine, Group, QGroupSchedule]] = []
     for k, kind in enumerate(machine_types):
         group = next((g for g in groups[k] if job in g), None)
         if group is None:
@@ -547,7 +576,9 @@ def _scored_candidates(job, machine_types, groups, schedules, available, fidelit
     return candidates
 
 
-def _validate_assign_inputs(machine_types, machines, queue) -> None:
+def _validate_assign_inputs(
+    machine_types: Sequence[Sequence[QGroupMachine]], machines: Sequence[QGroupMachine], queue: Sequence[QGroupJob]
+) -> None:
     """Reject empty types, duplicate ids, and jobs without machines."""
     if any(not kind for kind in machine_types):
         raise ValueError("empty machine type")
@@ -559,9 +590,11 @@ def _validate_assign_inputs(machine_types, machines, queue) -> None:
         raise ValueError("no machines")
 
 
-def _runtime_table(machine_types, queue, runtime) -> dict[tuple[int, str], float]:
+def _runtime_table(
+    machine_types: Sequence[Sequence[QGroupMachine]], queue: Sequence[QGroupJob], runtime: RuntimeCallback
+) -> dict[tuple[int, str], float]:
     """(type index, job id) -> runtime, checking that a type's machines agree."""
-    times = {}
+    times: dict[tuple[int, str], float] = {}
     for k, kind in enumerate(machine_types):
         if any(m.qubits != kind[0].qubits for m in kind):
             raise ValueError("machines in a type must have equal qubit counts")
@@ -575,7 +608,12 @@ def _runtime_table(machine_types, queue, runtime) -> dict[tuple[int, str], float
     return times
 
 
-def _compress(result, machine_types, times, p) -> None:
+def _compress(
+    result: dict[str, list[QGroupAssignment]],
+    machine_types: Sequence[Sequence[QGroupMachine]],
+    times: dict[tuple[int, str], float],
+    p: QGroupParameters,
+) -> None:
     """Regroup all jobs of each machine holding several groups, and run them back to back."""
     for k, kind in enumerate(machine_types):
         for machine in kind:
@@ -583,7 +621,8 @@ def _compress(result, machine_types, times, p) -> None:
                 continue
             jobs = [j for a in result[machine.id] for j in a.schedule.jobs]
             regrouped = partition(jobs, [times[k,j.id] for j in jobs], p.alpha, 1)
-            replacements, start = [], machine.available_at
+            replacements: list[QGroupAssignment] = []
+            start = machine.available_at
             for group in regrouped:
                 sched = schedule(machine.qubits, group, [times[k,j.id] for j in group], p)
                 replacements.append(QGroupAssignment(machine, sched, start, start+sched.duration))
@@ -604,7 +643,7 @@ def qgroup(
     compress: bool = True
 ) -> QGroupPlan:
     """Algorithm 4: Group machine types and call assign."""
-    types = {}
+    types: dict[tuple[Hashable, int], list[QGroupMachine]] = {}
     for machine in machines:
         types.setdefault((machine.type_key, machine.qubits), []).append(machine)
     return assign(list(types.values()), queue, runtime, fidelity, p, compress)
@@ -751,7 +790,7 @@ class QGroup:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _compiled(machine: MachineCharacteristic, jobs: dict[str, JobInfo]):
+    def _compiled(machine: MachineCharacteristic, jobs: dict[str, JobInfo]) -> PreparedBatch:
         """Compile jobs together exactly as the execution phase composes a batch."""
         return compile_jobs(machine, jobs)
 
@@ -851,12 +890,12 @@ class QGroup:
                     requested = s_job.job_info.shots or DEFAULT_SHOTS
                     shots = [n for _, n in parts]
                     shots[-1] -= sum(shots) - requested
-                    parts = [(k, n) for (k, _), n in zip(parts, shots, strict=True) if n > 0]
-                    if len(parts) == 1:
-                        pieces[(i, parts[0][0])] = (name, s_job)
+                    kept = [(k, n) for (k, _), n in zip(parts, shots, strict=True) if n > 0]
+                    if len(kept) == 1:
+                        pieces[(i, kept[0][0])] = (name, s_job)
                         continue
-                    shards = ShotDistributionHelper.split_shots(s_job, [n for _, n in parts])
-                    for (k, _), shard in zip(parts, shards.items(), strict=True):
+                    shards = ShotDistributionHelper.split_shots(s_job, [n for _, n in kept])
+                    for (k, _), shard in zip(kept, shards.items(), strict=True):
                         pieces[(i, k)] = shard
 
                 for k, (members, _) in enumerate(segments):

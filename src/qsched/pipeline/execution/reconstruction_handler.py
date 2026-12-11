@@ -121,7 +121,7 @@ class ReconstructionHandler:
         all_done = (
             len(child_results) == len(ctx.subcircuits)
             and all(r.status == JobStatus.SUCCEEDED for r in child_results)
-            and all(label in ctx.sub_results for label in ctx.subcircuits.keys())
+            and all(label in ctx.sub_results for label in ctx.subcircuits)
         )
         if all_done and not ctx.reconstructed:
             ctx.reconstructed = True
@@ -193,7 +193,7 @@ class ReconstructionHandler:
                 cutting_overhead=overhead,
             )
         except Exception as e:
-            logger.error(f"│ Circuit reconstruction failed for {parent_name}: {e}")
+            logger.exception("│ Circuit reconstruction failed for %s: %s", parent_name, e)
             results[parent_name] = ExecutionResult(
                 job_info=parent_job,
                 assigned_machine=CUT_RECONSTRUCTION_MACHINE,

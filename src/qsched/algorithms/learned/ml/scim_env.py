@@ -57,7 +57,7 @@ Choices that differ from the prototype:
 Notation in the code (`ScimSchedulingEnv`):
     action            `action` = (kind, i, j, t), over `spaces.MultiDiscrete([4, max_jobs,
                       max_jobs, max_slots])`; handled by `_cut`, `_move`, `_swap`
-    P_max             `core._cost(schedule)[0]` (SCIM_MILQ_Meta's Eq. 7)
+    P_max             `core.cost(schedule)[0]` (SCIM_MILQ_Meta's Eq. 7)
     f_i, sum_i f_i    `noise[root] * depth_ratio` per proxy, summed by `total_noise`
     mu, nu, penalty   `mu`, `nu`, `penalty`;  R: `_reward` (`reward` selects the form)
     C, C_ref, C_0     `_cost_value`, `_reference_cost`, `_initial_cost`
@@ -65,13 +65,20 @@ Notation in the code (`ScimSchedulingEnv`):
 
 from __future__ import annotations
 
-from typing import Any
+from collections.abc import Callable, Iterable
+from typing import TYPE_CHECKING, Any
 
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
+
+if TYPE_CHECKING:
+    from qsched.algorithms.learned.ml.training import EnvPool
+    from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta, _Schedule
+    from qsched.core.job import SchedulerJobInfo
+    from qsched.core.machine import MachineCharacteristic
 
 CUT, MOVE, SWAP, TERMINATE = range(4)
 INFEASIBLE_TERMINATION = -1e9
@@ -82,13 +89,14 @@ class ScimSchedulingEnv(gym.Env):
     """Edits a timeslot schedule held by a SCIM_MILQ_Meta-style core (see SCIM_MILQ_RL)."""
 
     metadata: dict[str, Any] = {"render_modes": []}
+    workload: dict[str, int | str] | None = None  # which training workload it holds (workloads.py)
 
     def __init__(
         self,
-        core,
-        scheduler_job,
-        machines,
-        initial,
+        core: SCIM_MILQ_Meta,
+        scheduler_job: dict[str, SchedulerJobInfo],
+        machines: dict[str, MachineCharacteristic],
+        initial: _Schedule,
         noise: dict[str, float],
         max_steps: int = 1000,
         penalty: float = 5.0,
@@ -98,7 +106,7 @@ class ScimSchedulingEnv(gym.Env):
         max_slots: int = 1024,
         reward: str = "improvement",
         invalid_cost: float = 0.01,
-    ):
+    ) -> None:
         super().__init__()
         if reward not in REWARDS:
             raise ValueError(f"reward must be one of {REWARDS}, got {reward!r}.")
@@ -107,7 +115,7 @@ class ScimSchedulingEnv(gym.Env):
         self.max_steps, self.penalty, self.mu, self.nu = int(max_steps), float(penalty), float(mu), float(nu)
         self.reward, self.invalid_cost = reward, float(invalid_cost)
         self.observation_space = spaces.Box(0.0, np.inf, shape=(2,), dtype=np.float64)
-        self.action_space = spaces.MultiDiscrete([4, max_jobs, max_jobs, max_slots])
+        self.action_space: spaces.MultiDiscrete = spaces.MultiDiscrete([4, max_jobs, max_jobs, max_slots])
         num_jobs = sum(len(slot) for machine in initial.machines for slot in machine)
         self._initial = initial.copy().prune()
         for machine in self._initial.machines:  # as many timeslots per machine as jobs
@@ -116,7 +124,9 @@ class ScimSchedulingEnv(gym.Env):
 
     # ------------------------------------------------------------------
 
-    def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):
+    def reset(
+        self, *, seed: int | None = None, options: dict[str, Any] | None = None
+    ) -> tuple[np.ndarray, dict[str, Any]]:
         """Start an episode from the initial FFD schedule, no cuts."""
         super().reset(seed=seed)
         self.schedule = self._initial.copy()
@@ -127,7 +137,7 @@ class ScimSchedulingEnv(gym.Env):
         self._reference_cost = self._initial_cost  # the FFD start is feasible
         return observation, {}
 
-    def step(self, action):
+    def step(self, action: np.ndarray) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
         """Apply (kind, i, j, t) and return the reward (`reward` selects its form)."""
         kind, i, j, t = (int(a) for a in action)
         valid = True
@@ -162,7 +172,7 @@ class ScimSchedulingEnv(gym.Env):
 
     def feasible(self) -> bool:
         """Whether every timeslot fits its machine."""
-        return self.core._feasible(self.schedule)
+        return self.core.is_feasible(self.schedule)
 
     def action_masks(self) -> np.ndarray:
         """Per-dimension masks of the MultiDiscrete action, concatenated (MaskablePPO's format).
@@ -175,7 +185,7 @@ class ScimSchedulingEnv(gym.Env):
         n_jobs = sum(len(slot) for machine in self.schedule.machines for slot in machine)
         n_slots = sum(len(machine) for machine in self.schedule.machines)
         widest = max(
-            (self.core._proxies[pid].width for machine in self.schedule.machines for slot in machine for pid in slot),
+            (self.core.proxies[pid].width for machine in self.schedule.machines for slot in machine for pid in slot),
             default=0,
         )
         kinds = np.ones(4, dtype=bool)
@@ -187,7 +197,7 @@ class ScimSchedulingEnv(gym.Env):
 
     def total_noise(self) -> float:
         """sum_i f_i of the current schedule (Eq. 4 per job or piece)."""
-        proxies = self.core._proxies
+        proxies = self.core.proxies
         return sum(
             self.noise.get(proxies[pid].root, 0.0) * proxies[pid].depth_ratio
             for machine in self.schedule.machines for slot in machine for pid in slot
@@ -196,7 +206,7 @@ class ScimSchedulingEnv(gym.Env):
     # ------------------------------------------------------------------
 
     def _observation(self) -> np.ndarray:
-        return np.array([self.core._cost(self.schedule)[0], self.total_noise()], dtype=np.float64)
+        return np.array([self.core.cost(self.schedule)[0], self.total_noise()], dtype=np.float64)
 
     def _locate(self, index: int) -> tuple[int, int, int] | None:
         count = 0
@@ -221,7 +231,7 @@ class ScimSchedulingEnv(gym.Env):
             return False
         m, s, k = where
         slot = self.schedule.machines[m][s]
-        proxy = self.core._proxies[slot[k]]
+        proxy = self.core.proxies[slot[k]]
         job = self.scheduler_job.get(proxy.name)
         n = proxy.width
         if (
@@ -229,7 +239,7 @@ class ScimSchedulingEnv(gym.Env):
             or not SchedulingCutterHelper.can_cut(job) or n < 3 or size < 2 or n - size < 2
         ):
             return False
-        pieces = self.core._pieces(proxy.name, job, [size, n - size], self.machines)
+        pieces = self.core.plan_pieces(proxy.name, job, [size, n - size], self.machines)
         if pieces is None:
             return False
         slot.pop(k)
@@ -258,20 +268,21 @@ class ScimSchedulingEnv(gym.Env):
 # ---------------------------------------------------------------------- training helpers
 
 def workload_env(seed: int, max_jobs: int = 128, max_slots: int = 1024, max_machines: int | None = None,
-                 max_workload_jobs: int | None = None, **env_params) -> ScimSchedulingEnv | None:
+                 max_workload_jobs: int | None = None, **env_params: Any) -> ScimSchedulingEnv | None:
     """The SCIM_MILQ_RL episode of training or validation workload `seed` (`workloads.py`);
     None if no job survived the mandatory cut or the workload exceeds the action space."""
-    from qsched.algorithms.learned.ml.workloads import describe_workload, draw_workload
+    from qsched.algorithms.learned.ml.workloads import draw_workload, workload_summary
     from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
 
     config, jobs, machines = draw_workload(seed, max_machines=max_machines, max_jobs=max_workload_jobs)
     if not jobs or len(jobs) > max_jobs or len(jobs) * len(machines) > max_slots:
         return None
     env = SCIM_MILQ_RL(max_jobs=max_jobs, max_slots=max_slots, **env_params).make_env(jobs, machines)
-    return describe_workload(env, seed, config, jobs, machines)
+    env.workload = workload_summary(seed, config, jobs, machines)
+    return env
 
 
-def pool_env(seeds, pool_seed: int = 0, **kwargs):
+def pool_env(seeds: Iterable[int], pool_seed: int = 0, **kwargs: Any) -> EnvPool:
     """An EnvPool over the workloads of `seeds`, built where it runs (a SubprocVecEnv worker
     builds its own share, since these environments hold backends and circuits)."""
     from qsched.algorithms.learned.ml.training import EnvPool
@@ -280,7 +291,7 @@ def pool_env(seeds, pool_seed: int = 0, **kwargs):
     return EnvPool(envs, seed=pool_seed)
 
 
-def rollout(env: ScimSchedulingEnv, act) -> dict[str, float]:
+def rollout(env: ScimSchedulingEnv, act: Callable[[np.ndarray, np.ndarray], np.ndarray]) -> dict[str, float]:
     """One deterministic episode as SCIM_MILQ_RL.execute runs it: the result is the last
     feasible schedule if the episode ends infeasible. Costs are Eq. 7 (the core's).
 

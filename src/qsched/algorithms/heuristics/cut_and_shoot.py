@@ -203,8 +203,8 @@ class CutAndShoot:
         jobs: dict[str, SchedulerJobInfo],
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
-        next_order = {name: 0 for name in machines}
-        load = {name: 0.0 for name in machines}  # assigned qubit-shots x circuit runs, for the non-shot-wise mode
+        next_order = dict.fromkeys(machines, 0)
+        load = dict.fromkeys(machines, 0.0)  # assigned qubit-shots x circuit runs, for the non-shot-wise mode
         parent_machine: dict[int, str] = {}
         scheduled: dict[str, SchedulerJobInfo] = {}
 

@@ -28,13 +28,13 @@ from typing import Any
 
 import numpy as np
 import torch
-import torch.nn as nn
-import torch.nn.functional as functional
 from qiskit import QuantumCircuit, transpile
 from qiskit.converters import circuit_to_dag
-from qiskit.dagcircuit import DAGOpNode
+from qiskit.dagcircuit import DAGCircuit, DAGOpNode
 from qiskit.transpiler import PassManager
 from qiskit.transpiler.passes import RemoveBarriers
+from torch import nn
+from torch.nn import functional
 from torch_geometric.data import Batch, Data
 from torch_geometric.nn import GraphNorm, SAGEConv, global_add_pool, global_max_pool, global_mean_pool
 from torch_geometric.utils import dropout_edge
@@ -85,7 +85,7 @@ def circuit_graph(circuit: QuantumCircuit) -> Data:
 _NODE_POSITION = {name: i for i, name in enumerate(NODE_TYPES)}
 
 
-def _fill_node_features(row: np.ndarray, node, dag) -> None:
+def _fill_node_features(row: np.ndarray, node: DAGOpNode, dag: DAGCircuit) -> None:
     """Write one node's features into its row (the critical-path flag is set separately)."""
     name = node.op.name
     if name not in _NODE_POSITION:
@@ -110,7 +110,7 @@ def _fill_node_features(row: np.ndarray, node, dag) -> None:
     row[base + 5] = sum(isinstance(s, DAGOpNode) for s in dag.successors(node))
 
 
-def _critical_path_nodes(dag) -> list:
+def _critical_path_nodes(dag: DAGCircuit) -> list[DAGOpNode]:
     """Operation nodes on a longest path of the DAG."""
     order = list(dag.topological_op_nodes())
     if not order:
@@ -150,7 +150,7 @@ class FidelityGNNModel(nn.Module):
         self.fcs = nn.ModuleList([nn.Linear(a, b) for a, b in pairwise(dims)])
         self.out = nn.Linear(dims[-1], num_devices)
 
-    def forward(self, data) -> torch.Tensor:
+    def forward(self, data: Data) -> torch.Tensor:
         """Predicted fidelity of each circuit in the batch on each device."""
         x, edge_index = data.x, data.edge_index
         batch = data.batch if getattr(data, "batch", None) is not None else torch.zeros(x.size(0), dtype=torch.long)

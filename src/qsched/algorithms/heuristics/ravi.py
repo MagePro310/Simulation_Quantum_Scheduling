@@ -94,7 +94,7 @@ class Ravi:
         estimates = {name: self._estimate(name, scheduler_job[name], machines) for name in names}
         q_max = self.max_queue_time or sum(min(e[1] for e in estimates[n].values()) for n in names) or 1.0
 
-        queue = {m: 0.0 for m in machines}
+        queue = dict.fromkeys(machines, 0.0)
         assignment: dict[str, str] = {}
         self.decisions = {}
         for name in names:

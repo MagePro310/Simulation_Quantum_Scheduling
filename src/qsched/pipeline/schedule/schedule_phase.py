@@ -76,7 +76,7 @@ class SchedulePhase:
             pre_cut_time = cut_session.generation_seconds
 
             # 2. Algorithm setup (loading trained models), outside the latency clock
-            logger.info(f"Executing scheduling algorithm: {type(self.algorithm).__name__}")
+            logger.info("Executing scheduling algorithm: %s", type(self.algorithm).__name__)
             capture_result_schedule.setup_time = self._prepare_algorithm(machines)
 
             # 3. The algorithm's decisions, timed

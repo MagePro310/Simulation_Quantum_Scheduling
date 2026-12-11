@@ -18,8 +18,13 @@ import io
 import itertools
 import random
 from collections.abc import Iterable
+from typing import TYPE_CHECKING, Any
 
 from qsched.matrix import load_matrix, parse_seeds, workload_config
+
+if TYPE_CHECKING:
+    from qsched.core.job import SchedulerJobInfo
+    from qsched.core.machine import MachineCharacteristic
 
 TRAIN_SEEDS = range(10_000, 20_000)
 VALIDATION_SEEDS = range(20_000, 30_000)
@@ -76,7 +81,7 @@ def sample_config(seed: int, matrix: dict, max_machines: int | None = None, max_
     return workload_config(spec, benchmark, seed, matrix)
 
 
-def build_workload(config: dict):
+def build_workload(config: dict) -> tuple[dict[str, SchedulerJobInfo], dict[str, MachineCharacteristic]]:
     """(scheduler jobs, machines) as an algorithm receives them: input, then the mandatory cut.
 
     Jobs the mandatory cut rejects (over the cut budget) are left out, as for every algorithm.
@@ -97,15 +102,15 @@ def build_workload(config: dict):
     return scheduler_job, machines
 
 
-def draw_workload(seed: int, **sample_kwargs) -> tuple[dict, dict, dict]:
+def draw_workload(
+    seed: int, **sample_kwargs: Any
+) -> tuple[dict, dict[str, SchedulerJobInfo], dict[str, MachineCharacteristic]]:
     """(config, scheduler jobs, machines) of workload `seed`; see `sample_config` for the limits."""
     config = sample_config(seed, load_matrix(), **sample_kwargs)
     jobs, machines = build_workload(config)
     return config, jobs, machines
 
 
-def describe_workload(env, seed: int, config: dict, jobs: dict, machines: dict):
-    """Record which workload an episode environment holds (`env.workload`, read by the training logs)."""
-    env.workload = {"seed": seed, "benchmark": config["workload"]["benchmark"], "jobs": len(jobs),
-                    "machines": len(machines)}
-    return env
+def workload_summary(seed: int, config: dict, jobs: dict, machines: dict) -> dict[str, int | str]:
+    """Which workload an episode environment holds (its `workload`, read by the training logs)."""
+    return {"seed": seed, "benchmark": config["workload"]["benchmark"], "jobs": len(jobs), "machines": len(machines)}

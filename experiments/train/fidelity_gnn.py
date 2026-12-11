@@ -176,8 +176,8 @@ def main(argv=None) -> int:
     for epoch in range(1, args.epochs + 1):
         model.train()
         total, count = 0.0, 0
-        for batch in loaders["train"]:
-            batch = batch.to(device)
+        for cpu_batch in loaders["train"]:
+            batch = cpu_batch.to(device)
             loss = masked_mse(model(batch), batch.y)
             optimizer.zero_grad()
             loss.backward()

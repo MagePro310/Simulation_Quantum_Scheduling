@@ -8,8 +8,8 @@ import pytest
 from qsched.paths import EXPERIMENTS_DIR
 
 sys.path.insert(0, str(EXPERIMENTS_DIR))  # the analysis scripts import each other by module name
-import analysis_stats  # noqa: E402
-import summarize  # noqa: E402
+import analysis_stats
+import summarize
 
 COLUMNS = [
     "run_id", "process_status", "experiment", "scenario", "benchmark", "factors", "seed", "algorithm",
@@ -54,7 +54,7 @@ def rows(tmp_path):
 
 def _failed(algorithm, seed, error):
     """A run without a result, as run_experiments.py writes it: no metrics, seed 0 (before the seed coordinate)."""
-    row = {column: "" for column in COLUMNS}
+    row = dict.fromkeys(COLUMNS, "")
     row.update({
         "run_id": _run_id(algorithm, seed), "process_status": "FAILED", "error_message": error,
         "experiment": "e", "scenario": "S1", "benchmark": "ghz", "factors": "{}", "seed": "0", "algorithm": algorithm,

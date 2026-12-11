@@ -25,6 +25,13 @@ import numpy as np
 from gymnasium import spaces
 
 from qsched.algorithms.common import queue_one_at_a_time
+from qsched.core.job import SchedulerJobInfo
+
+# An action as policies give it: an int, a numpy integer, or a 0-d array (stable-baselines3)
+Action = int | np.integer | np.ndarray
+StepResult = tuple[np.ndarray, float, bool, bool, dict[str, Any]]
+# A trained policy as the algorithms use it: (act function, max_machines it was trained for)
+Policy = tuple[Callable[[np.ndarray], int], int]
 
 
 @dataclass
@@ -39,6 +46,7 @@ class PlacementEnv(gym.Env):
     """Gym environment placing one task per step on a QNode; subclasses add rewards and features."""
     metadata: dict[str, Any] = {"render_modes": []}
     obs_dim: int = 0
+    workload: dict[str, int | str] | None = None  # which training workload it holds (workloads.py)
 
     def __init__(self, tasks: list[PlacementTask], num_machines: int, max_machines: int, max_attempts: int = 10):
         super().__init__()
@@ -52,7 +60,9 @@ class PlacementEnv(gym.Env):
 
     # ------------------------------------------------------------------
 
-    def reset(self, *, seed: int | None = None, options: dict[str, Any] | None = None):
+    def reset(
+        self, *, seed: int | None = None, options: dict[str, Any] | None = None
+    ) -> tuple[np.ndarray, dict[str, Any]]:
         """Start an episode: every task queued, every QNode free at time 0."""
         super().reset(seed=seed)
         self.queue = deque(range(len(self.tasks)))
@@ -77,7 +87,7 @@ class PlacementEnv(gym.Env):
         fitting = [m for m in range(self.num_machines) if self.valid(task, m)]
         return min(fitting, key=lambda m: (self.free_at[m], m))
 
-    def step(self, action):
+    def step(self, action: Action) -> StepResult:
         """Place the current task on the chosen QNode, or requeue it if that QNode cannot hold it."""
         machine = int(action)
         task = self.queue[0]
@@ -87,6 +97,7 @@ class PlacementEnv(gym.Env):
             reward = self.failure_reward(task)
         else:
             wait, duration = self.free_at[machine], self.tasks[task].exec_time[machine]
+            assert duration is not None  # valid() checked that the task fits
             self.free_at[machine] += duration
             self.queued[machine] += 1
             self.placements.append((task, machine, wait, duration))
@@ -136,7 +147,7 @@ def schedule_with_policy(
     env: PlacementEnv,
     act: Callable[[np.ndarray], int],
     machine_names: list[str],
-    scheduler_job: dict,
+    scheduler_job: dict[str, SchedulerJobInfo],
 ) -> tuple[list[str], dict[str, int]]:
     """Run the policy on the episode and queue each job, one at a time, on its machine.
 

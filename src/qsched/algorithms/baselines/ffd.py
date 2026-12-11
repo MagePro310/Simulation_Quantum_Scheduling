@@ -177,7 +177,7 @@ class FFD:
             job_name: estimate_job_duration(job)
             for job_name, job in scheduler_job.items()
         }
-        machine_available_at = {machine_name: 0.0 for machine_name in machines}
+        machine_available_at = dict.fromkeys(machines, 0.0)
         bins_by_start_time: list[tuple[float, FFDBin]] = []
 
         # pack() returns full bins first. Restore round order before timing them.
@@ -199,7 +199,7 @@ class FFD:
         machines: dict[str, MachineCharacteristic],
     ) -> None:
         """Update jobs with the dispatch sequence and barriers between bins."""
-        next_dispatch_order = {machine_name: 0 for machine_name in machines}
+        next_dispatch_order = dict.fromkeys(machines, 0)
         previous_bin_jobs: dict[str, list[JobInfo]] = {
             machine_name: [] for machine_name in machines
         }

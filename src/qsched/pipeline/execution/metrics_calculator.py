@@ -90,10 +90,7 @@ def _qubit_weighted_fidelity(results: list[ExecutionResult]) -> float:
     for r in results:
         if r.fidelity is None:
             continue
-        if r.job_info.circuit:
-            qubits = r.job_info.circuit.num_qubits
-        else:
-            qubits = r.job_info.num_qubits or 1
+        qubits = r.job_info.circuit.num_qubits if r.job_info.circuit else r.job_info.num_qubits or 1
         weighted_sum += qubits * r.fidelity
         total_qubits += qubits
     return weighted_sum / total_qubits if total_qubits > 0 else 0.0

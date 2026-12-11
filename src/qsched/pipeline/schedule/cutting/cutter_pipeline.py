@@ -301,7 +301,7 @@ class CircuitCutter:
     def _lo_plan(self, clean_circuit: QuantumCircuit, max_width: int, gate_lo: bool) -> FitPlan | None:
         """find_cuts' cut (LO wire cuts, and gate cuts if gate_lo), or None if unusable."""
         try:
-            cut_circuit, metadata = find_cuts(
+            cut_circuit, _metadata = find_cuts(
                 clean_circuit,
                 OptimizationParameters(seed=FIND_CUTS_SEED, gate_lo=gate_lo, wire_lo=True),
                 DeviceConstraints(qubits_per_subcircuit=max_width),

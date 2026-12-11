@@ -279,7 +279,7 @@ class QuFlex(QGroup):
         return longest
 
     def _processing(self, job: SchedulerJobInfo, machine_id: str) -> float:
-        key = (job.job_info.job_name, machine_id)
+        key = (job.job_info.require_name(), machine_id)
         if key not in self._processing_cache:
             self._processing_cache[key] = processing_time(job.job_info, self._machines[machine_id])
         return self._processing_cache[key]
@@ -296,7 +296,7 @@ class QuFlex(QGroup):
 
     def try_cut(self, job: SchedulerJobInfo) -> list[int] | None:
         """TryCut: the two-subcircuit cut with the fewest subexperiments within budget."""
-        name = job.job_info.job_name
+        name = job.job_info.require_name()
         if name not in self._cut_cache:
             self._cut_cache[name] = self._cheapest_cut(job)
         return self._cut_cache[name]
@@ -304,7 +304,7 @@ class QuFlex(QGroup):
     def _cut(self, job: SchedulerJobInfo, sizes: list[int]) -> dict[str, SchedulerJobInfo]:
         """The job's subcircuits, generated once even if a rejected cut is tried again."""
         info = job.job_info
-        name = info.job_name
+        name = info.require_name()
         if name not in self._generated:
             before = {field: getattr(info, field) for field in _CUT_FIELDS}
             children = SchedulingCutterHelper.cut_job(job, cluster_sizes=sizes)
@@ -337,7 +337,9 @@ class QuFlex(QGroup):
         return best[1] if best else None
 
 
-def _replace(jobs: dict[str, SchedulerJobInfo], name: str, children: dict[str, SchedulerJobInfo]):
+def _replace(
+    jobs: dict[str, SchedulerJobInfo], name: str, children: dict[str, SchedulerJobInfo]
+) -> dict[str, SchedulerJobInfo]:
     """The jobs with `name` replaced by its subcircuits, in its place."""
     result = {}
     for key, value in jobs.items():

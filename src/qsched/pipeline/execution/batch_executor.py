@@ -128,7 +128,7 @@ class BatchExecutor:
             self.reporter.print_dispatch(machine.name, batch_record.job_ids, batch_record.shots, is_cut=is_cut)
         else:
             detail = ", cut subcircuits" if is_cut else ""
-            logger.info(f"│ Dispatch : {machine.name:<15} → {', '.join(active_jobs)} ({batch_record.shots} shots{detail})")
+            logger.info("│ Dispatch : %-15s → %s (%s shots%s)", machine.name, ", ".join(active_jobs), batch_record.shots, detail)
 
     # =========================================================================
     # Branch A: True Joint Execution (with Subcircuits)

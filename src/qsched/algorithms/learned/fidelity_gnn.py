@@ -45,7 +45,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from qsched.algorithms.common import queue_one_at_a_time
+from qsched.algorithms.common import arrival_order, queue_one_at_a_time
 from qsched.algorithms.estimators import (
     estimated_fidelity,
     fits,
@@ -95,11 +95,8 @@ class FidelityGNN:
         """Send each job, in arrival order, to argmax_d of w f_hat - (1 - w) s_d (Eq. 3)."""
         if not scheduler_job:
             return scheduler_job
-        names = sorted(
-            scheduler_job,
-            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
-        )
-        candidates = {}
+        names = arrival_order(scheduler_job)
+        candidates: dict[str, list[str]] = {}
         for name in names:
             info = scheduler_job[name].job_info
             candidates[name] = [m for m in machines if fits(info, machines[m])]
@@ -107,16 +104,17 @@ class FidelityGNN:
                 raise ValueError(f"FidelityGNN: job '{name}' fits no machine.")
 
         w = self.fidelity_weight
+        assignment: dict[str, str]
         if w == 0.0:
             self.predictions = {}
             assignment = self._round_robin(names, candidates, list(machines))
-            order = {name: 0.0 for name in names}
+            order = dict.fromkeys(names, 0.0)
         else:
             self.predictions = self._predict(scheduler_job, machines, names, candidates)
             load = dict.fromkeys(machines, 0)
             assignment = {}
             for dispatched, name in enumerate(names):
-                def score(m, total=dispatched, name=name):
+                def score(m: str, total: int = dispatched, name: str = name) -> float:
                     share = load[m] / total if total > 0 else 0.0
                     return w * self.predictions[name][m] - (1.0 - w) * share
                 chosen = max(candidates[name], key=score)
@@ -125,7 +123,7 @@ class FidelityGNN:
             order = {name: -self.predictions[name][assignment[name]] for name in names}
 
         self.assignment = assignment
-        queued = {}
+        queued: dict[str, str] = {}
         for machine in machines:
             mine = [n for n in names if assignment[n] == machine]
             for name in sorted(mine, key=lambda n: order[n]):  # stable: FIFO among equals
@@ -134,8 +132,9 @@ class FidelityGNN:
         return scheduler_job
 
     @staticmethod
-    def _round_robin(names, candidates, machine_names) -> dict[str, str]:
-        assignment, pointer = {}, 0
+    def _round_robin(names: list[str], candidates: dict[str, list[str]], machine_names: list[str]) -> dict[str, str]:
+        assignment: dict[str, str] = {}
+        pointer = 0
         for name in names:
             for step in range(len(machine_names)):
                 machine = machine_names[(pointer + step) % len(machine_names)]
@@ -145,7 +144,13 @@ class FidelityGNN:
                     break
         return assignment
 
-    def _predict(self, scheduler_job, machines, names, candidates) -> dict[str, dict[str, float]]:
+    def _predict(
+        self,
+        scheduler_job: dict[str, SchedulerJobInfo],
+        machines: dict[str, MachineCharacteristic],
+        names: list[str],
+        candidates: dict[str, list[str]],
+    ) -> dict[str, dict[str, float]]:
         """f_hat(job, machine) on every machine the job fits."""
         if self.predictor == "gnn":
             self.prepare(machines)

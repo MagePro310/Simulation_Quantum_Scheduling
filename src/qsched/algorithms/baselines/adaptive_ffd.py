@@ -98,8 +98,8 @@ class Adaptive_FFD(FFD):
                 slack = slack_bin.remaining_qubits
                 cluster_sizes = [slack, required_qubits - slack]
                 logger.info(
-                    f"  [Adaptive_FFD] On-the-fly cutting {job_name} ({required_qubits}q) -> "
-                    f"{cluster_sizes} to fill slack in {slack_bin.machine_name}..."
+                    "  [Adaptive_FFD] On-the-fly cutting %s (%sq) -> %s to fill slack in %s...",
+                    job_name, required_qubits, cluster_sizes, slack_bin.machine_name,
                 )
                 sub_jobs = SchedulingCutterHelper.cut_job(s_job, cluster_sizes=cluster_sizes)
                 del current_jobs[job_name]

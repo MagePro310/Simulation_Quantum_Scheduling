@@ -88,6 +88,12 @@ class JobInfo:
             raise ValueError(f"Job {self.job_name!r} has no circuit.")
         return self.circuit
 
+    def require_name(self) -> str:
+        """The job name; every job the pipeline creates is named."""
+        if self.job_name is None:
+            raise ValueError("Job has no name.")
+        return self.job_name
+
     @property
     def width(self) -> int:
         """Qubits the job needs: num_qubits, else the circuit's width, else 0."""

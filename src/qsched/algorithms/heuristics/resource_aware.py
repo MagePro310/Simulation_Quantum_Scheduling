@@ -328,7 +328,7 @@ class ResourceAware:
         }
         if any(not any((n, q) in cost for q in subset) for n in names):
             return None
-        load = {q: 0.0 for q in subset}
+        load = dict.fromkeys(subset, 0.0)
         room = {q: math.ceil(len(names) / len(subset)) for q in subset}
         order = sorted(names, key=lambda n: -max(cost[(n, q)] for q in subset if (n, q) in cost))
         placement: list[tuple[str, str]] = []

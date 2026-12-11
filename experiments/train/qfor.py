@@ -81,10 +81,17 @@ def main(argv=None) -> int:
     # The paper's batch (180) is not a multiple of RLlib's minibatch (128); RLlib, like SB3,
     # then takes a last, shorter minibatch, so SB3's warning about it is expected
     warnings.filterwarnings("ignore", message="You have specified a mini-batch size")
-    from stable_baselines3.common.callbacks import BaseCallback
 
     from qsched.algorithms.learned.ml.qfor import workload_env
-    from qsched.algorithms.learned.ml.training import CsvLog, EnvPool, build_envs, evaluate, greedy_act, write_metadata
+    from qsched.algorithms.learned.ml.training import (
+        CsvLog,
+        EnvPool,
+        build_envs,
+        evaluate,
+        greedy_act,
+        periodic_callback,
+        write_metadata,
+    )
     from qsched.algorithms.learned.ml.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
 
     train_seeds = list(TRAIN_SEEDS[: args.train_workloads])
@@ -125,17 +132,6 @@ def main(argv=None) -> int:
     def policy_act(env):
         return lambda observation: int(model.predict(observation, deterministic=True)[0])
 
-    class Validation(BaseCallback):
-        def __init__(self):
-            super().__init__()
-            self.next_eval = 0
-
-        def _on_step(self) -> bool:
-            if self.num_timesteps >= self.next_eval:
-                self.next_eval += args.eval_every
-                report(self.num_timesteps)
-            return True
-
     def report(steps: int) -> None:
         measures = evaluate(val_envs, policy_act)
         row = {"steps": steps, "seconds": round(time.perf_counter() - started, 1)}
@@ -149,7 +145,7 @@ def main(argv=None) -> int:
               f"failures {measures['failures']:.2f}, forced {measures['forced']:.2f}, "
               f"fidelity {measures['fidelity']:.4f} (greedy {greedy['fidelity']:.4f})", flush=True)
 
-    model.learn(total_timesteps=args.timesteps, callback=Validation())
+    model.learn(total_timesteps=args.timesteps, callback=periodic_callback(args.eval_every, report))
     report(model.num_timesteps)
     model.save(args.out / "last.zip")
 

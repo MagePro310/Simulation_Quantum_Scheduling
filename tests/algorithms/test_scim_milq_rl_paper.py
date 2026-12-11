@@ -31,7 +31,7 @@ def _env(**kwargs):
 
 
 def _index(env, name):
-    names = [env.core._proxies[pid].name for machine in env.schedule.machines for slot in machine for pid in slot]
+    names = [env.core.proxies[pid].name for machine in env.schedule.machines for slot in machine for pid in slot]
     return names.index(name)
 
 
@@ -115,7 +115,7 @@ def test_cut_replaces_a_root_job_by_its_pieces_once():
     env.reset()
     _, _, _, _, info = env.step(np.array([CUT, _index(env, "a"), 2, 0]))
     assert info["valid"] and env.cuts == {"a": [2, 2]}
-    names = {env.core._proxies[pid].name for machine in env.schedule.machines for slot in machine for pid in slot}
+    names = {env.core.proxies[pid].name for machine in env.schedule.machines for slot in machine for pid in slot}
     assert {"a_sub_A", "a_sub_B"} <= names and "a" not in names
     _, _, _, _, info = env.step(np.array([CUT, _index(env, "a_sub_A"), 2, 0]))
     assert not info["valid"]  # pieces are not re-cut
@@ -147,7 +147,7 @@ def test_rollout_returns_a_feasible_schedule_deterministically(policy_path):
     assert all(job.assigned_machine in machines for job in first.values())
     for machine in machines:
         orders = {}
-        for _name, job in first.items():
+        for job in first.values():
             if job.assigned_machine == machine:
                 orders.setdefault(job.dispatch_order, []).append(job.job_info.num_qubits)
         assert all(sum(widths) <= machines[machine].capacity for widths in orders.values())

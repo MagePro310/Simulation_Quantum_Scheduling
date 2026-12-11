@@ -33,6 +33,9 @@ import torch
 
 from qsched.algorithms.learned.ml.drlq import RainbowNetwork
 
+# (observation, action, n-step return, observation n steps later, gamma^n or 0 if terminated)
+Transition = tuple[np.ndarray, int, float, np.ndarray, float]
+
 
 @dataclass
 class RainbowConfig:
@@ -68,7 +71,7 @@ class PrioritizedReplay:
         self.priority = np.zeros(capacity, dtype=np.float64)
         self.size, self.position, self.max_priority = 0, 0, 1.0
 
-    def add(self, obs, action, reward, next_obs, discount) -> None:
+    def add(self, obs: np.ndarray, action: int, reward: float, next_obs: np.ndarray, discount: float) -> None:
         """Store a transition with the highest priority seen so far."""
         i = self.position
         self.obs[i], self.action[i], self.reward[i] = obs, action, reward
@@ -77,7 +80,7 @@ class PrioritizedReplay:
         self.position = (i + 1) % self.capacity
         self.size = min(self.size + 1, self.capacity)
 
-    def sample(self, batch_size: int, beta: float):
+    def sample(self, batch_size: int, beta: float) -> tuple[np.ndarray, np.ndarray]:
         """Indices drawn by priority^alpha, with importance-sampling weights for beta."""
         scaled = self.priority[: self.size] ** self.alpha
         probabilities = scaled / scaled.sum()
@@ -98,12 +101,14 @@ class NStepBuffer:
 
     def __init__(self, n: int, gamma: float):
         self.n, self.gamma = n, gamma
-        self.pending: deque = deque()
+        self.pending: deque[tuple[np.ndarray, int, float]] = deque()
 
-    def push(self, obs, action, reward, next_obs, terminated: bool, truncated: bool) -> list[tuple]:
+    def push(
+        self, obs: np.ndarray, action: int, reward: float, next_obs: np.ndarray, terminated: bool, truncated: bool
+    ) -> list[Transition]:
         """Add a step; return the n-step transitions now complete."""
         self.pending.append((obs, action, reward))
-        ready = []
+        ready: list[Transition] = []
         if terminated or truncated:
             while self.pending:  # flush: shorter returns at the episode end
                 ready.append(self._emit(next_obs, terminated))
@@ -111,7 +116,7 @@ class NStepBuffer:
             ready.append(self._emit(next_obs, False))
         return ready
 
-    def _emit(self, next_obs, terminated: bool) -> tuple:
+    def _emit(self, next_obs: np.ndarray, terminated: bool) -> Transition:
         steps = len(self.pending)
         ret = sum(self.gamma**k * r for k, (_, _, r) in enumerate(self.pending))
         obs, action, _ = self.pending.popleft()
@@ -162,7 +167,9 @@ class RainbowLearner:
 
     # ------------------------------------------------------------------ learning
 
-    def observe(self, obs, action, reward, next_obs, terminated: bool, truncated: bool) -> float | None:
+    def observe(
+        self, obs: np.ndarray, action: int, reward: float, next_obs: np.ndarray, terminated: bool, truncated: bool
+    ) -> float | None:
         """Record one environment step; train when due. Returns the loss of an update, if any."""
         for transition in self.nstep.push(obs, action, reward, next_obs, terminated, truncated):
             self.replay.add(*transition)

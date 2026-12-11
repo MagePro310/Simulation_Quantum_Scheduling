@@ -72,7 +72,7 @@ class PreSchedulePhase:
                 # cut whose subcircuits fit max_capacity
                 sub_jobs = SchedulingCutterHelper.cut_to_fit(job_info, max_capacity, cluster_sizes=cluster_sizes)
             except CutBudgetExceeded as reason:
-                logger.warning(f"  -> Rejected: {reason}")
+                logger.warning("  -> Rejected: %s", reason)
                 self.rejected[job_name] = (job_info, f"uncuttable: {reason}")
                 continue
             scheduler_job.update(sub_jobs)

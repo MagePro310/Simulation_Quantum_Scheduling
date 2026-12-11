@@ -82,7 +82,7 @@ def test_cut_choice_that_shortens_the_schedule_is_generated():
 
 
 def test_same_seed_same_schedule():
-    jobs = lambda: {f"j{i}": scheduled(circuit_job(f"j{i}", _chain(q, 5 * (i + 2)))) for i, q in enumerate([3, 2, 4, 1, 2])}  # noqa: E731
+    jobs = lambda: {f"j{i}": scheduled(circuit_job(f"j{i}", _chain(q, 5 * (i + 2)))) for i, q in enumerate([3, 2, 4, 1, 2])}
     first = SCIM_MILQ_Meta(num_iterations=15).execute(jobs(), abstract_machines(5, 4))
     second = SCIM_MILQ_Meta(num_iterations=15).execute(jobs(), abstract_machines(5, 4))
     assert {n: (j.assigned_machine, j.dispatch_order) for n, j in first.items()} == {

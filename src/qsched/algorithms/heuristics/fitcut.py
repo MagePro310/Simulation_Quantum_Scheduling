@@ -350,12 +350,14 @@ def _label_idle_qubits(labels: list[int | None], width: dict[int, int]) -> list[
     with the fewest qubits so far (the lowest label on ties); None if there is no partition."""
     resolved: list[int] = []
     for label in labels:
-        if label is None:
-            if not width:
-                return None
-            label = min(width, key=lambda p: (width[p], p))
-            width[label] += 1
-        resolved.append(label)
+        if label is not None:
+            resolved.append(label)
+            continue
+        if not width:
+            return None
+        smallest = min(width, key=lambda p: (width[p], p))
+        width[smallest] += 1
+        resolved.append(smallest)
     return resolved
 
 

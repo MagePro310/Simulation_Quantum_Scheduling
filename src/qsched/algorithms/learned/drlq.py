@@ -33,7 +33,9 @@ Notation in the code: see `ml/drlq.py`, where the environment and its equations 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from qsched.algorithms.common import arrival_order
 from qsched.algorithms.estimators import (
     DEFAULT_SHOTS,
     UNCALIBRATED_LAYER_TIME,
@@ -49,6 +51,10 @@ from qsched.core.machine import MachineCharacteristic
 from qsched.paths import CHECKPOINTS_DIR
 from qsched.utils.timing import num_circuit_runs
 
+if TYPE_CHECKING:
+    from qsched.algorithms.learned.ml.drlq import DRLQEnv
+    from qsched.algorithms.learned.ml.placement_env import Policy
+
 DEFAULT_MODEL_PATH = CHECKPOINTS_DIR / "DRLQ"
 
 
@@ -61,10 +67,12 @@ def checkpoint_for(model_path: Path, num_machines: int) -> Path:
 
 def d1cps(machine: MachineCharacteristic) -> float:
     """Depth-1 circuit layers per second: one two-qubit layer plus readout, then rep_delay."""
+    rep_delay = machine.rep_delay
+    assert rep_delay is not None  # MachineCharacteristic.__post_init__ always sets it
     if not is_calibrated(machine):
-        return 1.0 / (UNCALIBRATED_LAYER_TIME + machine.rep_delay)
+        return 1.0 / (UNCALIBRATED_LAYER_TIME + rep_delay)
     _, two, measure = mean_durations(machine.quantum_machine.target)
-    return 1.0 / (two + measure + machine.rep_delay)
+    return 1.0 / (two + measure + rep_delay)
 
 
 @register_algorithm("DRLQ")
@@ -75,10 +83,10 @@ class DRLQ:
         if max_attempts < 0:
             raise ValueError(f"max_attempts must be >= 0, got {max_attempts}.")
         self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
-        self.env_params = {"max_attempts": int(max_attempts), "delta": float(delta), "alpha": float(alpha)}
+        self.max_attempts, self.delta, self.alpha = int(max_attempts), float(delta), float(alpha)
         self.forced: list[str] = []
         self.attempts: dict[str, int] = {}
-        self._policies: dict[int, tuple] = {}  # cluster size -> (act, max_machines), loaded by prepare()
+        self._policies: dict[int, Policy] = {}  # cluster size -> (act, max_machines), loaded by prepare()
 
     def prepare(self, machines: dict[str, MachineCharacteristic]) -> None:
         """Load the network for this cluster size (and torch) before scheduling starts; the
@@ -89,22 +97,19 @@ class DRLQ:
             self._policies[len(machines)] = load_policy(checkpoint_for(self.model_path, len(machines)))
 
     def make_env(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic],
-                 max_machines: int = 6):
+                 max_machines: int = 6) -> DRLQEnv:
         """The placement episode for this batch (also what a training script steps through)."""
         from qsched.algorithms.learned.ml.drlq import DRLQEnv
         from qsched.algorithms.learned.ml.placement_env import PlacementTask
 
-        self._names = sorted(
-            scheduler_job,
-            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
-        )
+        self._names = arrival_order(scheduler_job)
         self._machine_names = list(machines)
         speeds = [d1cps(machines[m]) for m in self._machine_names]
         tasks = []
         for name in self._names:
             info = scheduler_job[name].job_info
             shots, runs = info.shots or DEFAULT_SHOTS, num_circuit_runs(info)
-            exec_time = []
+            exec_time: list[float | None] = []
             for m, speed in zip(self._machine_names, speeds, strict=True):
                 machine = machines[m]
                 if not fits(info, machine):
@@ -117,7 +122,8 @@ class DRLQ:
             data = {"qubits": representative_circuit(info).num_qubits, "layers": representative_circuit(info).depth()}
             tasks.append(PlacementTask(name, exec_time, data))
         nodes = [(machines[m].capacity, s) for m, s in zip(self._machine_names, speeds, strict=True)]
-        return DRLQEnv(tasks, nodes, max_machines=max_machines, **self.env_params)
+        return DRLQEnv(tasks, nodes, max_machines=max_machines, max_attempts=self.max_attempts, delta=self.delta,
+                       alpha=self.alpha)
 
     def execute(
         self,

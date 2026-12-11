@@ -346,7 +346,7 @@ def run_scaling(rows: list[dict], order: list[str], out: Path, figures: bool = T
 
 
 def _short(job_id: str) -> str:
-    label = job_id[3:] if job_id.startswith("job") else job_id
+    label = job_id.removeprefix("job")
     return label.replace("_sub_", "").replace("_shot", "s")
 
 

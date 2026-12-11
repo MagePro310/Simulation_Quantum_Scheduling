@@ -72,7 +72,7 @@ def load_benchmark_circuit(benchmark: str, num_qubits: int) -> QuantumCircuit:
         # the circuit. Left in place, Qiskit 2 warns on every remove_final_measurements
         # (circuit cutting) and the layout would leak into composed batches.
         circuit = circuit.copy()
-        circuit._layout = None
+        circuit._layout = None  # noqa: SLF001 - Qiskit has no public way to clear a circuit's layout
     if circuit.num_clbits == 0:
         circuit.measure_all()
     return circuit

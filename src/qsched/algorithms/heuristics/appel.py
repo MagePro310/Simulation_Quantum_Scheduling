@@ -286,7 +286,7 @@ class Appel:
             scheduler_job,
             key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
         )
-        free_at = {m: 0.0 for m in machines}
+        free_at = dict.fromkeys(machines, 0.0)
         assignment: dict[str, str] = {}
         self.below_threshold, self.rejected_on_recheck, self.estimates = [], {}, {}
         for name in names:

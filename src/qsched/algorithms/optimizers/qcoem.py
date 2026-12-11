@@ -67,6 +67,9 @@ Notation in the code (`_AssignmentProblem`, `aasf`):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import Any
+
 import numpy as np
 from pymoo.algorithms.moo.nsga2 import NSGA2
 from pymoo.algorithms.moo.nsga3 import NSGA3
@@ -109,7 +112,7 @@ class _ValidSampling(Sampling):
         super().__init__()
         self.choices = choices
 
-    def _do(self, problem, n_samples, **kwargs):
+    def _do(self, problem: Problem, n_samples: int, **kwargs: Any) -> np.ndarray:
         random_state = kwargs.get("random_state") or np.random
         return np.column_stack([random_state.choice(c, size=n_samples) for c in self.choices])
 
@@ -122,7 +125,7 @@ class _ResetMutation(Mutation):
         self.choices = choices
         self.prob_var = prob_var
 
-    def _do(self, problem, X, **kwargs):
+    def _do(self, problem: Problem, X: np.ndarray, **kwargs: Any) -> np.ndarray:
         random_state = kwargs.get("random_state") or np.random
         X = X.copy()
         mask = random_state.random(X.shape) < self.prob_var
@@ -156,14 +159,14 @@ class _AssignmentProblem(Problem):
         f3 = np.sqrt(((load - f1[:, None]) ** 2).mean(axis=1))
         return np.column_stack([f1, f2, f3])
 
-    def _evaluate(self, X, out, *args, **kwargs):
+    def _evaluate(self, X: np.ndarray, out: dict[str, np.ndarray], *args: object, **kwargs: object) -> None:
         X = np.asarray(X, dtype=int)
         out["F"] = self.objectives(X)
         excess = np.maximum(self.qubits[None, :] - self.capacity[X], 0)
         out["G"] = excess.sum(axis=1, keepdims=True).astype(float)
 
 
-def aasf(F: np.ndarray, weights, rho: float = 1e-4) -> np.ndarray:
+def aasf(F: np.ndarray, weights: Sequence[float], rho: float = 1e-4) -> np.ndarray:
     """Eq. (13) on objectives normalised over F by Eq. (12), with z* = 0."""
     F = np.atleast_2d(np.asarray(F, dtype=float))
     low, high = F.min(axis=0), F.max(axis=0)
@@ -180,7 +183,7 @@ class QCOEM:
     def __init__(
         self,
         moea: str = "nsga2",
-        weights: str | list[float] = "balanced",
+        weights: str | Sequence[float] = "balanced",
         pop_size: int = 300,
         max_generations: int = 1000,
         crossover_prob: float = 0.9,
@@ -191,13 +194,12 @@ class QCOEM:
         self.moea = moea.lower()
         if self.moea not in {"nsga2", "nsga3"}:
             raise ValueError(f"moea must be 'nsga2' or 'nsga3', got '{moea}'.")
-        if isinstance(weights, str):
-            if weights.lower() not in WEIGHT_PRESETS:
-                raise ValueError(f"Unknown weight preset '{weights}'. Presets: {sorted(WEIGHT_PRESETS)}.")
-            weights = WEIGHT_PRESETS[weights.lower()]
-        self.weights = tuple(float(w) for w in weights)
+        if isinstance(weights, str) and weights.lower() not in WEIGHT_PRESETS:
+            raise ValueError(f"Unknown weight preset '{weights}'. Presets: {sorted(WEIGHT_PRESETS)}.")
+        values = WEIGHT_PRESETS[weights.lower()] if isinstance(weights, str) else weights
+        self.weights = tuple(float(w) for w in values)
         if len(self.weights) != 3 or min(self.weights) <= 0:
-            raise ValueError(f"weights must be three positive numbers, got {weights}.")
+            raise ValueError(f"weights must be three positive numbers, got {values}.")
         self.pop_size = int(pop_size)
         self.max_generations = int(max_generations)
         self.crossover_prob = float(crossover_prob)
@@ -240,7 +242,12 @@ class QCOEM:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _estimates(scheduler_job, machines, names, machine_names) -> tuple[np.ndarray, np.ndarray]:
+    def _estimates(
+        scheduler_job: dict[str, SchedulerJobInfo],
+        machines: dict[str, MachineCharacteristic],
+        names: Sequence[str],
+        machine_names: Sequence[str],
+    ) -> tuple[np.ndarray, np.ndarray]:
         """t_exec (Eq. 1, inf where the task does not fit) and 1 - F (Eq. 5) per task and node."""
         exec_time = np.full((len(names), len(machine_names)), np.inf)
         error = np.ones((len(names), len(machine_names)))

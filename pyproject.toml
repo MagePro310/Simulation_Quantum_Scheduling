@@ -72,27 +72,10 @@ show_missing = true
 skip_covered = true
 
 [tool.mypy]
-# Type-checked so far: the data model, the pipeline, analysis, utilities, the small
-# top-level modules, and the algorithm framework with its baselines and heuristics.
-# Every function there is fully annotated (disallow_untyped_defs). Extend `files` as
-# the other packages (algorithms/optimizers, algorithms/learned, cli/) get annotated.
+# The whole package is type-checked, and every function is fully annotated
+# (disallow_untyped_defs). Tests and experiment scripts are not.
 python_version = "3.12"
-files = [
-    "src/qsched/algorithms/__init__.py",
-    "src/qsched/algorithms/common.py",
-    "src/qsched/algorithms/estimators.py",
-    "src/qsched/algorithms/registry.py",
-    "src/qsched/algorithms/baselines",
-    "src/qsched/algorithms/heuristics",
-    "src/qsched/analysis",
-    "src/qsched/core",
-    "src/qsched/pipeline",
-    "src/qsched/utils",
-    "src/qsched/log.py",
-    "src/qsched/matrix.py",
-    "src/qsched/paths.py",
-    "src/qsched/backends.py",
-]
+files = ["src/qsched"]
 check_untyped_defs = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
@@ -116,11 +99,22 @@ extend-exclude = ["experiments/results"]
 # E, F: errors. I: sorted imports. UP: current syntax for Python 3.12. B: likely bugs
 # (zip without strict=, closures over loop variables, ...). C90: functions too complex to
 # read (see max-complexity). T20: no print in library code, use qsched.log instead.
-# D101-D103: public classes, methods and functions have a docstring.
-select = ["E", "F", "I", "UP", "B", "C90", "T20", "D101", "D102", "D103"]
+# D101-D103: public classes, methods and functions have a docstring. C4, SIM: simpler
+# comprehensions and conditions. G: lazy logging arguments ("%s", value), not f-strings.
+# RUF100: no unused noqa. PLW2901: a for-loop variable is not reassigned in its body.
+# SLF001: no access to another object's private members.
+select = [
+    "E", "F", "I", "UP", "B", "C90", "T20", "D101", "D102", "D103",
+    "C4", "SIM", "G", "RUF100", "PLW2901", "SLF001",
+]
 # E501: docstrings cite papers in long lines. E701/E731: compact one-liners used in the
-# algorithms.
-ignore = ["E501", "E701", "E731"]
+# algorithms. SIM300: the algorithms use upper-case paper symbols (B, X) as variables,
+# which the yoda-condition check takes for constants.
+ignore = ["E501", "E701", "E731", "SIM300"]
+
+[tool.ruff.lint.flake8-comprehensions]
+# dict(pop_size=..., ...) is the readable way to build keyword arguments
+allow-dict-calls-with-keyword-arguments = true
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
@@ -131,6 +125,6 @@ max-complexity = 10
 "src/qsched/utils/serialization.py" = ["T20"]
 "src/qsched/pipeline/execution/timeline_reporter.py" = ["T20"]
 "src/qsched/pipeline/execution/metrics_calculator.py" = ["T20"]
-# Tests and experiment scripts are not library code
-"tests/*" = ["T20", "D101", "D102", "D103"]
+# Tests and experiment scripts are not library code; tests may inspect private state
+"tests/*" = ["T20", "D101", "D102", "D103", "SLF001"]
 "experiments/*" = ["T20", "D101", "D102", "D103"]

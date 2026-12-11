@@ -68,13 +68,16 @@ from math import ceil
 
 import highspy
 import numpy as np
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, csr_matrix
 
 from qsched.algorithms.common import queue_batches
 from qsched.algorithms.estimators import fits, processing_time, representative_circuit
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+
+# Integer timesteps per (job, machine); None where the job does not fit the machine
+Steps = list[list[int | None]]
 
 
 class _Rows:
@@ -96,7 +99,7 @@ class _Rows:
         self.lower.append(lower)
         self.upper.append(upper)
 
-    def csr(self, num_vars: int):
+    def csr(self, num_vars: int) -> csr_matrix:
         return coo_matrix((self.vals, (self.rows, self.cols)), shape=(len(self.lower), num_vars)).tocsr()
 
 
@@ -142,7 +145,12 @@ class MILQ:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _processing_times(scheduler_job, machines, names, machine_names) -> list[list[float | None]]:
+    def _processing_times(
+        scheduler_job: dict[str, SchedulerJobInfo],
+        machines: dict[str, MachineCharacteristic],
+        names: list[str],
+        machine_names: list[str],
+    ) -> list[list[float | None]]:
         """p_jm in seconds; None where job j does not fit machine m."""
         seconds: list[list[float | None]] = []
         for name in names:
@@ -157,7 +165,7 @@ class MILQ:
             seconds.append(row)
         return seconds
 
-    def _discretise(self, seconds: list[list[float | None]]):
+    def _discretise(self, seconds: list[list[float | None]]) -> tuple[Steps, float, int, list[list[int]]]:
         """Integer timesteps per (job, machine), the step length, the horizon T, and the
         greedy serial schedule (machine index per job, jobs in order per machine).
 
@@ -170,18 +178,16 @@ class MILQ:
         serial: list[list[int]] = [[] for _ in range(num_machines)]
         order = sorted(range(len(seconds)), key=lambda j: -min(v for v in seconds[j] if v is not None))
         for j in order:
-            m = min(
-                (m for m in range(num_machines) if seconds[j][m] is not None),
-                key=lambda m: load[m] + seconds[j][m],
-            )
-            load[m] += seconds[j][m]
+            fitting = {m: value for m, value in enumerate(seconds[j]) if value is not None}
+            m = min(fitting, key=lambda m: load[m] + fitting[m])
+            load[m] += fitting[m]
             count[m] += 1
             serial[m].append(j)
 
         busiest = max(count)
         horizon = max(self.timesteps, 2 * busiest)
         step_length = max(load) / (horizon - busiest)
-        steps = [
+        steps: Steps = [
             [None if value is None else max(1, ceil(value / step_length - 1e-9)) for value in row]
             for row in seconds
         ]
@@ -191,7 +197,16 @@ class MILQ:
     # MILP
     # ------------------------------------------------------------------
 
-    def _solve(self, scheduler_job, machines, names, machine_names, steps, horizon, serial):
+    def _solve(
+        self,
+        scheduler_job: dict[str, SchedulerJobInfo],
+        machines: dict[str, MachineCharacteristic],
+        names: list[str],
+        machine_names: list[str],
+        steps: Steps,
+        horizon: int,
+        serial: list[list[int]],
+    ) -> tuple[list[int], list[str]]:
         """Build the MILP, solve it from the serial schedule; return each job's start and machine."""
         cols = _Columns(len(names), len(machine_names), horizon)
         qubits = [representative_circuit(scheduler_job[n].job_info).num_qubits for n in names]
@@ -202,7 +217,16 @@ class MILQ:
         solution = self._run_highs(rows, cols.num_vars, lower, upper, integrality, cols.cmax, start)
         return _read_solution(solution, cols, machine_names)
 
-    def _run_highs(self, rows: _Rows, num_vars, lower, upper, integrality, objective_col, start) -> np.ndarray:
+    def _run_highs(
+        self,
+        rows: _Rows,
+        num_vars: int,
+        lower: np.ndarray,
+        upper: np.ndarray,
+        integrality: np.ndarray,
+        objective_col: int,
+        start: np.ndarray,
+    ) -> np.ndarray:
         """Minimise the objective column with HiGHS from a feasible start; best solution found."""
         highs = highspy.Highs()
         highs.setOptionValue("output_flag", False)
@@ -242,7 +266,9 @@ class MILQ:
     # ------------------------------------------------------------------
 
     @staticmethod
-    def _apply(scheduler_job, names, starts, assigned) -> None:
+    def _apply(
+        scheduler_job: dict[str, SchedulerJobInfo], names: list[str], starts: list[int], assigned: list[str]
+    ) -> None:
         """One batch per (machine, start timestep), run in start order behind a barrier."""
         by_machine: dict[str, dict[int, list[str]]] = {}
         for name, start, machine in zip(names, starts, assigned, strict=True):
@@ -289,7 +315,7 @@ class _Columns:
         return self.cmax + 1
 
 
-def _bounds(cols: _Columns, steps) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def _bounds(cols: _Columns, steps: Steps) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Variable bounds and integrality; a (job, machine) pair that does not fit is fixed to 0."""
     T = cols.T
     lower = np.zeros(cols.num_vars)
@@ -306,12 +332,12 @@ def _bounds(cols: _Columns, steps) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     return lower, upper, integrality
 
 
-def _constraints(cols: _Columns, steps, qubits: list[int], capacity: list[int]) -> _Rows:
+def _constraints(cols: _Columns, steps: Steps, qubits: list[int], capacity: list[int]) -> _Rows:
     """Constraints (1), (3), (11)-(14) and the simple model for each job, then (15) per machine."""
     rows = _Rows()
     for j in range(cols.num_jobs):
-        fitting = [m for m in range(cols.num_machines) if steps[j][m] is not None]
-        _job_constraints(rows, cols, j, fitting, steps)
+        fitting = {m: k for m, k in enumerate(steps[j]) if k is not None}
+        _job_constraints(rows, cols, j, fitting)
     for m in range(cols.num_machines):  # (15)
         members = [j for j in range(cols.num_jobs) if steps[j][m] is not None]
         for t in range(cols.T):
@@ -319,8 +345,8 @@ def _constraints(cols: _Columns, steps, qubits: list[int], capacity: list[int]) 
     return rows
 
 
-def _job_constraints(rows: _Rows, cols: _Columns, j: int, fitting: list[int], steps) -> None:
-    """The rows of one job, in the order HiGHS receives them."""
+def _job_constraints(rows: _Rows, cols: _Columns, j: int, fitting: dict[int, int]) -> None:
+    """The rows of one job, in the order HiGHS receives them; `fitting`: machine -> k_jm for the machines it fits."""
     x, z, T = cols.x, cols.z, cols.T
     c_j, b_j = cols.c0 + j, cols.b0 + j
     rows.add([(c_j, 1.0), (cols.cmax, -1.0)], -np.inf, 0.0)  # (1)
@@ -337,18 +363,19 @@ def _job_constraints(rows: _Rows, cols: _Columns, j: int, fitting: list[int], st
         rows.add([(z(j, m, t), float(T - t)) for m in fitting] + [(b_j, 1.0)], -np.inf, float(T))
     # simple model: c_j - b_j - sum_m (k_jm - 1) x_jm >= 0, setup times 0
     rows.add(
-        [(c_j, 1.0), (b_j, -1.0)] + [(x(j, m), -float(steps[j][m] - 1)) for m in fitting],
+        [(c_j, 1.0), (b_j, -1.0)] + [(x(j, m), -float(k - 1)) for m, k in fitting.items()],
         0.0, np.inf,
     )
 
 
-def _warm_start(cols: _Columns, steps, serial) -> np.ndarray:
+def _warm_start(cols: _Columns, steps: Steps, serial: list[list[int]]) -> np.ndarray:
     """The greedy serial schedule (one job at a time per machine) as a MILP point."""
     start = np.zeros(cols.num_vars)
     for m, order in enumerate(serial):
         t0 = 0
         for j in order:
             k = steps[j][m]
+            assert k is not None  # the serial schedule puts a job only on machines it fits
             start[cols.x(j, m)] = 1.0
             start[cols.z(j, m, t0):cols.z(j, m, t0) + k] = 1.0
             start[cols.b0 + j] = t0

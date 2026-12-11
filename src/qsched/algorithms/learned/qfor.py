@@ -28,7 +28,9 @@ Notation in the code: see `ml/qfor.py`, where the environment and its equations 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from qsched.algorithms.common import arrival_order
 from qsched.algorithms.estimators import (
     DEFAULT_SHOTS,
     UNCALIBRATED_LAYER_TIME,
@@ -48,6 +50,10 @@ from qsched.core.machine import MachineCharacteristic
 from qsched.paths import CHECKPOINTS_DIR
 from qsched.utils.timing import num_circuit_runs
 
+if TYPE_CHECKING:
+    from qsched.algorithms.learned.ml.placement_env import Policy
+    from qsched.algorithms.learned.ml.qfor import QFOREnv
+
 DEFAULT_MODEL_PATH = CHECKPOINTS_DIR / "QFOR" / "model.zip"
 
 
@@ -59,10 +65,10 @@ class QFOR:
         if beta < 0 or max_attempts < 0:
             raise ValueError("beta and max_attempts must be >= 0.")
         self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
-        self.env_params = {"beta": float(beta), "max_attempts": int(max_attempts)}
+        self.beta, self.max_attempts = float(beta), int(max_attempts)
         self.forced: list[str] = []
         self.attempts: dict[str, int] = {}
-        self._policy = None  # (act, max_machines), loaded by prepare()
+        self._policy: Policy | None = None  # (act, max_machines), loaded by prepare()
 
     def prepare(self, machines: dict[str, MachineCharacteristic] | None = None) -> None:
         """Load the trained policy (and torch / SB3) before scheduling starts; the schedule
@@ -73,17 +79,14 @@ class QFOR:
             self._policy = load_policy(self.model_path)
 
     def make_env(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic],
-                 max_machines: int = 6):
+                 max_machines: int = 6) -> QFOREnv:
         """The placement episode for this batch (also what a training script steps through)."""
         from qsched.algorithms.learned.ml.placement_env import PlacementTask
         from qsched.algorithms.learned.ml.qfor import QFOREnv
 
-        self._names = sorted(
-            scheduler_job,
-            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
-        )
+        self._names = arrival_order(scheduler_job)
         self._machine_names = list(machines)
-        nodes = []
+        nodes: list[dict[str, float]] = []
         for m in self._machine_names:
             machine = machines[m]
             if is_calibrated(machine):
@@ -98,7 +101,9 @@ class QFOR:
             info = scheduler_job[name].job_info
             circuit = representative_circuit(info)
             shots, runs = info.shots or DEFAULT_SHOTS, num_circuit_runs(info)
-            exec_time, fidelity, counts = [], [], []
+            exec_time: list[float | None] = []
+            fidelity: list[float | None] = []
+            counts: list[tuple[int, int]] = []
             for m in self._machine_names:
                 machine = machines[m]
                 if not fits(info, machine):
@@ -124,7 +129,7 @@ class QFOR:
                 "fidelity": fidelity, "compiled_counts": counts,
             }
             tasks.append(PlacementTask(name, exec_time, data))
-        return QFOREnv(tasks, nodes, max_machines=max_machines, **self.env_params)
+        return QFOREnv(tasks, nodes, max_machines=max_machines, max_attempts=self.max_attempts, beta=self.beta)
 
     def execute(
         self,
@@ -137,6 +142,7 @@ class QFOR:
         from qsched.algorithms.learned.ml.placement_env import schedule_with_policy
 
         self.prepare(machines)
+        assert self._policy is not None  # prepare() loaded it
         act, max_machines = self._policy
         env = self.make_env(scheduler_job, machines, max_machines)
         self.forced, self.attempts = schedule_with_policy(env, act, self._machine_names, scheduler_job)

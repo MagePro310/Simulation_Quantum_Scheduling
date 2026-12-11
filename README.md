@@ -187,7 +187,7 @@ pytest tests                  # full suite (about 2 minutes); see tests/README.m
 pytest tests/unit             # engine, cutting and utilities only
 pytest tests --cov            # with coverage
 ruff check src tests experiments   # lint (rules in pyproject.toml)
-mypy                          # type check (packages listed in pyproject.toml)
+mypy                          # type check (the whole src/qsched package)
 ```
 
 Commit messages use an `[add]` / `[update]` / `[refactor]` prefix.

@@ -198,7 +198,7 @@ def per_job_success_probability(machine: MachineCharacteristic, jobs: dict[str, 
     count against both). Returns 1.0 for every job on an uncalibrated machine.
     """
     if not is_calibrated(machine):
-        return {name: 1.0 for name in jobs}
+        return dict.fromkeys(jobs, 1.0)
     target = machine.quantum_machine.target
     compiled = compile_jobs(machine, jobs).transpiled_circuit
     initial = compiled.layout.initial_index_layout(filter_ancillas=True)
@@ -212,7 +212,7 @@ def per_job_success_probability(machine: MachineCharacteristic, jobs: dict[str, 
                 owner.setdefault(physical, set()).add(name)
         offset += width
 
-    log_success = {name: 0.0 for name in jobs}
+    log_success = dict.fromkeys(jobs, 0.0)
     for instruction in compiled.data:
         if instruction.operation.name in _NON_OPERATIONS:
             continue

@@ -287,7 +287,7 @@ class QOS:
         )
 
     def _schedule(self, units: list[_Unit]) -> dict[str, list[_Unit]]:
-        wait = {q: 0.0 for q in self._machines}
+        wait = dict.fromkeys(self._machines, 0.0)
         queues: dict[str, list[_Unit]] = {q: [] for q in self._machines}
         self.placement = {}
         for unit in units:

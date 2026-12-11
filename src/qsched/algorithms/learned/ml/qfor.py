@@ -39,9 +39,11 @@ Notation in the code (`QFOREnv.fidelity_score`, `success_reward`):
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import numpy as np
+from gymnasium import spaces
 
 from qsched.algorithms.learned.ml.placement_env import PlacementEnv, PlacementTask
 
@@ -54,9 +56,9 @@ class QFOREnv(PlacementEnv):
     """tasks[i].data: qubits, depth, g1, g2, measurements, fidelity (per machine, None if
     no fit), compiled_counts (per machine); nodes: dicts of qubits, e1, e2, d1, d2."""
 
-    def __init__(self, tasks: list[PlacementTask], nodes: list[dict], max_machines: int = 6,
-                 max_attempts: int = 10, beta: float = 0.5, weights=(0.8, 0.1, 0.1),
-                 complexity_weights=(0.5, 0.5), p_fail: float = -1.0):
+    def __init__(self, tasks: list[PlacementTask], nodes: list[dict[str, float]], max_machines: int = 6,
+                 max_attempts: int = 10, beta: float = 0.5, weights: Sequence[float] = (0.8, 0.1, 0.1),
+                 complexity_weights: Sequence[float] = (0.5, 0.5), p_fail: float = -1.0) -> None:
         self.nodes, self.beta, self.weights = nodes, float(beta), tuple(float(w) for w in weights)
         self.complexity_weights, self.p_fail = tuple(float(w) for w in complexity_weights), float(p_fail)
         self.obs_dim = 6 + NODE_FEATURES * max_machines
@@ -96,11 +98,11 @@ class QFOREnv(PlacementEnv):
         a1, a2, a3 = self.weights
         return a1 * relative + a2 * complexity + a3 * rank
 
-    def success_reward(self, task, machine, wait, duration) -> float:
+    def success_reward(self, task: int, machine: int, wait: float, duration: float) -> float:
         """F_score - beta T / T_bound (Eq. 17)."""
         return self.fidelity_score(task, machine) - self.beta * (wait + duration) / self.time_bound
 
-    def failure_reward(self, task) -> float:
+    def failure_reward(self, task: int) -> float:
         """P_fail, for a QNode that cannot hold the task."""
         return self.p_fail
 
@@ -109,17 +111,18 @@ def workload_env(seed: int, max_machines: int = 6, max_jobs: int | None = None, 
                  max_attempts: int = 10) -> QFOREnv | None:
     """The QFOR episode of training or validation workload `seed` (see `workloads.py`);
     None if the mandatory cut rejected every job."""
-    from qsched.algorithms.learned.ml.workloads import describe_workload, draw_workload
+    from qsched.algorithms.learned.ml.workloads import draw_workload, workload_summary
     from qsched.algorithms.learned.qfor import QFOR
 
     config, jobs, machines = draw_workload(seed, max_machines=max_machines, max_jobs=max_jobs)
     if not jobs:
         return None
     env = QFOR(beta=beta, max_attempts=max_attempts).make_env(jobs, machines, max_machines)
-    return describe_workload(env, seed, config, jobs, machines)
+    env.workload = workload_summary(seed, config, jobs, machines)
+    return env
 
 
-def load_policy(path: str | Path):
+def load_policy(path: str | Path) -> tuple[Callable[[np.ndarray], int], int]:
     """(deterministic act function, max_machines) of a trained Stable-Baselines3 PPO policy."""
     path = Path(path)
     if not path.is_file():
@@ -134,4 +137,7 @@ def load_policy(path: str | Path):
     def act(observation: np.ndarray) -> int:
         return int(model.predict(observation, deterministic=True)[0])
 
-    return act, int(model.action_space.n)
+    space = model.action_space
+    if not isinstance(space, spaces.Discrete):
+        raise ValueError(f"QFOR: '{path}' is not a policy over a discrete action space.")
+    return act, int(space.n)

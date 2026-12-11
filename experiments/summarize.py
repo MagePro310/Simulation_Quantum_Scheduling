@@ -277,7 +277,8 @@ def group_ranks(ranks: list[dict]) -> list[dict]:
     return out
 
 
-def _write(path: Path, records: list[dict]) -> None:
+def write_csv(path: Path, records: list[dict]) -> None:
+    """Write the records as CSV, columns in first-seen order (an empty list gives an empty file)."""
     fields: list[str] = []
     for record in records:
         fields += [k for k in record if k not in fields]
@@ -304,9 +305,9 @@ def main() -> int:
     summary = summarize(rows)
     ranks = rank(rows, groups)
     combined = group_ranks(ranks)
-    _write(args.csv.parent / "summary.csv", summary)
-    _write(args.csv.parent / "ranks.csv", ranks)
-    _write(args.csv.parent / "group_ranks.csv", combined)
+    write_csv(args.csv.parent / "summary.csv", summary)
+    write_csv(args.csv.parent / "ranks.csv", ranks)
+    write_csv(args.csv.parent / "group_ranks.csv", combined)
 
     timeouts = sum(1 for r in rows if r["timed_out"])
     print(

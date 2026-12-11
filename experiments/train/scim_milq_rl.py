@@ -79,11 +79,10 @@ def main(argv=None) -> int:
 
     import numpy as np
     from sb3_contrib import MaskablePPO
-    from stable_baselines3.common.callbacks import BaseCallback
     from stable_baselines3.common.vec_env import DummyVecEnv, SubprocVecEnv
 
     from qsched.algorithms.learned.ml.scim_env import pool_env, rollout, workload_env
-    from qsched.algorithms.learned.ml.training import CsvLog, write_metadata
+    from qsched.algorithms.learned.ml.training import CsvLog, periodic_callback, write_metadata
     from qsched.algorithms.learned.ml.workloads import TRAIN_SEEDS, VALIDATION_SEEDS, check_disjoint, load_matrix
 
     train_seeds = list(TRAIN_SEEDS[: args.train_workloads])
@@ -134,18 +133,7 @@ def main(argv=None) -> int:
               f"noise ratio {measures['noise_ratio']:.3f}, fell back {measures['fell_back']:.2f}, "
               f"valid {measures['valid_actions']:.2f}, cuts {measures['cuts']:.2f}", flush=True)
 
-    class Validation(BaseCallback):
-        def __init__(self):
-            super().__init__()
-            self.next_eval = 0
-
-        def _on_step(self) -> bool:
-            if self.num_timesteps >= self.next_eval:
-                self.next_eval += args.eval_every
-                report(self.num_timesteps)
-            return True
-
-    model.learn(total_timesteps=args.timesteps, callback=Validation())
+    model.learn(total_timesteps=args.timesteps, callback=periodic_callback(args.eval_every, report))
     report(model.num_timesteps)
     model.save(args.out / "last.zip")
     vec_env.close()

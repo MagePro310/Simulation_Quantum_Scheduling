@@ -69,7 +69,7 @@ def _duration_dt(circuit: QuantumCircuit, instruction: CircuitInstruction, backe
         if operation.unit == "dt":
             return int(operation.duration)
         seconds = float(operation.duration) * {"s": 1, "ms": 1e-3, "us": 1e-6, "ns": 1e-9, "ps": 1e-12}[operation.unit]
-        return int(round(seconds / dt))
+        return round(seconds / dt)
     if operation.name in _NO_DURATION:
         return 0
     qargs = tuple(circuit.find_bit(q).index for q in instruction.qubits)
@@ -78,7 +78,7 @@ def _duration_dt(circuit: QuantumCircuit, instruction: CircuitInstruction, backe
     except (KeyError, TypeError):
         return 0
     duration = getattr(props, "duration", None)
-    return int(round(duration / dt)) if duration else 0
+    return round(duration / dt) if duration else 0
 
 
 def two_qubit_gate_timeline(circuit: QuantumCircuit, backend: BackendV2) -> list[tuple[int, int, int, tuple[int, int]]]:

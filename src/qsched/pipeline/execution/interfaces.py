@@ -73,7 +73,7 @@ class DefaultLayoutStrategy:
         jobs: dict[str, JobInfo],
     ) -> None:
         """Return None to delegate layout selection to Qiskit's pass manager."""
-        return None
+        return
 
 
 class TimelineReporterProtocol(Protocol):

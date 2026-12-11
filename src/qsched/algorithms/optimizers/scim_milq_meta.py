@@ -73,11 +73,11 @@ differs:
 - A cut over `scheduling.max_subexperiments` leaves the job whole in that scheme.
 
 Notation in the code:
-    job i        a proxy id `pid`: `self._proxies[pid]`, a whole job or a planned subcircuit
+    job i        a proxy id `pid`: `self.proxies[pid]`, a whole job or a planned subcircuit
     p(i, m)      `_Proxy.times[m]` (`_time(pid, m)`), None where i does not fit m
     rho_i        `_Proxy.priority`;  alpha: `alpha`;  depth ratio (Eq. 3): `_Proxy.depth_ratio`
     schedule     `_Schedule.machines[m][b]`: the proxy ids of timeslot b on machine m
-    c_i          `start + t` in `_cost`;  P_m, P_max: `_cost(schedule)` -> (P_max, [P_m])
+    c_i          `start + t` in `cost`;  P_m, P_max: `cost(schedule)` -> (P_max, [P_m])
     l(m)         not represented: always 0
     b_i, d       timeslot index `slot_index` and distance (Eqs. 9-10) in `_most_diverse`
     N, k         `num_iterations`, `num_elite_solutions`
@@ -85,7 +85,8 @@ Notation in the code:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, field
 
 import numpy as np
 from qiskit import QuantumCircuit
@@ -112,6 +113,16 @@ class _Proxy:
     priority: float
     root: str  # the input job it comes from (itself if whole)
     depth_ratio: float = 1.0  # depth of the piece / depth of the root circuit (Eq. 3)
+
+
+@dataclass
+class _Bin:
+    """One bin of MILQ's first-fit decreasing: a timeslot of one machine while it is filled."""
+
+    index: int  # row of bins it belongs to (its timeslot position)
+    machine: int
+    free: int  # qubits still free
+    jobs: list[int] = field(default_factory=list)  # proxy ids
 
 
 @dataclass
@@ -184,18 +195,18 @@ class SCIM_MILQ_Meta:
         best = self._best_feasible(population)
         if best is None:
             raise RuntimeError("SCIM_MILQ_Meta: no initial schedule fits the machines.")
-        best_cost = self._cost(best)[0]
+        best_cost = self.cost(best)[0]
         self.history = [best_cost]
 
         for _ in range(self.num_iterations):
             new = self._local_search(population) + self._diversify(population)
             improved = self._improve(population)
             population = self._unique(population + improved + new)
-            elite = sorted(population, key=lambda s: self._cost(s)[0])[: self.num_elite_solutions]
+            elite = sorted(population, key=lambda s: self.cost(s)[0])[: self.num_elite_solutions]
             population = self._unique(elite + self._most_diverse(population, self.num_elite_solutions))
             current = self._best_feasible(population)
-            if current is not None and self._cost(current)[0] < best_cost:
-                best, best_cost = current, self._cost(current)[0]
+            if current is not None and self.cost(current)[0] < best_cost:
+                best, best_cost = current, self.cost(current)[0]
             self.history.append(best_cost)
 
         self.best_cost = best_cost
@@ -206,11 +217,11 @@ class SCIM_MILQ_Meta:
     # Initialisation: one FFD schedule per cut choice
     # ------------------------------------------------------------------
 
-    def _setup(self, machines) -> None:
+    def _setup(self, machines: dict[str, MachineCharacteristic]) -> None:
         self._rng = np.random.default_rng(self.seed)
         self._machine_names = list(machines)
         self._capacity = [self._width_limit(machines[m]) for m in self._machine_names]
-        self._proxies: list[_Proxy] = []
+        self.proxies: list[_Proxy] = []
         self._proxy_ids: dict[tuple, int] = {}
         self._variants: list[tuple[str, dict[str, list[int]]]] = []
         self._plans: dict[tuple[str, tuple[int, ...]], list[int] | None] = {}
@@ -220,7 +231,7 @@ class SCIM_MILQ_Meta:
         backend_width = getattr(machine.quantum_machine, "num_qubits", machine.capacity)
         return min(machine.capacity, backend_width)
 
-    def _initialise(self, scheduler_job, machines) -> list[_Schedule]:
+    def _initialise(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> list[_Schedule]:
         whole = {name: self._whole_proxy(name, job.job_info, machines) for name, job in scheduler_job.items()}
         population = []
         self.initial_costs = {}
@@ -229,10 +240,8 @@ class SCIM_MILQ_Meta:
             proxies: list[int] = []
             for name, job in scheduler_job.items():
                 sizes = self._sizes(scheme, job)
-                pieces = None
-                if sizes is not None:
-                    pieces = self._pieces(name, job, sizes, machines)
-                if pieces is None:
+                pieces = None if sizes is None else self.plan_pieces(name, job, sizes, machines)
+                if sizes is None or pieces is None:
                     proxies.append(whole[name])
                 else:
                     cuts[name] = list(sizes)
@@ -242,17 +251,17 @@ class SCIM_MILQ_Meta:
                 self._variants.append((scheme, cuts))
                 variant = len(self._variants) - 1
             schedule = _Schedule(variant, self._first_fit_decreasing(proxies))
-            self.initial_costs[scheme] = self._cost(schedule)[0]
+            self.initial_costs[scheme] = self.cost(schedule)[0]
             population.append(schedule)
         return self._unique(population)
 
     def _register(self, key: tuple, proxy: _Proxy) -> int:
         if key not in self._proxy_ids:
-            self._proxy_ids[key] = len(self._proxies)
-            self._proxies.append(proxy)
+            self._proxy_ids[key] = len(self.proxies)
+            self.proxies.append(proxy)
         return self._proxy_ids[key]
 
-    def _whole_proxy(self, name: str, info: JobInfo, machines) -> int:
+    def _whole_proxy(self, name: str, info: JobInfo, machines: dict[str, MachineCharacteristic]) -> int:
         times = tuple(processing_time(info, machines[m]) if fits(info, machines[m]) else None for m in self._machine_names)
         if all(t is None for t in times):
             raise ValueError(f"SCIM_MILQ_Meta: job '{name}' fits no machine.")
@@ -302,7 +311,7 @@ class SCIM_MILQ_Meta:
         return sizes
 
     @staticmethod
-    def _draw(n: int, draw) -> list[int]:
+    def _draw(n: int, draw: Callable[[], int]) -> list[int]:
         sizes, remaining = [], n
         while remaining > 0:
             take = min(remaining, draw())
@@ -314,58 +323,56 @@ class SCIM_MILQ_Meta:
             remaining -= take
         return sizes
 
-    def _pieces(self, name, job, sizes, machines) -> list[int] | None:
+    def plan_pieces(self, name: str, job: SchedulerJobInfo, sizes: list[int], machines: dict[str, MachineCharacteristic]) -> list[int] | None:
+        """Proxy ids of the job cut into `sizes`, planned once per (job, sizes); None if that cut is unusable."""
         key = (name, tuple(sizes))
         if key not in self._plans:
-            self._plans[key] = self._plan_pieces(name, job, sizes, machines)
+            self._plans[key] = self._build_pieces(name, job, sizes, machines)
         return self._plans[key]
 
-    def _plan_pieces(self, name, job, sizes, machines) -> list[int] | None:
+    def _build_pieces(self, name: str, job: SchedulerJobInfo, sizes: list[int], machines: dict[str, MachineCharacteristic]) -> list[int] | None:
         """Proxies of the cheapest cut into these sizes, or None if it can't be cut within budget."""
         plan = SchedulingCutterHelper.estimate_cut(job, sizes)
         if plan is None or not SchedulingCutterHelper.within_budget(plan):
             return None
         info = job.job_info
         runs = max(plan.num_subexperiments, 1)
-        whole_depth = max(_restrict(info.circuit, list(range(len(plan.labels)))).depth(), 1)
+        whole_depth = max(_restrict(info.require_circuit(), list(range(len(plan.labels)))).depth(), 1)
         pieces = []
         for index in range(len(sizes)):
             qubits = [q for q, label in enumerate(plan.labels) if label == index]
-            piece = JobInfo(
-                job_name=f"{name}_sub_{_label_name(index)}",
-                circuit=_restrict(info.circuit, qubits),
-                num_qubits=len(qubits),
-                shots=info.shots,
-            )
+            piece_name = f"{name}_sub_{_label_name(index)}"
+            piece_circuit = _restrict(info.require_circuit(), qubits)
+            piece = JobInfo(job_name=piece_name, circuit=piece_circuit, num_qubits=len(qubits), shots=info.shots)
             times = tuple(
                 processing_time(piece, machines[m]) * runs if fits(piece, machines[m]) else None
                 for m in self._machine_names
             )
             if all(t is None for t in times):
                 return None
-            ratio = piece.circuit.depth() / whole_depth
-            proxy = _Proxy(piece.job_name, len(qubits), times, float(info.priority or 1), name, ratio)
+            ratio = piece_circuit.depth() / whole_depth
+            proxy = _Proxy(piece_name, len(qubits), times, float(info.priority or 1), name, ratio)
             pieces.append(self._register((name, tuple(sizes), index), proxy))
         return pieces
 
     def _first_fit_decreasing(self, proxies: list[int]) -> list[list[list[int]]]:
         """MILQ's bin packing: one bin per machine per index, a new row of bins when none fits."""
-        bins: list[dict] = [{"index": 0, "machine": m, "free": c, "jobs": []} for m, c in enumerate(self._capacity)]
+        bins = [_Bin(0, m, c) for m, c in enumerate(self._capacity)]
         rows = 1
-        for pid in sorted(proxies, key=lambda p: -self._proxies[p].width):
-            width = self._proxies[pid].width
-            target = next((b for b in bins if b["free"] >= width), None)
+        for pid in sorted(proxies, key=lambda p: -self.proxies[p].width):
+            width = self.proxies[pid].width
+            target = next((b for b in bins if b.free >= width), None)
             if target is None:
-                new_row = [{"index": rows, "machine": m, "free": c, "jobs": []} for m, c in enumerate(self._capacity)]
+                new_row = [_Bin(rows, m, c) for m, c in enumerate(self._capacity)]
                 rows += 1
                 bins.extend(new_row)
-                target = next(b for b in new_row if b["free"] >= width)
-            target["jobs"].append(pid)
-            target["free"] -= width
-        machines = [[] for _ in self._capacity]
-        for b in sorted(bins, key=lambda b: b["index"]):
-            if b["jobs"]:
-                machines[b["machine"]].append(b["jobs"])
+                target = next(b for b in new_row if b.free >= width)
+            target.jobs.append(pid)
+            target.free -= width
+        machines: list[list[list[int]]] = [[] for _ in self._capacity]
+        for b in sorted(bins, key=lambda b: b.index):
+            if b.jobs:
+                machines[b.machine].append(b.jobs)
         return machines
 
     # ------------------------------------------------------------------
@@ -373,12 +380,13 @@ class SCIM_MILQ_Meta:
     # ------------------------------------------------------------------
 
     def _time(self, pid: int, m: int) -> float:
-        times = self._proxies[pid].times
-        if times[m] is not None:
-            return times[m]
+        times = self.proxies[pid].times
+        value = times[m]
+        if value is not None:
+            return value
         return max(t for t in times if t is not None)  # infeasible placement; only for ranking
 
-    def _cost(self, schedule: _Schedule) -> tuple[float, list[float]]:
+    def cost(self, schedule: _Schedule) -> tuple[float, list[float]]:
         """P_max and P_m (Eqs. 5-8): timeslots back to back, each as long as its longest job."""
         per_machine = []
         for m, slots in enumerate(schedule.machines):
@@ -386,21 +394,22 @@ class SCIM_MILQ_Meta:
             for slot in slots:
                 times = [self._time(pid, m) for pid in slot]
                 for pid, t in zip(slot, times, strict=True):
-                    value = (start + t) * self._proxies[pid].priority * self.alpha
+                    value = (start + t) * self.proxies[pid].priority * self.alpha
                     total = total + value if self.aggregation == "sum" else max(total, value)
                 start += max(times, default=0.0)
             per_machine.append(total)
         return max(per_machine), per_machine
 
     def _load(self, slot: list[int]) -> int:
-        return sum(self._proxies[pid].width for pid in slot)
+        return sum(self.proxies[pid].width for pid in slot)
 
-    def _feasible(self, schedule: _Schedule) -> bool:
+    def is_feasible(self, schedule: _Schedule) -> bool:
+        """Whether every timeslot fits its machine's capacity."""
         return all(self._load(slot) <= self._capacity[m] for m, slots in enumerate(schedule.machines) for slot in slots)
 
     def _best_feasible(self, population: list[_Schedule]) -> _Schedule | None:
-        feasible = [s for s in population if self._feasible(s)]
-        return min(feasible, key=lambda s: self._cost(s)[0]) if feasible else None
+        feasible = [s for s in population if self.is_feasible(s)]
+        return min(feasible, key=lambda s: self.cost(s)[0]) if feasible else None
 
     @staticmethod
     def _unique(schedules: list[_Schedule]) -> list[_Schedule]:
@@ -415,8 +424,8 @@ class SCIM_MILQ_Meta:
     def _most_diverse(self, population: list[_Schedule], count: int) -> list[_Schedule]:
         """Members with the largest summed distance (Eqs. 9-10) to the rest of the population."""
         size, num_machines = len(population), len(self._capacity)
-        machine = np.full((size, len(self._proxies)), -1)
-        slot_index = np.zeros((size, len(self._proxies)), dtype=int)
+        machine = np.full((size, len(self.proxies)), -1)
+        slot_index = np.zeros((size, len(self.proxies)), dtype=int)
         slots = np.zeros((size, num_machines), dtype=int)
         for s, schedule in enumerate(population):
             for m, machine_slots in enumerate(schedule.machines):
@@ -445,7 +454,7 @@ class SCIM_MILQ_Meta:
         if slot1 is slot2:
             return
         load1, load2 = self._load(slot1), self._load(slot2)
-        width = lambda pid: 0 if pid is None else self._proxies[pid].width  # noqa: E731
+        width = lambda pid: 0 if pid is None else self.proxies[pid].width
         candidates = [
             (i, j)
             for i, a in enumerate(slot1 + [None])
@@ -469,8 +478,8 @@ class SCIM_MILQ_Meta:
     def _local_search(self, population: list[_Schedule]) -> list[_Schedule]:
         """Swaps between timeslots of the same machine."""
         result = []
-        for schedule in population:
-            schedule = schedule.copy()
+        for original in population:
+            schedule = original.copy()
             for m, slots in enumerate(schedule.machines):
                 if not slots:
                     continue
@@ -485,8 +494,8 @@ class SCIM_MILQ_Meta:
         """Swaps between timeslots of two machines."""
         result = []
         num_machines = len(self._capacity)
-        for schedule in population:
-            schedule = schedule.copy()
+        for original in population:
+            schedule = original.copy()
             swaps = self.swap_factor * (int(self._rng.integers(1, num_machines)) if num_machines > 1 else 1)
             for _ in range(swaps):
                 m1, m2 = self._rng.choice(num_machines, 2)
@@ -503,11 +512,11 @@ class SCIM_MILQ_Meta:
     def _improve(self, population: list[_Schedule]) -> list[_Schedule]:
         """A random timeslot of the longest machine goes to the shortest machine (may overfill)."""
         result = []
-        for schedule in population:
-            if len(schedule.machines) < 2:
+        for original in population:
+            if len(original.machines) < 2:
                 continue
-            schedule = schedule.copy()
-            _, per_machine = self._cost(schedule)
+            schedule = original.copy()
+            _, per_machine = self.cost(schedule)
             worst = int(np.argmax(per_machine))
             if not schedule.machines[worst]:
                 continue
@@ -525,7 +534,7 @@ class SCIM_MILQ_Meta:
     # Schedule
     # ------------------------------------------------------------------
 
-    def _apply(self, scheduler_job, best: _Schedule, cuts: dict[str, list[int]]) -> dict[str, SchedulerJobInfo]:
+    def _apply(self, scheduler_job: dict[str, SchedulerJobInfo], best: _Schedule, cuts: dict[str, list[int]]) -> dict[str, SchedulerJobInfo]:
         """Generate the chosen cuts, then one batch per timeslot, in order, behind a barrier."""
         best = best.copy().prune()
         self.cuts = {name: list(sizes) for name, sizes in cuts.items()}
@@ -541,7 +550,7 @@ class SCIM_MILQ_Meta:
             result.update(children)
 
         for m, slots in enumerate(best.machines):
-            batches = ([self._proxies[pid].name for pid in slot] for slot in slots)
+            batches = ([self.proxies[pid].name for pid in slot] for slot in slots)
             queue_batches(result, self._machine_names[m], batches)
         return result
 

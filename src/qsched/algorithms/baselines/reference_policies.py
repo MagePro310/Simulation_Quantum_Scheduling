@@ -72,7 +72,7 @@ class Greedy:
         """Send each job, in arrival order, to the fitting machine that frees up first."""
         if not scheduler_job:
             return scheduler_job
-        free_at = {m: 0.0 for m in machines}
+        free_at = dict.fromkeys(machines, 0.0)
         position = {m: i for i, m in enumerate(machines)}
         assignment: dict[str, str] = {}
         self.decisions = {}
@@ -249,7 +249,7 @@ class ParallelRoundRobin:
         queue = arrival_order(scheduler_job)
         for name in queue:
             fitting_machines(name, scheduler_job[name], machines, "ParallelRoundRobin")
-        free_at = {m: 0.0 for m in order}
+        free_at = dict.fromkeys(order, 0.0)
         last = -1
         self.batches = []
         while queue:
@@ -288,7 +288,7 @@ class ParallelRoundRobin:
     def _apply(self, scheduler_job: dict[str, SchedulerJobInfo], order: list[str]) -> None:
         """Each batch waits for the previous batch on its machine; its jobs run together."""
         previous: dict[str, list[JobInfo]] = {m: [] for m in order}
-        dispatch = {m: 0 for m in order}
+        dispatch = dict.fromkeys(order, 0)
         for machine, batch in self.batches:
             for name in batch:
                 job = scheduler_job[name]

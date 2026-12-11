@@ -15,7 +15,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from multiprocessing.connection import Connection
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from qsched.core.simulation_config import SimulationConfig
 from qsched.log import add_quiet_option, apply_quiet_option
@@ -228,7 +228,7 @@ def _print_header(config: SimulationConfig, config_path: Path | None) -> None:
     print("====================================================================")
     print("             QUANTUM SCHEDULING BATCH SIMULATION RUNNER             ")
     print("====================================================================")
-    print(f"Config Source   : {config_path if config_path else 'configs/default_batch.yaml (auto-detected)'}")
+    print(f"Config Source   : {config_path or 'configs/default_batch.yaml (auto-detected)'}")
     print(f"Algorithms ({len(algorithms)}): {', '.join(algorithms)}")
     print(f"Target Workload : {config.workload.benchmark} ({len(config.workload.jobs)} jobs)")
     print(f"Target Machines : {', '.join(config.machines)}")
@@ -245,7 +245,7 @@ def _run_in_worker(
     timeout: float,
     *,
     worker: Worker = _worker_task,
-    context: str | None = None,
+    context: Literal["fork", "spawn", "forkserver"] | None = None,
 ) -> WorkerOutcome:
     """Run one algorithm in a fresh process; kill it if it outlasts `timeout` seconds.
 

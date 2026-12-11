@@ -56,8 +56,7 @@ def check_compatibility(results: list[ResultRow]) -> tuple[bool, list[str]]:
 def _write_execution_status(f: TextIO, results: list[ResultRow], warnings: list[str]) -> None:
     if warnings:
         f.write("## ⚠️ Compatibility Warnings\n\n")
-        for warning in warnings:
-            f.write(f"- {warning}\n")
+        f.writelines(f"- {warning}\n" for warning in warnings)
         f.write("\n")
 
     f.write("## Execution Status\n\n")
@@ -319,26 +318,26 @@ def run_comparison(csv_path: Path | str, allow_incompatible: bool = False) -> Pa
     analysis_dir = csv_file.parent / f"analysis_{csv_file.stem}"
     analysis_dir.mkdir(parents=True, exist_ok=True)
 
-    logger.info(f"Loading results from: {csv_file}")
+    logger.info("Loading results from: %s", csv_file)
     results = load_batch_results(csv_file)
-    logger.info(f"  Loaded {len(results)} result rows")
+    logger.info("  Loaded %d result rows", len(results))
 
     is_compatible, warnings = check_compatibility(results)
     if warnings:
         logger.warning("\nCompatibility warnings:")
         for warning in warnings:
-            logger.warning(f"  ⚠️  {warning}")
+            logger.warning("  ⚠️  %s", warning)
     if not is_compatible and not allow_incompatible:
         raise ValueError("Results come from different setups and can't be compared: " + "; ".join(warnings))
 
     report_path = analysis_dir / "comparison_report.md"
-    logger.info(f"\nGenerating report: {report_path}")
+    logger.info("\nGenerating report: %s", report_path)
     generate_markdown_report(results, report_path, warnings)
 
     logger.info("Generating charts...")
     chart_paths = generate_charts(results, analysis_dir)
     for chart_path in chart_paths:
-        logger.info(f"  Created: {chart_path}")
+        logger.info("  Created: %s", chart_path)
 
-    logger.info(f"\n✅ Analysis complete. Results in: {analysis_dir}")
+    logger.info("\n✅ Analysis complete. Results in: %s", analysis_dir)
     return analysis_dir

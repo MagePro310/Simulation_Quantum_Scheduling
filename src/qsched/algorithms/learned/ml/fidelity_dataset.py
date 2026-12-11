@@ -21,11 +21,21 @@ A device the circuit does not fit gets no label (NaN); the loss skips it.
 from __future__ import annotations
 
 import contextlib
+import functools
 import io
 import math
+from collections.abc import Iterable
+from typing import TYPE_CHECKING
 
 import numpy as np
 from qiskit import QuantumCircuit
+
+from qsched.log import get_logger
+
+if TYPE_CHECKING:
+    from qsched.core.machine import MachineCharacteristic
+
+logger = get_logger(__name__)
 
 MAX_QUBITS = 7
 MIN_QUBITS = 2
@@ -42,21 +52,16 @@ def matrix_devices() -> list[str]:
     return names
 
 
-_MACHINES = None
-
-
-def _machines(classes: tuple[str, ...]):
+@functools.lru_cache(maxsize=1)
+def _machines(classes: tuple[str, ...]) -> dict[str, MachineCharacteristic]:
     """MachineCharacteristic per backend, built as the input phase builds them (cached per process)."""
-    global _MACHINES
-    if _MACHINES is None or tuple(_MACHINES[0]) != classes:
-        from qsched.core.schedule_result import ResultOfSchedule
-        from qsched.pipeline.input.input_phase import InputPhase
+    from qsched.core.schedule_result import ResultOfSchedule
+    from qsched.pipeline.input.input_phase import InputPhase
 
-        config = {"workload": {"benchmark": "ghz", "jobs": {"j": {"qubits": 2}}}, "machines": list(classes)}
-        with contextlib.redirect_stdout(io.StringIO()):
-            _, machines = InputPhase(config=config).create_input(ResultOfSchedule())
-        _MACHINES = (classes, machines)
-    return _MACHINES[1]
+    config = {"workload": {"benchmark": "ghz", "jobs": {"j": {"qubits": 2}}}, "machines": list(classes)}
+    with contextlib.redirect_stdout(io.StringIO()):
+        _, machines = InputPhase(config=config).create_input(ResultOfSchedule())
+    return machines
 
 
 def device_names(classes: list[str]) -> list[str]:
@@ -97,7 +102,8 @@ def mqt_circuits() -> list[tuple[str, str, QuantumCircuit]]:
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
                     circuit = load_benchmark_circuit(family, n)
-            except Exception:  # family undefined at this size
+            except Exception as err:  # family undefined at this size
+                logger.debug("No MQT Bench circuit %s at %d qubits (%s: %s)", family, n, type(err).__name__, err)
                 continue
             if circuit.num_qubits <= MAX_QUBITS and circuit.size() <= MAX_OPERATIONS:
                 out.append((f"{family}_{circuit.num_qubits}", f"mqt/{family}", circuit))
@@ -118,7 +124,7 @@ def random_circuits(count: int, seed: int = 0) -> list[tuple[str, str, QuantumCi
     return out
 
 
-def subcircuits(seeds) -> list[tuple[str, str, QuantumCircuit]]:
+def subcircuits(seeds: Iterable[int]) -> list[tuple[str, str, QuantumCircuit]]:
     """Per-shot circuits of the subcircuits the mandatory cut makes in the given workloads."""
     from qsched.algorithms.estimators import representative_circuit
     from qsched.algorithms.learned.ml.workloads import build_workload, load_matrix, sample_config
@@ -139,7 +145,9 @@ def subcircuits(seeds) -> list[tuple[str, str, QuantumCircuit]]:
     return out
 
 
-def stratified_split(labels: np.ndarray, seed: int = 0, test: float = 0.3, validation: float = 0.2):
+def stratified_split(
+    labels: np.ndarray, seed: int = 0, test: float = 0.3, validation: float = 0.2
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """The paper's split: stratified on circuit quality (mean label, deciles), 30% test,
     the remaining 70% split 80/20 into training and validation. Returns index arrays."""
     quality = np.nanmean(labels, axis=1)
@@ -149,9 +157,9 @@ def stratified_split(labels: np.ndarray, seed: int = 0, test: float = 0.3, valid
     train, val, held = [], [], []
     for stratum in np.unique(strata):
         members = rng.permutation(np.flatnonzero(strata == stratum))
-        n_test = int(round(test * len(members)))
+        n_test = round(test * len(members))
         pool = members[n_test:]
-        n_val = int(round(validation * len(pool)))
+        n_val = round(validation * len(pool))
         held += list(members[:n_test])
         val += list(pool[:n_val])
         train += list(pool[n_val:])

@@ -222,18 +222,18 @@ class ExecutionPhase:
             if results[job_name].status != JobStatus.SUCCEEDED:
                 continue
             info = results[job_name].job_info
+            report_name = job_name  # a shard is reported under its merged job's name
             shot_parent = info.shot_parent
             if shot_parent is not None:
-                assert shot_parent.job_name is not None  # every pipeline job is named
-                job_name = shot_parent.job_name
-                if job_name not in results or job_name in reported:
+                report_name = shot_parent.require_name()
+                if report_name not in results or report_name in reported:
                     continue
                 info = shot_parent
             if info.parent_job is not None:
                 continue
-            reported.add(job_name)
-            result = results[job_name]
-            self.reporter.print_completion(job_name, result.execution_time or 0.0, result.fidelity)
+            reported.add(report_name)
+            result = results[report_name]
+            self.reporter.print_completion(report_name, result.execution_time or 0.0, result.fidelity)
 
     # ========== Initialization ==========
 
@@ -345,4 +345,4 @@ class ExecutionPhase:
             gantt = GanttChart(title=f"{algo_name} Schedule Gantt Chart")
             gantt.display(results, machines, output_path=gantt_output_path, execution_summary=self.execution_summary)
         except Exception as err:
-            logger.warning(f"Failed to generate Gantt chart: {err}")
+            logger.warning("Failed to generate Gantt chart: %s", err)

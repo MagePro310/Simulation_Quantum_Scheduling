@@ -53,6 +53,8 @@ Notation in the code (`_CycleProblem`, `pseudo_weight_choice`):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 from pymoo.algorithms.moo.nsga2 import NSGA2
 from pymoo.core.problem import Problem
@@ -78,7 +80,9 @@ from qsched.core.machine import MachineCharacteristic
 class _CycleProblem(Problem):
     """Eq. (1) over integer QPU vectors, with the capacity constraint."""
 
-    def __init__(self, exec_time, error, qubits, capacity, waiting):
+    def __init__(
+        self, exec_time: np.ndarray, error: np.ndarray, qubits: np.ndarray, capacity: np.ndarray, waiting: np.ndarray
+    ) -> None:
         num_jobs, num_qpus = exec_time.shape
         super().__init__(n_var=num_jobs, n_obj=2, n_ieq_constr=1, xl=0, xu=num_qpus - 1, vtype=int)
         self.exec_time, self.error = exec_time, error
@@ -94,13 +98,13 @@ class _CycleProblem(Problem):
         completion = self.waiting[X] + np.take_along_axis(load, X, axis=1)
         return np.column_stack([completion.mean(axis=1), self.error[jobs, X].mean(axis=1)])
 
-    def _evaluate(self, X, out, *args, **kwargs):
+    def _evaluate(self, X: np.ndarray, out: dict[str, np.ndarray], *args: object, **kwargs: object) -> None:
         X = np.asarray(X, dtype=int)
         out["F"] = self.objectives(X)
         out["G"] = np.maximum(self.qubits[None, :] - self.capacity[X], 0).sum(axis=1, keepdims=True).astype(float)
 
 
-def pseudo_weight_choice(F: np.ndarray, preference) -> int:
+def pseudo_weight_choice(F: np.ndarray, preference: Sequence[float]) -> int:
     """Eq. (2) pseudo-weights over the front; index closest (L1) to the preference."""
     F = np.atleast_2d(np.asarray(F, dtype=float))
     ideal, nadir = F.min(axis=0), F.max(axis=0)
@@ -116,19 +120,19 @@ class Qonductor:
 
     def __init__(
         self,
-        preference: tuple[float, float] | list[float] = (0.5, 0.5),
+        preference: Sequence[float] = (0.5, 0.5),
         pop_size: int = 100,
         max_generations: int = 1000,
         eta: float = 3.0,
         cycle_size: int = 100,
         seed: int = 0,
     ):
-        preference = tuple(float(p) for p in preference)
-        if len(preference) != 2 or min(preference) < 0 or abs(sum(preference) - 1.0) > 1e-9:
-            raise ValueError(f"preference must be (p_JCT, p_error) >= 0 summing to 1, got {preference}.")
+        weights = tuple(float(p) for p in preference)
+        if len(weights) != 2 or min(weights) < 0 or abs(sum(weights) - 1.0) > 1e-9:
+            raise ValueError(f"preference must be (p_JCT, p_error) >= 0 summing to 1, got {weights}.")
         if cycle_size < 1:
             raise ValueError(f"cycle_size must be >= 1, got {cycle_size}.")
-        self.preference = preference
+        self.preference = weights
         self.pop_size = int(pop_size)
         self.max_generations = int(max_generations)
         self.eta = float(eta)
@@ -173,7 +177,12 @@ class Qonductor:
         return scheduler_job
 
     @staticmethod
-    def _estimates(scheduler_job, machines, names, qpus) -> tuple[np.ndarray, np.ndarray]:
+    def _estimates(
+        scheduler_job: dict[str, SchedulerJobInfo],
+        machines: dict[str, MachineCharacteristic],
+        names: Sequence[str],
+        qpus: Sequence[str],
+    ) -> tuple[np.ndarray, np.ndarray]:
         """t (seconds) and 1 - f per job and QPU; t is 0 where the job does not fit (C3 forbids it)."""
         exec_time = np.zeros((len(names), len(qpus)))
         error = np.ones((len(names), len(qpus)))

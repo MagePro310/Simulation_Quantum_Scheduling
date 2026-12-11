@@ -39,13 +39,14 @@ Notation in the code (`DRLQEnv`; the placement loop is `placement_env.PlacementE
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import torch
-import torch.nn as nn
-import torch.nn.functional as functional
+from torch import nn
+from torch.nn import functional
 
 from qsched.algorithms.learned.ml.placement_env import PlacementEnv, PlacementTask
 
@@ -93,11 +94,11 @@ class DRLQEnv(PlacementEnv):
             ]
         return np.concatenate([task_part, node_part.ravel()])
 
-    def success_reward(self, task, machine, wait, duration) -> float:
+    def success_reward(self, task: int, machine: int, wait: float, duration: float) -> float:
         """(1 / t) (1 - alpha kappa), t = wait + execution (Eq. 12)."""
         return (1.0 / max(wait + duration, 1e-9)) * (1.0 - self.alpha * self.attempts[task])
 
-    def failure_reward(self, task) -> float:
+    def failure_reward(self, task: int) -> float:
         """Delta (1 + alpha kappa) for a QNode that cannot hold the task (Eq. 12)."""
         return self.delta * (1.0 + self.alpha * self.attempts[task])
 
@@ -128,6 +129,8 @@ class NoisyLinear(nn.Module):
 
 class RainbowNetwork(nn.Module):
     """Dueling, noisy, distributional Q-network; forward returns log-probabilities (B, A, atoms)."""
+
+    support: torch.Tensor  # the value atoms z_i, a registered buffer
 
     def __init__(self, obs_dim: int, num_actions: int, config: dict[str, Any] | None = None):
         super().__init__()
@@ -167,13 +170,14 @@ def workload_env(seed: int, num_machines: int, max_jobs: int | None = None, max_
     """The DRLQ episode of training or validation workload `seed` (see `workloads.py`) on a
     cluster of exactly `num_machines` machines; None if the mandatory cut rejected every job."""
     from qsched.algorithms.learned.drlq import DRLQ
-    from qsched.algorithms.learned.ml.workloads import describe_workload, draw_workload
+    from qsched.algorithms.learned.ml.workloads import draw_workload, workload_summary
 
     config, jobs, machines = draw_workload(seed, max_jobs=max_jobs, num_machines=num_machines)
     if not jobs:
         return None
     env = DRLQ(max_attempts=max_attempts, delta=delta, alpha=alpha).make_env(jobs, machines, num_machines)
-    return describe_workload(env, seed, config, jobs, machines)
+    env.workload = workload_summary(seed, config, jobs, machines)
+    return env
 
 
 def save_checkpoint(path: str | Path, network: RainbowNetwork, max_machines: int, extra: dict | None = None) -> None:
@@ -186,7 +190,7 @@ def save_checkpoint(path: str | Path, network: RainbowNetwork, max_machines: int
     }, path)
 
 
-def load_policy(path: str | Path):
+def load_policy(path: str | Path) -> tuple[Callable[[np.ndarray], int], int]:
     """(greedy act function, max_machines) of a trained checkpoint."""
     path = Path(path)
     if not path.is_file():
