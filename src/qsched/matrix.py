@@ -1,6 +1,6 @@
 """The experiment matrix (`experiments/matrix.yaml`): loading it and building one workload's config.
 
-`experiments/run_experiments.py` expands the matrix into runs and the training workloads
+`experiments/run/run_experiments.py` expands the matrix into runs and the training workloads
 (`algorithms/learned/ml/workloads.py`) draw workloads from it; both build each config
 with `workload_config` here, so a training workload is built exactly like a run.
 """

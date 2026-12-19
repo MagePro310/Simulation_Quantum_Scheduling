@@ -14,8 +14,8 @@ import yaml
 from scipy import stats
 from summarize import METRICS, _float, rank_value, ranks_last
 
-HERE = Path(__file__).resolve().parent
-MATRIX = HERE / "matrix.yaml"
+from qsched.paths import MATRIX_PATH
+
 INSTANCE = ("experiment", "scenario", "benchmark", "factors", "seed")
 GRID_SCENARIO = re.compile(r"^n(\d+)_(\w+)$")
 
@@ -38,8 +38,8 @@ def load_matrices(csv_path: Path, override: Path | None) -> tuple[dict, dict]:
     def read(path: Path) -> dict:
         return yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else {}
 
-    used = read(override) if override else (read(csv_path.parent / "matrix.yaml") or read(MATRIX))
-    current = read(MATRIX)
+    used = read(override) if override else (read(csv_path.parent / "matrix.yaml") or read(MATRIX_PATH))
+    current = read(MATRIX_PATH)
     settings = used if used.get("analysis") else current
     return used, settings
 

@@ -1,6 +1,6 @@
 """Training and validation workloads for the learned algorithms, drawn like the experiments'.
 
-A training workload is one SimulationConfig built the way `experiments/run_experiments.py`
+A training workload is one SimulationConfig built the way `experiments/run/run_experiments.py`
 builds a run: a scenario of `experiments/matrix.yaml` (its S1-S4 or a cell of the rq3
 scaling grid), one circuit family with the matrix's qubit bounds, the matrix defaults
 (shots, cut budget, cutting policy), and a seed that draws the jobs. Seed s picks the

@@ -12,10 +12,10 @@ in runs.csv before the next one starts, so schedule_latency is measured with not
 of the suite running. --workers N runs N at once: faster, and the simulated outcomes are
 the same, but the wall-clock timings are inflated by the shared CPU.
 
-    python experiments/run_experiments.py --suite smoke
-    python experiments/run_experiments.py --suite local --workers 4
-    python experiments/run_experiments.py --suite full --workers 32 --experiment rq3_scaling
-    python experiments/run_experiments.py --suite full --dry-run
+    python experiments/run/run_experiments.py --suite smoke
+    python experiments/run/run_experiments.py --suite local --workers 4
+    python experiments/run/run_experiments.py --suite full --workers 32 --experiment rq3_scaling
+    python experiments/run/run_experiments.py --suite full --dry-run
 """
 
 from __future__ import annotations
@@ -42,9 +42,8 @@ import yaml
 
 from qsched.cli.batch import RESULT_HEADERS, build_result_row
 from qsched.matrix import matrix_algorithms, parse_seeds, qubit_bounds, workload_config
-from qsched.paths import PROJECT_ROOT
+from qsched.paths import EXPERIMENTS_DIR, MATRIX_PATH, PROJECT_ROOT
 
-MATRIX = Path(__file__).resolve().parent / "matrix.yaml"
 EXTRA_HEADERS = [
     "run_id",
     "suite",
@@ -191,7 +190,7 @@ def _execute(
     config_path.write_text(yaml.safe_dump(run["config"], sort_keys=False), encoding="utf-8")
 
     command = [
-        sys.executable, str(PROJECT_ROOT / "experiments" / "run_one.py"),
+        sys.executable, str(EXPERIMENTS_DIR / "run" / "run_one.py"),
         "--config", str(config_path), "--algorithm", run["algorithm"], "--json", str(json_path),
     ]
     if keep_gantt:
@@ -415,7 +414,7 @@ class Progress:
         if self.slowest:
             print("     slowest runs: " + "; ".join(f"{_clock(t)} {run_id}" for t, run_id in self.slowest))
         print(f"Results: {csv_path}")
-        print(f"Summarize: python experiments/summarize.py {csv_path}")
+        print(f"Summarize: python experiments/analysis/summarize.py {csv_path}")
 
 
 def _write_row(csv_path: Path, row: dict) -> None:
@@ -447,7 +446,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--suite", required=True, help="smoke | local | full (suites in matrix.yaml)")
     parser.add_argument("--experiment", action="append", help="only this experiment (repeatable)")
-    parser.add_argument("--matrix", type=Path, default=MATRIX)
+    parser.add_argument("--matrix", type=Path, default=MATRIX_PATH)
     parser.add_argument("--out", type=Path, default=None, help="default: experiments/results/<suite>")
     parser.add_argument(
         "--workers", type=int, default=1,
@@ -472,7 +471,7 @@ def main() -> int:
     if args.suite not in matrix["suites"]:
         parser.error(f"unknown suite {args.suite!r}; choose from {sorted(matrix['suites'])}")
     runs = expand(matrix, args.suite, set(args.experiment) if args.experiment else None)
-    out = args.out or PROJECT_ROOT / "experiments" / "results" / args.suite
+    out = args.out or EXPERIMENTS_DIR / "results" / args.suite
     csv_path = out / "runs.csv"
     timeout = args.timeout or int(matrix["defaults"]["timeout"])
 

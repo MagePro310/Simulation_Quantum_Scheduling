@@ -1,4 +1,4 @@
-"""experiments/summarize.py and analysis_stats.py: a run that timed out or lost jobs never ranks well for it."""
+"""experiments/analysis/summarize.py and analysis_stats.py: a run that timed out or lost jobs never ranks well for it."""
 
 import csv
 import sys
@@ -7,7 +7,7 @@ import pytest
 
 from qsched.paths import EXPERIMENTS_DIR
 
-sys.path.insert(0, str(EXPERIMENTS_DIR))  # the analysis scripts import each other by module name
+sys.path.insert(0, str(EXPERIMENTS_DIR / "analysis"))  # the analysis scripts import each other by module name
 import analysis_stats
 import summarize
 

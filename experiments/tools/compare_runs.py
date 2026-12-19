@@ -4,7 +4,7 @@ Compares the JSON results (`qsched-run --json-output`) in two directories, file 
 ignoring what legitimately differs between two runs of the same code: wall-clock timings
 (`schedule_latency`, `cutting_time`, `setup_time`) and `git_commit`.
 
-    python experiments/compare_runs.py BEFORE_DIR AFTER_DIR
+    python experiments/tools/compare_runs.py BEFORE_DIR AFTER_DIR
 
 Exits 1 if any file pair differs or is missing on one side. A few runs are known to vary
 between processes (see "Known gotchas" in docs/architecture.md); compare those by the set

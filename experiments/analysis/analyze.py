@@ -16,7 +16,7 @@ Section 7. Everything goes to <csv dir>/analysis/ (--out overrides):
     scaling.csv, scaling_slopes.csv, scaling_<metric>.pdf|png
     gantt.pdf|png
 
-    python experiments/analyze.py experiments/results/local/runs.csv
+    python experiments/analysis/analyze.py experiments/results/local/runs.csv
 """
 
 from __future__ import annotations

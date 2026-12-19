@@ -78,9 +78,9 @@ The full experiment matrix (scenarios S1-S4, circuit families, seeds, factor swe
 suite of about 22 000 runs for a compute server.
 
 ```bash
-python experiments/run_experiments.py --suite smoke --workers 4
-python experiments/summarize.py experiments/results/smoke/runs.csv
-python experiments/analyze.py experiments/results/smoke/runs.csv
+python experiments/run/run_experiments.py --suite smoke --workers 4
+python experiments/analysis/summarize.py experiments/results/smoke/runs.csv
+python experiments/analysis/analyze.py experiments/results/smoke/runs.csv
 ```
 
 The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained checkpoints from
@@ -111,7 +111,12 @@ The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained
 │   └── paths.py             # default locations (configs, checkpoints, results)
 ├── configs/                 # simulation configs (YAML)
 ├── checkpoints/             # trained models of the learned algorithms
-├── experiments/             # experiment matrix, runners, statistics, training scripts
+├── experiments/             # matrix.yaml (the experiment matrix), and by function:
+│   ├── run/                 #   run a suite (laptop or server)
+│   ├── analysis/            #   summary tables, statistical tests, figures
+│   ├── dataset/             #   description of the dataset
+│   ├── train/               #   training scripts of the learned algorithms
+│   └── tools/               #   compare results before and after a refactor
 ├── tests/                   # unit/, algorithms/, training/
 ├── docs/                    # architecture and algorithm reference
 └── paper/                   # LaTeX source of the paper

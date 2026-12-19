@@ -47,7 +47,7 @@ Paths are under `src/qsched/` unless they start with a top-level directory.
 | Add a backend (QPU model) | `backends.py::get_fake_backend` | `configs/*.yaml`, `experiments/matrix.yaml` (`machine_sets`) |
 | Add a simulator call | use a seed from `utils/seeding.py::derive_seed(execution.seed, <new stream>)` | never pass `execution.seed` straight to a simulator |
 | Retrain a learned algorithm | `experiments/train/` (`--smoke` first; see its README) | the checkpoint in `checkpoints/<Name>/` and its `train_config.json` |
-| Change an experiment | `experiments/matrix.yaml`, `experiments/run_experiments.py` | `experiments/README.md` |
+| Change an experiment | `experiments/matrix.yaml`, `experiments/run/run_experiments.py` | `experiments/README.md` |
 
 ## Use the shared helpers
 
@@ -87,7 +87,7 @@ the change, on the configs in `configs/`, and compare:
 for a in FFD LPT QGroup; do qsched-run -a $a -c configs/large_workload.yaml \
     --json-output /tmp/before/$a.json --gantt-output /tmp/before/$a.png; done
 # after the change: the same into /tmp/after, then
-python experiments/compare_runs.py /tmp/before /tmp/after
+python experiments/tools/compare_runs.py /tmp/before /tmp/after
 ```
 
 Runs are seeded, so only wall-clock timings may differ, and the script ignores those.

@@ -30,7 +30,7 @@ Means and the other statistics on values leave these out; the rankings (Friedman
 Nemenyi, critical differences) see them through rank_value. summary.csv counts both
 kinds per cell, next to success_rate.
 
-    python experiments/summarize.py experiments/results/local/runs.csv
+    python experiments/analysis/summarize.py experiments/results/local/runs.csv
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ import numpy as np
 import yaml
 from scipy import stats
 
-MATRIX = Path(__file__).resolve().parent / "matrix.yaml"
+from qsched.paths import MATRIX_PATH
 
 # metric -> True if lower is better
 METRICS = {
@@ -213,7 +213,7 @@ def groups_for(csv_path: Path, override: Path | None, *, extra: bool = False) ->
     """Groups of the matrix the runs used (the copy next to the CSV), else experiments/matrix.yaml."""
     if override:
         return load_groups(override, extra=extra)
-    return load_groups(csv_path.parent / "matrix.yaml", extra=extra) or load_groups(MATRIX, extra=extra)
+    return load_groups(csv_path.parent / "matrix.yaml", extra=extra) or load_groups(MATRIX_PATH, extra=extra)
 
 
 def rank(rows: list[dict], groups: dict[str, list[str]] | None = None) -> list[dict]:

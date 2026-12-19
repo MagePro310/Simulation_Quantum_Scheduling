@@ -132,7 +132,7 @@ comes from the algorithm's constraints, never from the engine overriding them.
 - A batch fails (its jobs become FAILED) only on a `QiskitError`: the transpiler, the
   circuit library or Aer refusing it. Any other exception is a bug and propagates: as a
   FAILED batch it would pass for a result, with the run's metrics averaged over the jobs
-  that happened to survive (`experiments/summarize.py` ranks such runs last).
+  that happened to survive (`experiments/analysis/summarize.py` ranks such runs last).
 - Both paths compile with `circuit_composer.py::build_pass_manager` (the machine's
   `optimization_level`, from `execution.optimization_level`, 1 by default; ALAP scheduling
   so idle time becomes noisy delays) and take `initial_layout` from the `LayoutStrategy`.
@@ -264,14 +264,20 @@ reconstruction handler, and reporter. To change one, subclass its default: `Layo
 | File | Role |
 | --- | --- |
 | `matrix.yaml` | 32 algorithms in `algorithm_groups` ours / baseline_policies / offline_native / online_adapted (together, the algorithms every experiment runs; one group each), plus the overlapping `analysis.extra_groups` (`ours_vs_offline`); scenarios S1-S4, machine sets, circuit families, suites `smoke` / `local` / `full` |
-| `run_experiments.py` | one process per run with a hard timeout, parallel `--workers`, resumes from `runs.csv` |
-| `run_one.py` | one run; draws the Gantt chart only with `--gantt` (`run_experiments.py --gantt`), so experiment runs never touch `results/charts/` |
-| `summarize.py` | means, 95% CIs, Friedman tests and average ranks overall and per group (`ranks.csv`, `group_ranks.csv`) |
-| `analyze.py` | Nemenyi CD diagrams, Wilcoxon + Holm on `analysis.planned_pairs`, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt from `json/`; writes `analysis/` |
-| `run_full.sh` | server run end to end: checks, tests, smoke, suite with retries, summarize, analyze, archive |
-| `describe_dataset.py` | regenerates `DATASET.md` |
+| `matrix_traits.yaml` | 16 cases that each change one characteristic of a reference case (`analysis.cases`), suites `check` / `quick` / `traits`; a separate file because the learned algorithms draw training workloads from `matrix.yaml`. Batches stay within `limits.max_batch_qubits` (18): statevector time doubles per qubit, and a timeout ranks last |
+| `run/run_experiments.py` | one process per run with a hard timeout, parallel `--workers`, resumes from `runs.csv` |
+| `run/run_one.py` | one run; draws the Gantt chart only with `--gantt` (`run_experiments.py --gantt`), so experiment runs never touch `results/charts/` |
+| `analysis/summarize.py` | means, 95% CIs, Friedman tests and average ranks overall and per group (`ranks.csv`, `group_ranks.csv`) |
+| `analysis/analyze.py` | Nemenyi CD diagrams, Wilcoxon + Holm on `analysis.planned_pairs`, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt from `json/`; writes `analysis/` |
+| `analysis/strengths.py` | trait matrix: ranks per case, rank shift against the reference case, the matrix's guesses against the results; writes `strengths/` |
+| `run/estimate_time.py` | trait matrix: failures of the `check` suite, hours the longer suites will take, and the gate `run_full.sh` puts before them |
+| `run/run_full.sh` | server run end to end: checks, tests, smoke, suite with retries, summarize, analyze, archive; `MATRIX` selects another matrix |
+| `dataset/describe_dataset.py` | regenerates `dataset/DATASET.md` |
+| `tools/compare_runs.py` | checks that a refactor left JSON results unchanged |
+| `train/` | training scripts of the learned algorithms |
 
-Outputs go to `experiments/results/<suite>/` (gitignored by the `results/` rule).
+Outputs go to `experiments/results/<suite>/`, and `run_full.sh` puts another matrix's in
+`experiments/results/<matrix name>/<suite>/` (gitignored by the `results/` rule).
 
 ## Known gotchas
 

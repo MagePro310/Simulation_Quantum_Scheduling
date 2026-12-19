@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""Which algorithm is good at what: rankings per case of experiments/matrix_traits.yaml.
+
+A case (the matrix's analysis.cases) differs from its reference case in a single
+characteristic, so a change of rank between the two is the effect of that characteristic.
+Writes to <csv dir>/strengths/:
+
+    strengths.csv      per metric, case and algorithm: average rank over the seeds (1 = best),
+                       mean, gap to the best algorithm of each workload, rank shift against the
+                       reference case (< 0: better here than there), whether it is in the
+                       top group, and its timed-out and incomplete runs
+    expectations.csv   the matrix's guesses against the measured rank shifts
+    strengths.md       the leaders of each case, the decisions (pack, balance, ...) per case,
+                       the guesses, and each algorithm's strong and weak cases
+    strengths.pdf|png  heatmap of average ranks, algorithms x cases
+
+Top group: the algorithm with the best average rank and every algorithm it does not beat
+significantly (Wilcoxon signed-rank on the within-workload ranks, Holm over the algorithms of
+the case). With few seeds the test cannot separate anyone and the group is large: read the
+ranks as trends then. A run that timed out or lost jobs ranks last (summarize.py); the
+report lists the timeouts, since they tell how slow the simulation is, not how good the schedule.
+
+    python experiments/analysis/strengths.py experiments/results/matrix_traits/traits/runs.csv
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+from analysis_plots import LABELS, SEQUENTIAL, SURFACE, TEXT, _save
+from analysis_stats import algorithm_order, build_metric_table, holm, load_matrices, wilcoxon_pair
+from scipy import stats
+from summarize import METRICS, groups_for, load, write_csv
+
+# schedule_latency is left to summarize.py: with parallel workers it is not comparable
+REPORTED = ("makespan", "average_fidelity", "average_turnaround_time", "crosstalk_exposure", "total_cutting_overhead")
+HEADLINE = ("makespan", "average_fidelity")  # the report and the heatmap
+LEADERS = 3  # algorithms named per case
+EXTREMES = 3  # strong and weak cases named per algorithm
+MIN_SHIFT = 2.0  # rank places against the reference case worth reporting for one algorithm
+FLAT = 1.0  # a group's mean shift below this many places is no shift
+
+
+def rows_of(case: dict, rows: list[dict]) -> list[dict]:
+    """The runs of one case: its scenario, circuit family and varied settings."""
+    factors = case.get("factors") or {}
+    return [
+        r for r in rows
+        if r["scenario"] == case["scenario"] and r["benchmark"] == case["benchmark"]
+        and json.loads(r["factors"] or "{}") == factors
+    ]
+
+
+def top_group(block_ranks: np.ndarray, alpha: float) -> np.ndarray:
+    """Mask of the best-ranked algorithm and those it does not beat significantly."""
+    mask = np.ones(block_ranks.shape[1], dtype=bool)
+    if len(block_ranks) < 2:
+        return mask
+    best = int(np.argmin(block_ranks.mean(axis=0)))
+    others = [j for j in range(block_ranks.shape[1]) if j != best]
+    p_values = holm([wilcoxon_pair(block_ranks[:, best], block_ranks[:, j], True)["p"] for j in others])
+    mask[others] = np.array(p_values) >= alpha
+    return mask
+
+
+def gap_to_best(table: np.ndarray, lower_is_better: bool) -> list[float | str]:
+    """Each algorithm's mean relative distance to the best value of each workload (0 = always best)."""
+    finite = np.where(np.isfinite(table), table, np.nan)
+    finite = finite[np.isfinite(finite).any(axis=1)]
+    if not len(finite):
+        return [""] * table.shape[1]
+    best = (np.nanmin if lower_is_better else np.nanmax)(finite, axis=1, keepdims=True)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        gaps = np.where(finite == best, 0.0, np.abs(finite - best) / np.abs(best))
+    return [float(np.mean(c[np.isfinite(c)])) if np.isfinite(c).any() else "" for c in gaps.T]
+
+
+def _case_records(rows: list[dict], order: list[str], metric: str, alpha: float) -> list[dict]:
+    """One record per algorithm for one case and metric."""
+    algorithms = [a for a in order if any(r["algorithm"] == a for r in rows)]
+    table = build_metric_table(rows, algorithms, metric, for_ranking=True)
+    if not len(table) or len(algorithms) < 2:
+        return []
+    lower = METRICS[metric]
+    block_ranks = stats.rankdata(table if lower else -table, axis=1)
+    top, gaps = top_group(block_ranks, alpha), gap_to_best(table, lower)
+    records = []
+    for j, algorithm in enumerate(algorithms):
+        values = table[:, j][np.isfinite(table[:, j])]
+        mine = [r for r in rows if r["algorithm"] == algorithm]
+        records.append({
+            "metric": metric,
+            "algorithm": algorithm,
+            "seeds": len(table),
+            "rank": float(block_ranks[:, j].mean()),
+            "mean": float(values.mean()) if len(values) else "",
+            "gap_to_best": gaps[j],
+            "top_group": bool(top[j]),
+            "timed_out_runs": sum(bool(r["timed_out"]) for r in mine),
+            "incomplete_runs": sum(bool(r["incomplete"]) for r in mine),
+        })
+    return records
+
+
+def strengths(rows: list[dict], order: list[str], cases: list[dict], alpha: float) -> list[dict]:
+    """Every case x metric x algorithm, with the rank shift against the reference case."""
+    records = []
+    for case in cases:
+        members = rows_of(case, rows)
+        for metric in REPORTED:
+            records += [
+                {"case": case["name"], "reference": case.get("reference", ""), **r}
+                for r in _case_records(members, order, metric, alpha)
+            ]
+    ranks = {(r["case"], r["metric"], r["algorithm"]): r["rank"] for r in records}
+    for record in records:
+        before = ranks.get((record["reference"], record["metric"], record["algorithm"]))
+        record["rank_shift"] = record["rank"] - before if before is not None else ""
+    return records
+
+
+def _members(names: list[str], decisions: dict[str, list[str]]) -> list[str]:
+    """The algorithms named, a decision standing for all of its algorithms."""
+    return [a for name in names for a in decisions.get(name, [name])]
+
+
+def _verdict(shift: float, side: str) -> str:
+    if abs(shift) < FLAT:
+        return "no shift"
+    return "as expected" if (shift < 0) == (side == "better") else "opposite"
+
+
+def expectations(records: list[dict], cases: list[dict], decisions: dict[str, list[str]]) -> list[dict]:
+    """The matrix's guesses (analysis.cases[].expect) against the mean rank shift measured.
+
+    Ranks are relative: when one group moves up, others move down without changing themselves.
+    """
+    shifts = {
+        (r["case"], r["metric"], r["algorithm"]): r["rank_shift"] for r in records if r["rank_shift"] != ""
+    }
+    out = []
+    for case in cases:
+        expect = case.get("expect") or {}
+        for side in ("better", "worse"):
+            for name in expect.get(side) or []:
+                key = [(case["name"], expect["metric"], a) for a in _members([name], decisions)]
+                values = [shifts[k] for k in key if k in shifts]
+                if values:
+                    shift = float(np.mean(values))
+                    out.append({
+                        "case": case["name"], "metric": expect["metric"], "expected": side, "who": name,
+                        "algorithms": len(values), "mean_rank_shift": shift, "verdict": _verdict(shift, side),
+                    })
+    return out
+
+
+def _leaders(records: list[dict]) -> str:
+    if not records:
+        return "-"
+    ranked = sorted(records, key=lambda r: r["rank"])
+    names = ", ".join(f"{r['algorithm']} ({r['rank']:.1f})" for r in ranked[:LEADERS])
+    return f"{names}; top group {sum(r['top_group'] for r in ranked)} of {len(ranked)}"
+
+
+def _good_at_both(by_metric: dict[str, list[dict]]) -> str:
+    """Algorithms ranked in the best third on every headline metric."""
+    thirds = []
+    for metric in HEADLINE:
+        ranked = sorted(by_metric[metric], key=lambda r: r["rank"])
+        thirds.append([r["algorithm"] for r in ranked[: max(1, len(ranked) // 3)]])
+    return ", ".join(a for a in thirds[0] if a in thirds[1]) or "none"
+
+
+def _shifts(records: list[dict], sign: int) -> str:
+    """The cases that move an algorithm most, sign -1 for up the ranking and +1 for down."""
+    moved = [r for r in records if r["rank_shift"] != "" and sign * r["rank_shift"] >= MIN_SHIFT]
+    moved.sort(key=lambda r: -sign * r["rank_shift"])
+    return ", ".join(f"{r['case']} ({r['rank_shift']:+.1f})" for r in moved[:EXTREMES]) or "-"
+
+
+def _leader_lines(records: list[dict], cases: list[dict]) -> list[str]:
+    lines = [
+        "## Leaders of each case", "",
+        "| Case | Against | Question | Makespan | Fidelity | Best third on both |",
+        "|---|---|---|---|---|---|",
+    ]
+    for case in cases:
+        by_metric = {m: [r for r in records if r["case"] == case["name"] and r["metric"] == m] for m in HEADLINE}
+        lines.append(
+            f"| {case['name']} | {case.get('reference', '-')} | {case.get('question', '')} | "
+            f"{_leaders(by_metric[HEADLINE[0]])} | {_leaders(by_metric[HEADLINE[1]])} | {_good_at_both(by_metric)} |"
+        )
+    return lines
+
+
+def _decision_lines(records: list[dict], cases: list[dict], decisions: dict[str, list[str]], metric: str) -> list[str]:
+    lines = [
+        f"## Decisions: {LABELS[metric]}", "",
+        "Mean rank of the algorithms that mainly pack, balance the load, select a machine or split circuits.", "",
+        "| Case | " + " | ".join(decisions) + " |",
+        "|---" * (len(decisions) + 1) + "|",
+    ]
+    ranks = {(r["case"], r["algorithm"]): r["rank"] for r in records if r["metric"] == metric}
+    for case in cases:
+        means = []
+        for members in decisions.values():
+            values = [ranks[case["name"], a] for a in members if (case["name"], a) in ranks]
+            means.append(f"{np.mean(values):.1f}" if values else "-")
+        lines.append(f"| {case['name']} | " + " | ".join(means) + " |")
+    return lines
+
+
+def _expectation_lines(expected: list[dict]) -> list[str]:
+    lines = [
+        "## Guesses made before the runs", "",
+        f"Mean rank shift against the reference case (< 0: up the ranking); under {FLAT:g} place is no shift.", "",
+        "| Case | Metric | Who | Expected | Measured shift | Verdict |",
+        "|---|---|---|---|---|---|",
+    ]
+    return lines + [
+        f"| {e['case']} | {LABELS[e['metric']]} | {e['who']} | {e['expected']} | {e['mean_rank_shift']:+.1f} | {e['verdict']} |"
+        for e in expected
+    ]
+
+
+def _algorithm_lines(records: list[dict], order: list[str], metric: str) -> list[str]:
+    lines = [
+        f"## Strong and weak cases: {LABELS[metric]}", "",
+        f"Rank places gained (-) or lost (+) against the reference case, {MIN_SHIFT:g} or more.", "",
+        "| Algorithm | Mean rank over the cases | Gains with | Loses with |",
+        "|---|---|---|---|",
+    ]
+    by_algorithm = {a: [r for r in records if r["algorithm"] == a and r["metric"] == metric] for a in order}
+    mean_rank = {a: float(np.mean([r["rank"] for r in mine])) for a, mine in by_algorithm.items() if mine}
+    for a in sorted(mean_rank, key=mean_rank.__getitem__):
+        lines.append(f"| {a} | {mean_rank[a]:.1f} | {_shifts(by_algorithm[a], -1)} | {_shifts(by_algorithm[a], 1)} |")
+    return lines
+
+
+def _timeout_lines(records: list[dict]) -> list[str]:
+    timeouts = [r for r in records if r["metric"] == HEADLINE[0] and r["timed_out_runs"]]
+    if not timeouts:
+        return ["No run timed out."]
+    listed = ", ".join(f"{r['algorithm']} in {r['case']} ({r['timed_out_runs']})" for r in timeouts)
+    return [f"**Timed-out runs rank last because the simulation was slow, not the schedule:** {listed}."]
+
+
+def report(
+    records: list[dict], expected: list[dict], order: list[str], cases: list[dict], decisions: dict[str, list[str]],
+) -> str:
+    """The Markdown report."""
+    seeds = sorted({r["seeds"] for r in records})
+    workloads = f"{seeds[0]}-{seeds[-1]}" if len(seeds) > 1 else str(seeds[0])
+    present = [c for c in cases if any(r["case"] == c["name"] for r in records)]
+    sections = [
+        [
+            "# Which algorithm is good at what", "",
+            f"{len(present)} cases, {workloads} workloads each. Average rank in brackets, 1 = best. "
+            "Top group: the leader and the algorithms it does not beat significantly; "
+            "when it holds nearly everyone, the ranks are trends, not results.", "",
+            *_timeout_lines(records),
+        ],
+        _leader_lines(records, present),
+        *(_decision_lines(records, present, decisions, m) for m in HEADLINE if decisions),
+        _expectation_lines(expected),
+        *(_algorithm_lines(records, order, m) for m in HEADLINE),
+    ]
+    return "\n\n".join("\n".join(lines) for lines in sections) + "\n"
+
+
+def draw_strengths(records: list[dict], order: list[str], cases: list[dict], stem: Path) -> None:
+    """Heatmap of average ranks, algorithms x cases, one panel per headline metric (dark = good)."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap
+
+    names = [c["name"] for c in cases if any(r["case"] == c["name"] for r in records)]
+    algorithms = [a for a in order if any(r["algorithm"] == a for r in records)]
+    ranks = {(r["metric"], r["algorithm"], r["case"]): r["rank"] for r in records}
+    cmap = LinearSegmentedColormap.from_list("ranks", SEQUENTIAL[::-1])
+    fig, axes = plt.subplots(
+        1, len(HEADLINE), sharey=True, squeeze=False,
+        figsize=(1.4 + 0.34 * len(names) * len(HEADLINE), 1.6 + 0.2 * len(algorithms)),
+    )
+    for ax, metric in zip(axes[0], HEADLINE, strict=True):
+        grid = np.array([[ranks.get((metric, a, c), np.nan) for c in names] for a in algorithms])
+        ax.imshow(np.ma.masked_invalid(grid), cmap=cmap, vmin=1, vmax=len(algorithms), aspect="auto")
+        for (i, j), value in np.ndenumerate(grid):
+            if np.isfinite(value):
+                ax.text(j, i, f"{value:.0f}", ha="center", va="center", fontsize=5.6,
+                        color=SURFACE if value < 0.55 * len(algorithms) else TEXT)
+        ax.set_xticks(range(len(names)), names, rotation=60, ha="right", rotation_mode="anchor", fontsize=6.5, color=TEXT)
+        ax.set_yticks(range(len(algorithms)), algorithms, fontsize=6.5, color=TEXT)
+        ax.set_title(f"{LABELS[metric]}: average rank (dark = good)", fontsize=7.5, color=TEXT, loc="left")
+        ax.tick_params(length=0)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+    fig.tight_layout()
+    _save(fig, stem)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("csv", type=Path)
+    parser.add_argument("--out", type=Path, default=None, help="default: <csv dir>/strengths")
+    parser.add_argument("--matrix", type=Path, default=None, help="default: the copy next to the CSV")
+    parser.add_argument("--alpha", type=float, default=0.05)
+    parser.add_argument("--no-figures", action="store_true")
+    args = parser.parse_args()
+
+    rows = load(args.csv)
+    matrix, _ = load_matrices(args.csv, args.matrix)
+    analysis = matrix.get("analysis") or {}
+    cases, decisions = analysis.get("cases") or [], analysis.get("decisions") or {}
+    order = algorithm_order(rows, decisions or groups_for(args.csv, args.matrix))
+    records = strengths(rows, order, cases, args.alpha)
+    if not records:
+        print(f"No results for the matrix's analysis.cases in {args.csv}")
+        return 1
+    out = args.out or args.csv.parent / "strengths"
+    out.mkdir(parents=True, exist_ok=True)
+    expected = expectations(records, cases, decisions)
+    write_csv(out / "strengths.csv", records)
+    write_csv(out / "expectations.csv", expected)
+    (out / "strengths.md").write_text(report(records, expected, order, cases, decisions), encoding="utf-8")
+    if not args.no_figures:
+        import matplotlib
+
+        matplotlib.use("Agg")
+        draw_strengths(records, order, cases, out / "strengths")
+    print(f"strengths.csv ({len(records)} rows), expectations.csv ({len(expected)} rows), strengths.md in {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
