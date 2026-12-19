@@ -9,7 +9,7 @@ from collections.abc import Iterable, Mapping
 from importlib import metadata
 
 from qsched.core.job import JobInfo
-from qsched.core.machine import MachineCharacteristic
+from qsched.core.machine import DEFAULT_OPTIMIZATION_LEVEL, MachineCharacteristic
 from qsched.paths import PROJECT_ROOT
 
 TRACKED_PACKAGES = (
@@ -31,9 +31,9 @@ def workload_fingerprint(
 ) -> str:
     """Hash the actual jobs and machines; machine order counts because it affects first fit.
 
-    Given the machines dict (name -> MachineCharacteristic), each machine's rep_delay and
-    crosstalk_factor are hashed too: they set every shot's time and the noise, so runs
-    with different values don't compare.
+    Given the machines dict (name -> MachineCharacteristic), each machine's rep_delay,
+    crosstalk_factor and optimization_level are hashed too: they set every shot's time,
+    the noise and the compiled circuits, so runs with different values don't compare.
     """
     payload: dict[str, object] = {
         "benchmark": benchmark,
@@ -46,6 +46,10 @@ def workload_fingerprint(
     if isinstance(machine_names, Mapping):
         payload["rep_delays"] = {name: m.rep_delay for name, m in machine_names.items()}
         payload["crosstalk_factors"] = {name: m.crosstalk_factor for name, m in machine_names.items()}
+        levels = {name: m.optimization_level for name, m in machine_names.items()}
+        if any(level != DEFAULT_OPTIMIZATION_LEVEL for level in levels.values()):
+            # Only when it differs from the default, so existing fingerprints stay the same
+            payload["optimization_levels"] = levels
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()[:16]
 

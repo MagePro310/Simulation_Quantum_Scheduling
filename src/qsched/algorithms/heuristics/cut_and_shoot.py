@@ -153,9 +153,6 @@ class CutAndShoot:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Build the schedule; returns fragments and shards in place of the jobs they replace."""
-        if not scheduler_job:
-            return scheduler_job
-
         # 1. Cut
         jobs = self._cut(scheduler_job, machines)
 

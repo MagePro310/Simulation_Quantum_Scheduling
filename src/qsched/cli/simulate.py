@@ -59,17 +59,13 @@ def main() -> int:
             print(f"  - {name}")
         return 0
 
-    try:
-        run_pipeline(
-            algorithm=args.algorithm,
-            config=args.config,
-            json_output=args.json_output,
-            gantt_output_path=args.gantt_output,
-        )
-        return 0
-    except Exception as e:
-        print(f"\nExecution error: {e}", file=sys.stderr)
-        return 1
+    run_pipeline(
+        algorithm=args.algorithm,
+        config=args.config,
+        json_output=args.json_output,
+        gantt_output_path=args.gantt_output,
+    )
+    return 0
 
 
 if __name__ == "__main__":

@@ -133,9 +133,13 @@ comes from the algorithm's constraints, never from the engine overriding them.
   circuit library or Aer refusing it. Any other exception is a bug and propagates: as a
   FAILED batch it would pass for a result, with the run's metrics averaged over the jobs
   that happened to survive (`experiments/summarize.py` ranks such runs last).
-- Both paths compile with `circuit_composer.py::build_pass_manager` (optimization level 1,
-  ALAP scheduling so idle time becomes noisy delays) and take `initial_layout` from the
-  `LayoutStrategy`. Keep them on that one function.
+- Both paths compile with `circuit_composer.py::build_pass_manager` (the machine's
+  `optimization_level`, from `execution.optimization_level`, 1 by default; ALAP scheduling
+  so idle time becomes noisy delays) and take `initial_layout` from the `LayoutStrategy`.
+  Keep them on that one function. The algorithms' calibration estimates
+  (`algorithms/estimators.py::compile_jobs`) go through it too, so they compile at the
+  same level as the run they predict. Levels 1-3 run `VF2PostLayout` (see Known gotchas);
+  level 0 keeps the trivial layout.
 - Batches compile and simulate in the calling process: `BatchExecutor.execute_batch` turns
   off Qiskit's process parallelism (`should_run_in_parallel.override(False)`). Given a list
   of circuits, Qiskit would fork workers, and a fork after torch (the learned algorithms)
@@ -200,9 +204,10 @@ comes from the algorithm's constraints, never from the engine overriding them.
 - `utils/fidelity.py` raises `ValueError` rather than scoring when either side is empty,
   `None`, sums to zero, or holds a negative, NaN or infinite count: a job that ran
   always has counts on both sides, so these are bugs upstream, not a fidelity of 0. A
-  failure inside a cut parent's reconstruction is caught by
+  `QiskitError` inside a cut parent's reconstruction is caught by
   `ReconstructionHandler.reconstruct_parent_job` and marks only that parent `FAILED`
-  (fidelity 0); one while scoring an uncut job or merging shot shards propagates.
+  (fidelity 0), as a batch does; any other exception there, or while scoring an uncut
+  job or merging shot shards, is a bug and propagates.
 - Count keys follow Qiskit's convention (clbit 0 rightmost) on both batch paths.
   `BatchExecutor.split_counts` must keep it, or counts of one job run on both paths
   (batches, shards) mix two bit orders.
@@ -232,8 +237,9 @@ comes from the algorithm's constraints, never from the engine overriding them.
 ### Extension points
 
 `ExecutionPhase` accepts an injected dispatcher, batch executor, layout strategy,
-reconstruction handler, and reporter (protocols in `pipeline/execution/interfaces.py`).
-`SilentTimelineReporter` turns off timeline logging.
+reconstruction handler, and reporter. To change one, subclass its default: `LayoutStrategy`
+(`pipeline/execution/interfaces.py`, returns no layout so Qiskit chooses) or `TimelineReporter`
+(`pipeline/execution/timeline_reporter.py`, prints nothing; `ConsoleTimelineReporter` is the default).
 
 ## Batch runner and analysis
 
@@ -257,7 +263,7 @@ reconstruction handler, and reporter (protocols in `pipeline/execution/interface
 
 | File | Role |
 | --- | --- |
-| `matrix.yaml` | 32 algorithms in `algorithm_groups` ours / baseline_policies / offline_native / online_adapted (which must partition `defaults.algorithms`), plus the overlapping `analysis.extra_groups` (`ours_vs_offline`); scenarios S1-S4, machine sets, circuit families, suites `smoke` / `local` / `full` |
+| `matrix.yaml` | 32 algorithms in `algorithm_groups` ours / baseline_policies / offline_native / online_adapted (together, the algorithms every experiment runs; one group each), plus the overlapping `analysis.extra_groups` (`ours_vs_offline`); scenarios S1-S4, machine sets, circuit families, suites `smoke` / `local` / `full` |
 | `run_experiments.py` | one process per run with a hard timeout, parallel `--workers`, resumes from `runs.csv` |
 | `run_one.py` | one run; draws the Gantt chart only with `--gantt` (`run_experiments.py --gantt`), so experiment runs never touch `results/charts/` |
 | `summarize.py` | means, 95% CIs, Friedman tests and average ranks overall and per group (`ranks.csv`, `group_ranks.csv`) |

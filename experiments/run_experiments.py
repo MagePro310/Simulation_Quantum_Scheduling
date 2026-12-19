@@ -7,6 +7,11 @@ row per run: the columns of qsched-batch's CSV plus the experiment coordinates.
 Re-running the same command resumes: runs already in runs.csv with status
 SUCCESS are skipped (FAILED ones are retried unless --no-retry).
 
+By default (--workers 1) runs execute one after another: a run finishes and its row is
+in runs.csv before the next one starts, so schedule_latency is measured with nothing else
+of the suite running. --workers N runs N at once: faster, and the simulated outcomes are
+the same, but the wall-clock timings are inflated by the shared CPU.
+
     python experiments/run_experiments.py --suite smoke
     python experiments/run_experiments.py --suite local --workers 4
     python experiments/run_experiments.py --suite full --workers 32 --experiment rq3_scaling
@@ -27,7 +32,7 @@ import sys
 import threading
 import time
 from collections import Counter, deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -36,7 +41,7 @@ from typing import Any
 import yaml
 
 from qsched.cli.batch import RESULT_HEADERS, build_result_row
-from qsched.matrix import parse_seeds, qubit_bounds, workload_config
+from qsched.matrix import matrix_algorithms, parse_seeds, qubit_bounds, workload_config
 from qsched.paths import PROJECT_ROOT
 
 MATRIX = Path(__file__).resolve().parent / "matrix.yaml"
@@ -81,27 +86,23 @@ def _scenarios(experiment: dict, matrix: dict) -> list[tuple[str, dict]]:
 
 
 def check_groups(matrix: dict) -> None:
-    """algorithm_groups must partition defaults.algorithms (summarize.py ranks by group).
+    """Each algorithm in one algorithm_group only (summarize.py ranks by group).
 
-    analysis.extra_groups may overlap them, but needs new names and known members.
+    The groups together are the matrix's algorithms. analysis.extra_groups may overlap
+    them, but needs new names and known members.
     """
     groups = matrix.get("algorithm_groups") or {}
     if not groups:
-        return
-    listed = [a for members in groups.values() for a in members]
+        raise ValueError("the matrix needs algorithm_groups: together they list the algorithms to run")
+    listed = matrix_algorithms(matrix)
     duplicates = sorted({a for a in listed if listed.count(a) > 1})
-    missing = sorted(set(matrix["defaults"]["algorithms"]) - set(listed))
-    extra = sorted(set(listed) - set(matrix["defaults"]["algorithms"]))
-    if duplicates or missing or extra:
-        raise ValueError(
-            f"algorithm_groups must partition defaults.algorithms: in several groups {duplicates}, "
-            f"in no group {missing}, not in defaults {extra}"
-        )
+    if duplicates:
+        raise ValueError(f"an algorithm may be in one algorithm_group only: in several groups {duplicates}")
     extra_groups = (matrix.get("analysis") or {}).get("extra_groups") or {}
     clashes = sorted(set(extra_groups) & (set(groups) | {"all"}))
     unknown = sorted({
         m for members in extra_groups.values() for m in members
-        if m not in groups and m not in matrix["defaults"]["algorithms"]
+        if m not in groups and m not in listed
     })
     if clashes or unknown:
         raise ValueError(
@@ -117,7 +118,7 @@ def expand(matrix: dict, suite: str, only: set[str] | None = None) -> list[dict]
     for experiment in matrix["suites"][suite]:
         if only and experiment["name"] not in only:
             continue
-        algorithms = experiment.get("algorithms", defaults["algorithms"])
+        algorithms = experiment.get("algorithms", matrix_algorithms(matrix))
         vary = experiment.get("vary", {})
         factor_names = list(vary)
         for scenario_name, scenario in _scenarios(experiment, matrix):
@@ -417,13 +418,42 @@ class Progress:
         print(f"Summarize: python experiments/summarize.py {csv_path}")
 
 
+def _write_row(csv_path: Path, row: dict) -> None:
+    with open(csv_path, "a", newline="", encoding="utf-8") as f:
+        csv.DictWriter(f, fieldnames=HEADERS).writerow({k: row.get(k, "") for k in HEADERS})
+
+
+def _finished_runs(
+    pending: list[dict], out: Path, timeout: int, keep_gantt: bool, progress: Progress, workers: int
+) -> Iterator[tuple[dict, dict]]:
+    """Yield (run, row) as each run finishes.
+
+    With one worker a run starts only when the caller asks for the next one, i.e. after
+    the previous row is in runs.csv: nothing else of the suite runs meanwhile, so
+    wall-clock timings (schedule_latency, cutting_time, setup_time) are measured on an
+    otherwise idle CPU. With more, `workers` runs share the CPU (outcomes are unaffected).
+    """
+    if workers <= 1:
+        for run in pending:
+            yield run, _execute(run, out, timeout, keep_gantt, progress.run_started)
+        return
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(_execute, run, out, timeout, keep_gantt, progress.run_started): run for run in pending}
+        for future in as_completed(futures):
+            yield futures[future], future.result()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--suite", required=True, help="smoke | local | full (suites in matrix.yaml)")
     parser.add_argument("--experiment", action="append", help="only this experiment (repeatable)")
     parser.add_argument("--matrix", type=Path, default=MATRIX)
     parser.add_argument("--out", type=Path, default=None, help="default: experiments/results/<suite>")
-    parser.add_argument("--workers", type=int, default=1, help="runs in parallel (one process each)")
+    parser.add_argument(
+        "--workers", type=int, default=1,
+        help="runs in parallel, one process each (default 1: one run at a time, each written to runs.csv "
+             "before the next starts; needed for comparable schedule_latency)",
+    )
     parser.add_argument("--timeout", type=int, default=None, help="seconds per run (default from matrix)")
     parser.add_argument("--gantt", action="store_true", help="keep a Gantt chart per run")
     parser.add_argument("--no-retry", action="store_true", help="do not retry runs that FAILED before")
@@ -467,18 +497,17 @@ def main() -> int:
         with open(csv_path, "w", newline="", encoding="utf-8") as f:
             csv.DictWriter(f, fieldnames=HEADERS).writeheader()
 
+    if args.workers > 1:
+        print(
+            f"NOTE: {args.workers} runs share the CPU, so wall-clock timings (schedule_latency, "
+            "cutting_time, setup_time) are inflated and noisy; use --workers 1 to compare them"
+        )
     progress = Progress(pending, timeout, args.heartbeat)
     progress.start()
     try:
-        with ThreadPoolExecutor(max_workers=max(args.workers, 1)) as pool:
-            futures = {
-                pool.submit(_execute, run, out, timeout, args.gantt, progress.run_started): run for run in pending
-            }
-            for future in as_completed(futures):
-                row = future.result()
-                with open(csv_path, "a", newline="", encoding="utf-8") as f:
-                    csv.DictWriter(f, fieldnames=HEADERS).writerow({k: row.get(k, "") for k in HEADERS})
-                progress.run_finished(futures[future], row)
+        for run, row in _finished_runs(pending, out, timeout, args.gantt, progress, args.workers):
+            _write_row(csv_path, row)
+            progress.run_finished(run, row)
     finally:
         progress.stop()
 

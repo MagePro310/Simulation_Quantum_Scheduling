@@ -27,16 +27,8 @@ DEFAULT_PAIRS = [
     ["SCIM_MILQ_RL", "SCIM_MILQ_Meta"],
     ["QFOR", "DRLQ"],
 ]
-TEST_METRICS = [
-    "makespan",
-    "average_turnaround_time",
-    "average_waiting_time",
-    "average_fidelity",
-    "cluster_qubit_utilization",
-    "total_cutting_overhead",
-    "crosstalk_exposure",
-    "schedule_latency",
-]
+# Every summarize.METRICS metric but the setup costs and the success rate
+TEST_METRICS = [m for m in METRICS if m not in ("cutting_time", "setup_time", "success_rate")]
 CORRELATES = ["cluster_qubit_utilization", "crosstalk_exposure", "total_cutting_overhead", "makespan"]
 SCALING_METRICS = ["schedule_latency", "makespan", "cluster_qubit_utilization"]
 
@@ -320,13 +312,20 @@ def normalised_points(rows: list[dict]) -> dict[str, tuple[float, float]]:
     }
 
 
-def _default_of(matrix: dict, dotted: str):
-    node = matrix.get("defaults", {})
+def _lookup(node, dotted: str):
     for key in dotted.split("."):
         if not isinstance(node, dict) or key not in node:
             return None
         node = node[key]
     return node
+
+
+def _default_of(matrix: dict, dotted: str):
+    """A setting's default: the matrix's defaults if they set it, else SimulationConfig's."""
+    from qsched.core.simulation_config import SimulationConfig
+
+    value = _lookup(matrix.get("defaults", {}), dotted)
+    return value if value is not None else _lookup(SimulationConfig().to_dict(), dotted)
 
 
 def run_factor_effects(
@@ -436,6 +435,44 @@ def _collect_factor_metric(
             "kendall_tau": float(tau.statistic),
             "p": float(tau.pvalue),
         })
+
+
+def factor_sensitivity(effects: list[dict], alpha: float) -> list[dict]:
+    """Pool factor_effects over its panels (scenario x benchmark): one row per experiment,
+    setting, metric and algorithm.
+
+    relative_change is that of the pooled means, (mean at the setting - mean at the default)
+    / mean at the default over every paired instance; improvement is the same number signed
+    so that > 0 is better (lower makespan, higher fidelity, ...). panels_p_below_alpha counts
+    the panels whose Wilcoxon p is below alpha (uncorrected: a screen, not a test).
+    """
+    pooled: dict[tuple, list[dict]] = defaultdict(list)
+    for e in effects:
+        pooled[(e["experiment"], e["setting"], e["metric"], e["algorithm"])].append(e)
+    records = []
+    for (experiment, setting, metric, algorithm), members in sorted(pooled.items()):
+        n = sum(m["n"] for m in members)
+        mean_setting = sum(m["n"] * m["mean_setting"] for m in members) / n
+        mean_default = sum(m["n"] * m["mean_default"] for m in members) / n
+        if mean_default:
+            relative = (mean_setting - mean_default) / mean_default
+        else:  # 0 -> 0 (e.g. no crosstalk without multi-programming) is no change
+            relative = 0.0 if mean_setting == 0 else float("nan")
+        records.append({
+            "experiment": experiment,
+            "setting": setting,
+            "default": members[0]["default"],
+            "metric": metric,
+            "algorithm": algorithm,
+            "n": n,
+            "panels": len(members),
+            "mean_setting": mean_setting,
+            "mean_default": mean_default,
+            "relative_change": relative,
+            "improvement": -relative if METRICS[metric] else relative,
+            "panels_p_below_alpha": sum(1 for m in members if m["p"] < alpha),
+        })
+    return records
 
 
 def compute_scaling_stats(rows: list[dict], order: list[str]) -> tuple[list[dict], list[dict]]:

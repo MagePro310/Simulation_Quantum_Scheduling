@@ -2,6 +2,8 @@
 
 from typing import TYPE_CHECKING, cast
 
+from qiskit.exceptions import QiskitError
+
 from qsched.core.execution import BatchCompletion
 from qsched.core.job import DEFAULT_SHOTS, ExecutionResult, JobInfo, JobStatus
 from qsched.log import get_logger
@@ -192,8 +194,8 @@ class ReconstructionHandler:
                 reconstructed_distribution=recon_counts,
                 cutting_overhead=overhead,
             )
-        except Exception as e:
-            logger.exception("│ Circuit reconstruction failed for %s: %s", parent_name, e)
+        except QiskitError as e:  # a library or Aer failure; any other exception is a bug and propagates
+            logger.error("│ Circuit reconstruction failed for %s: %s", parent_name, e)
             results[parent_name] = ExecutionResult(
                 job_info=parent_job,
                 assigned_machine=CUT_RECONSTRUCTION_MACHINE,

@@ -46,7 +46,7 @@ from __future__ import annotations
 import json
 import zipfile
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from qsched.algorithms.estimators import estimated_fidelity, fits, is_calibrated
 from qsched.algorithms.optimizers.scim_milq_meta import SCIM_MILQ_Meta
@@ -105,8 +105,11 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         if max_steps < 1 or max_jobs < 1 or max_slots < 1:
             raise ValueError("max_steps, max_jobs and max_slots must be >= 1.")
         self.model_path = Path(model_path) if model_path else DEFAULT_MODEL_PATH
-        self.max_steps, self.penalty, self.mu, self.nu = int(max_steps), float(penalty), float(mu), float(nu)
-        self.max_jobs, self.max_slots, self.reward = int(max_jobs), int(max_slots), str(reward)
+        # ScimSchedulingEnv's keyword arguments, passed on as they are by make_env
+        self.env_params: dict[str, Any] = {
+            "max_steps": int(max_steps), "penalty": float(penalty), "mu": float(mu), "nu": float(nu),
+            "max_jobs": int(max_jobs), "max_slots": int(max_slots), "reward": str(reward),
+        }
         self.steps = 0
         self.fell_back = False
         self._policy: MaskablePPO | PPO | None = None  # loaded by prepare()
@@ -126,10 +129,7 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         self._setup(machines)
         initial = self._initialise(scheduler_job, machines)[0]
         noise = {name: self._noise(job.job_info, machines) for name, job in scheduler_job.items()}
-        return ScimSchedulingEnv(
-            self, scheduler_job, machines, initial, noise, max_steps=self.max_steps, penalty=self.penalty, mu=self.mu,
-            nu=self.nu, max_jobs=self.max_jobs, max_slots=self.max_slots, reward=self.reward,
-        )
+        return ScimSchedulingEnv(self, scheduler_job, machines, initial, noise, **self.env_params)
 
     def execute(
         self,
@@ -137,8 +137,6 @@ class SCIM_MILQ_RL(SCIM_MILQ_Meta):
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Roll out the trained policy from the FFD schedule and run its final timeslots."""
-        if not scheduler_job:
-            return scheduler_job
         self.prepare(machines)
         policy = self._policy
         if policy is None:

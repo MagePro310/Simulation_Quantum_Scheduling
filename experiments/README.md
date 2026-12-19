@@ -18,7 +18,8 @@ summarizer for the result tables, and a description of the dataset.
 
 ## The algorithms
 
-`defaults.algorithms` lists 32 algorithms. `algorithm_groups` splits them for the analysis:
+`algorithm_groups` lists the 32 algorithms, split for the analysis; together, in this order,
+they are what every experiment runs unless it lists its own `algorithms`:
 
 | Group | Algorithms | Why grouped |
 |---|---|---|
@@ -28,7 +29,7 @@ summarizer for the result tables, and a description of the dataset.
 | `online_adapted` | Qonductor, QOS, Ravi, Appel, DRLQ, QFOR | Online schedulers of the same cluster model, given the whole batch at t = 0 (outside the setting they were designed for) |
 
 The groups say how well an algorithm's paper fits the problem, not how well it performs.
-`run_experiments.py` refuses a matrix whose groups don't partition `defaults.algorithms`.
+`run_experiments.py` refuses a matrix that puts an algorithm in two groups.
 
 `analysis.extra_groups` adds groups that are ranked the same way but may overlap the
 partition; a member is a group or an algorithm name. The matrix has one:
@@ -36,7 +37,8 @@ partition; a member is a group or an algorithm name. The matrix has one:
 against the papers that solve the same problem in one critical-difference diagram (RQ1).
 
 The four learned algorithms need their trained models in `checkpoints/`:
-- FidelityGNN runs with `algorithm_params.FidelityGNN.predictor: gnn`, set in `defaults.scheduling`;
+- FidelityGNN runs with `algorithm_params.FidelityGNN.predictor: gnn`, set in `defaults.scheduling`
+  (the one scheduling setting where the matrix differs from `SimulationConfig`'s defaults);
 - SCIM_MILQ_RL, DRLQ and QFOR always need a model.
 
 The models are committed with the code. To retrain them, see `train/README.md`. Training uses workload seeds 10000 and up, never an evaluation seed. Each run reports model loading as `setup_time`, kept out of `schedule_latency`.
@@ -76,6 +78,7 @@ CX counts and cut costs, and per-backend calibration figures.
 | `smoke` | S1, GHZ, 2 seeds | 64 | Laptop, about 3 minutes with 4 workers |
 | `local` | S1-S2 x GHZ, DJ x 5 seeds; kappa and policy samples on S1 | 1216 | Laptop |
 | `full` | `rq1_rq2_rq4`, `rq2_crosstalk`, `rq3_scaling`, `rq5_policies` | 44800 | Compute server |
+| `optimization` | `opt_levels`: S1-S2 x {ghz, dj, qftentangled, grover} x Qiskit level {0, 1, 2, 3} x 5 seeds | 5120 | Laptop (a few hours) or server |
 
 `full` in detail:
 
@@ -87,6 +90,42 @@ CX counts and cut costs, and per-backend calibration figures.
 | `rq5_policies` | RQ5 | S2 x {ghz, dj} x {strict, backfill} x {greedy, half} x {gate, wire} cuts x 30 seeds | 15360 |
 
 Each design is run for all 32 algorithms.
+
+### Sensitivity to the transpiler level
+
+Every compilation, the engine's batches and the algorithms' calibration estimates alike,
+uses Qiskit's preset pass manager at `execution.optimization_level` (1 by default). The
+`optimization` suite runs every algorithm at levels 0-3 on the same workload instances to
+answer two questions:
+
+- **Does an algorithm's result move with the level?** `factor_effects.csv` (per scenario x
+  benchmark, Wilcoxon against level 1) and `factor_sensitivity.csv` / its heatmap (pooled).
+  An algorithm that decides from compiled estimates (BestFidelity, QGroup, QuFlex, ...) can
+  change its placement, not only its circuits, so its makespan can move far more than the
+  compilation alone would explain.
+- **Does the comparison between algorithms change?** `rank_stability.csv`: Kendall tau
+  between the ranking at each level and the ranking at level 1 (1 = same order).
+
+```bash
+python experiments/run_experiments.py --suite optimization     # one run at a time (default --workers 1)
+python experiments/summarize.py experiments/results/optimization/runs.csv
+python experiments/analyze.py experiments/results/optimization/runs.csv
+```
+
+Runs execute one after another by default: each run (one algorithm on one workload)
+finishes and is written to `runs.csv` before the next starts. Keep it that way when
+`schedule_latency` matters: higher levels compile longer, and the algorithms that compile
+to estimate (Greedy, BestFidelity, QGroup, QuFlex, ...) pay for it in latency. With
+`--workers N` the outcomes (makespan, fidelity, ...) are identical, but the timings are
+taken while N runs share the CPU: on the laptop with 6 workers they came out about twice
+the sequential ones, and QuFlex came out faster at level 3 than at level 2 (sequentially
+it rises with the level). One at a time, an S1 GHZ run takes about 2 s on the laptop; S2
+and grover take longer, so the suite needs several hours. It resumes where it stopped if
+interrupted.
+
+Levels 1-3 run `VF2PostLayout`, whose ties can flip between processes (Known gotchas in
+`docs/architecture.md`); level 0 does not. A difference of the size of those flips (under
+0.01 % of makespan, about 0.001 fidelity) is not an effect of the level.
 
 ## Running on a laptop
 
@@ -303,7 +342,8 @@ instances (scenario x benchmark x seed).
 | `wilcoxon.csv` | RQ1, RQ2 | Planned pairs (`analysis.planned_pairs` in `matrix.yaml`): Wilcoxon signed-rank, Holm over the pairs of a metric, effect size r, wins/ties/losses; pooled and per benchmark |
 | `spearman.csv` | RQ2 | Fidelity against utilization, crosstalk exposure, cutting overhead, makespan: pooled over runs, and within each workload instance |
 | `pareto.csv`, `pareto_overall.pdf`, `pareto_panels.pdf` | RQ2 | Makespan-fidelity fronts: per-workload normalised overall, and per scenario x benchmark |
-| `factor_effects.csv`, `rank_stability.csv` | RQ2 (kappa), RQ5 | Paired change against the default setting (kappa = 2, strict/greedy) with Wilcoxon p; Kendall tau of the ranking against the default one |
+| `factor_effects.csv`, `rank_stability.csv` | RQ2 (kappa), RQ5, transpiler level | Paired change against the default setting (kappa = 2, strict/greedy, optimization level 1) with Wilcoxon p; Kendall tau of the ranking against the default one |
+| `factor_sensitivity.csv`, `factor_sensitivity_<experiment>.pdf` | same | `factor_effects` pooled over scenario x benchmark: per algorithm and setting, the relative change of the pooled means, signed `improvement` (> 0 better) and how many panels had p < alpha (uncorrected); heatmap of algorithms x settings per metric, blue better and red worse |
 | `scaling.csv`, `scaling_slopes.csv`, `scaling_<metric>.pdf` | RQ3 | Means per n x cluster, log-log slope of latency in n, heatmaps |
 | `gantt.pdf` | RQ1 | One workload (`analysis.gantt` in `matrix.yaml`) for a few algorithms, redrawn from `json/` |
 
@@ -313,10 +353,12 @@ Every figure is written as PDF (for LaTeX) and PNG.
 
 Edit `matrix.yaml`; every key maps onto `SimulationConfig` (see `configs/default_batch.yaml`):
 
-- `algorithm_groups`: the analysis groups; they must partition `defaults.algorithms`;
+- `algorithm_groups`: the algorithms to run, split into the analysis groups (one group each);
 - `analysis.extra_groups`: further analysis groups, which may overlap (members are group or
   algorithm names);
-- `defaults`: algorithms, shots, scheduling (including `algorithm_params`) and execution settings, timeout;
+- `defaults`: only the settings that differ from `SimulationConfig`'s defaults (now
+  `algorithm_params` and the timeout); every other setting, and the reference level that
+  `analyze.py` compares a `vary` against, is `SimulationConfig`'s default;
 - `machine_sets`, `scenarios`, `benchmarks` (`max_qubits: fit` caps jobs at the largest
   machine of the cluster);
 - `scheduling.cut_type` (`gate` by default; `wire`, `auto`) can be varied like any other

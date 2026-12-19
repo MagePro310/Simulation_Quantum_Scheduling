@@ -23,21 +23,13 @@ from qsched.core.execution import BatchCompletion, PreparedBatch
 from qsched.core.job import DEFAULT_SHOTS, ExecutionResult, JobInfo, JobStatus, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ExecutionSummary, ResultOfSchedule
-from qsched.log import get_logger
 from qsched.paths import CHARTS_DIR
 from qsched.pipeline.execution.batch_executor import BatchExecutor
-from qsched.pipeline.execution.interfaces import (
-    DefaultLayoutStrategy,
-    JobDispatcherProtocol,
-    LayoutStrategy,
-    TimelineReporterProtocol,
-)
+from qsched.pipeline.execution.interfaces import LayoutStrategy
 from qsched.pipeline.execution.job_dispatcher import JobDispatcher
 from qsched.pipeline.execution.metrics_calculator import MetricsCalculator
 from qsched.pipeline.execution.reconstruction_handler import ReconstructionHandler
-from qsched.pipeline.execution.timeline_reporter import ConsoleTimelineReporter
-
-logger = get_logger(__name__)
+from qsched.pipeline.execution.timeline_reporter import ConsoleTimelineReporter, TimelineReporter
 
 # Shapes the loop passes around
 Schedule = dict[str, SchedulerJobInfo]   # job name -> the algorithm's decisions
@@ -57,15 +49,15 @@ class MachineState:
 
 
 class ExecutionPhase:
-    """Runs a schedule to completion; every component can be swapped (see interfaces.py)."""
+    """Runs a schedule to completion; every component can be swapped (pass a subclass or instance)."""
 
     def __init__(
         self,
-        dispatcher: JobDispatcherProtocol | None = None,
+        dispatcher: JobDispatcher | None = None,
         batch_executor: BatchExecutor | None = None,
         layout_strategy: LayoutStrategy | None = None,
         reconstruction_handler: ReconstructionHandler | None = None,
-        reporter: TimelineReporterProtocol | None = None,
+        reporter: TimelineReporter | None = None,
     ):
         """Initialize the execution phase with pluggable strategies or standard defaults.
 
@@ -78,7 +70,7 @@ class ExecutionPhase:
         """
         self.reporter = reporter or ConsoleTimelineReporter()
         self.job_dispatcher = dispatcher or JobDispatcher()
-        self.layout_strategy = layout_strategy or DefaultLayoutStrategy()
+        self.layout_strategy = layout_strategy or LayoutStrategy()
         self.batch_executor = batch_executor or BatchExecutor(
             layout_strategy=self.layout_strategy,
             reporter=self.reporter,
@@ -335,14 +327,11 @@ class ExecutionPhase:
         self, capture_result_schedule: ResultOfSchedule | None, gantt_output_path: str | Path | None,
         results: Results, machines: Machines,
     ) -> None:
-        """Generate Gantt chart visualization safely without interrupting execution flow."""
+        """Draw the Gantt chart (default path: results/charts/<algorithm>_gantt.png)."""
         algo_name = (capture_result_schedule.algorithm or "Schedule") if capture_result_schedule else "Schedule"
         if not gantt_output_path:
             gantt_output_path = CHARTS_DIR / f"{algo_name}_gantt.png"
 
-        try:
-            from qsched.analysis.gantt_chart import GanttChart
-            gantt = GanttChart(title=f"{algo_name} Schedule Gantt Chart")
-            gantt.display(results, machines, output_path=gantt_output_path, execution_summary=self.execution_summary)
-        except Exception as err:
-            logger.warning("Failed to generate Gantt chart: %s", err)
+        from qsched.analysis.gantt_chart import GanttChart
+        gantt = GanttChart(title=f"{algo_name} Schedule Gantt Chart")
+        gantt.display(results, machines, output_path=gantt_output_path, execution_summary=self.execution_summary)

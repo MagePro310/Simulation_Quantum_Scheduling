@@ -70,8 +70,6 @@ class Greedy:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Send each job, in arrival order, to the fitting machine that frees up first."""
-        if not scheduler_job:
-            return scheduler_job
         free_at = dict.fromkeys(machines, 0.0)
         position = {m: i for i, m in enumerate(machines)}
         assignment: dict[str, str] = {}
@@ -100,8 +98,6 @@ class Random:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Send each job, in arrival order, to a fitting machine drawn at random (seeded)."""
-        if not scheduler_job:
-            return scheduler_job
         generator = random.Random(self.seed)
         assignment = {
             name: generator.choice(fitting_machines(name, scheduler_job[name], machines, "Random"))
@@ -117,8 +113,6 @@ class RoundRobin:
 
     def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
         """Send each job, in arrival order, to the next machine in turn that it fits."""
-        if not scheduler_job:
-            return scheduler_job
         order = list(machines)
         pointer = 0
         assignment: dict[str, str] = {}
@@ -143,8 +137,6 @@ class _DeviceRanking:
         raise NotImplementedError
 
     def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
-        if not scheduler_job:
-            return scheduler_job
         position = {m: i for i, m in enumerate(machines)}
         scores = {m: self.score(machine) for m, machine in machines.items()}
         assignment = {
@@ -205,8 +197,6 @@ class BestFidelity:
 
     def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
         """Send each job to the fitting machine with its highest estimated fidelity, ignoring load."""
-        if not scheduler_job:
-            return scheduler_job
         position = {m: i for i, m in enumerate(machines)}
         assignment: dict[str, str] = {}
         self.decisions = {}
@@ -243,8 +233,6 @@ class ParallelRoundRobin:
 
     def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
         """Fill the next idle machine with queued jobs up to the qubit limit, batch by batch."""
-        if not scheduler_job:
-            return scheduler_job
         order = list(machines)
         queue = arrival_order(scheduler_job)
         for name in queue:

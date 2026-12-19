@@ -11,7 +11,7 @@ from qsched.core.job import JobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.pipeline.execution.batch_executor import BatchExecutor
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
-from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
+from qsched.pipeline.execution.timeline_reporter import TimelineReporter
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.shots import ShotDistributionHelper
 from qsched.utils.ideal_distribution import UnsupportedIdealCircuit, ideal_counts, ideal_probabilities
@@ -120,7 +120,7 @@ def test_job_split_over_both_paths_merges_consistent_counts():
         "bogota": MachineCharacteristic(name="bogota", quantum_machine=FakeBogotaV2(), capacity=5),
     }
 
-    phase = ExecutionPhase(reporter=SilentTimelineReporter())
+    phase = ExecutionPhase(reporter=TimelineReporter())
     results = phase.execute(machines, scheduler_job, seed=0)
 
     batches = {name: b for b in phase.execution_summary.batches for name in b.job_ids}
@@ -180,7 +180,7 @@ def _run_alone(benchmark: str, qubits: int, backend, capacity: int):
     job = JobInfo(job_name="p", circuit=circuit, num_qubits=circuit.num_qubits, shots=1024, arrival_time=0)
     machines = {backend.name: MachineCharacteristic(name=backend.name, quantum_machine=backend, capacity=capacity)}
     scheduled = SchedulePhase(algorithm=FFD()).execute({"p": job}, machines, ResultOfSchedule())
-    results = ExecutionPhase(reporter=SilentTimelineReporter()).execute(machines, scheduled, seed=3)
+    results = ExecutionPhase(reporter=TimelineReporter()).execute(machines, scheduled, seed=3)
     return results["p"]
 
 

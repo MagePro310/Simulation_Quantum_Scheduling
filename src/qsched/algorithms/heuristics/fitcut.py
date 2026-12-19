@@ -388,8 +388,6 @@ class FitCut:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Re-cut oversized jobs with FitCut's wire cuts, then place pieces by Weighted Closest-First."""
-        if not scheduler_job:
-            return scheduler_job
         capacities = {name: int(machine.capacity) for name, machine in machines.items()}
         self.cuts = {}
         jobs = self._recut_oversized(scheduler_job, capacities)

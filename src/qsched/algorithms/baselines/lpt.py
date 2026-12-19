@@ -51,9 +51,6 @@ class LPT:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Build a schedule and update the original jobs; no circuits run here."""
-        if not scheduler_job:
-            return scheduler_job
-
         # 1. Assign jobs to machines using Longest Processing Time first.
         machine_assignments = self.schedule(scheduler_job, machines)
 

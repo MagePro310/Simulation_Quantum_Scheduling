@@ -11,6 +11,7 @@ import csv
 import json
 import multiprocessing
 import sys
+import traceback
 from collections.abc import Callable
 from datetime import UTC, datetime
 from multiprocessing.connection import Connection
@@ -285,11 +286,11 @@ def _worker_main(sender: Connection, worker: Worker, algo_name: str, config_dict
 
 
 def _call_worker(worker: Worker, algo_name: str, config_dict: dict[str, Any]) -> WorkerOutcome:
-    """Run `worker` in this process, recording an exception as a FAILED outcome."""
+    """Run `worker` in this process, recording an exception (its full traceback) as a FAILED outcome."""
     try:
         return worker(algo_name, config_dict), "SUCCESS", None
-    except Exception as e:  # any failure of one algorithm becomes its row, not the batch's end
-        return None, "FAILED", f"Exception: {str(e)[:500]}"
+    except Exception:  # one algorithm's failure becomes its row, not the batch's end
+        return None, "FAILED", traceback.format_exc()
 
 
 def _write_comparison_report(csv_path: Path) -> None:
@@ -297,13 +298,10 @@ def _write_comparison_report(csv_path: Path) -> None:
     print("\n" + "=" * 68)
     print("  Auto-generating comparison report and charts...")
     print("=" * 68)
-    try:
-        from qsched.analysis.report_generator import run_comparison
+    from qsched.analysis.report_generator import run_comparison
 
-        analysis_dir = run_comparison(csv_path)
-        print(f"\nReport generated at: {analysis_dir / 'comparison_report.md'}")
-    except Exception as e:
-        print(f"Warning: Could not auto-generate comparison report: {e}", file=sys.stderr)
+    analysis_dir = run_comparison(csv_path)
+    print(f"\nReport generated at: {analysis_dir / 'comparison_report.md'}")
 
 
 if __name__ == "__main__":

@@ -13,12 +13,36 @@ from typing import Any
 
 import yaml
 
-from qsched.core.machine import DEFAULT_CROSSTALK_FACTOR
+from qsched.core.machine import DEFAULT_CROSSTALK_FACTOR, DEFAULT_OPTIMIZATION_LEVEL
 from qsched.paths import DEFAULT_CONFIG_PATH
 
 VALID_CUTTING_POLICIES = {"greedy", "half"}
 VALID_CUT_TYPES = {"gate", "wire", "auto"}
 VALID_QUEUE_POLICIES = {"strict", "backfill"}
+VALID_OPTIMIZATION_LEVELS = {0, 1, 2, 3}
+
+DEFAULT_MACHINES = ("FakeBelemV2", "FakeBogotaV2")
+# batch.algorithms when a config gives none: a subset of 18 core algorithms for quick
+# interactive batches (all 32 registered ones: `qsched-run --list`, experiments/matrix.yaml)
+DEFAULT_ALGORITHMS = (
+    "FFD", "FFD_v2", "Adaptive_FFD", "LPT", "QGroup", "QuFlex", "MILQ", "SCIM_MILQ_Meta", "SCIM_MILQ_RL",
+    "QCOEM", "ResourceAware", "FidelityGNN", "Qonductor", "QOS", "Ravi", "Appel", "DRLQ", "QFOR",
+)
+
+
+def _given(data: dict[str, Any] | None, casts: dict[str, Any]) -> dict[str, Any]:
+    """The keys of a config section that are present (and not null), each through its cast.
+
+    The missing ones are left to the dataclass field defaults, so every default is written
+    once, on its field.
+    """
+    data = data or {}
+    return {name: cast(data[name]) for name, cast in casts.items() if data.get(name) is not None}
+
+
+def _algorithm_params(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    return {str(name): dict(params or {}) for name, params in data.items()}
+
 
 # One entry of `workload.jobs`: {qubits, shots, arrival_time, priority} (missing keys use
 # defaults), the same as a list [qubits, shots, arrival_time, priority] with trailing
@@ -101,17 +125,12 @@ class SchedulingConfig:
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> SchedulingConfig:
         """Build from the `scheduling` section of a config (defaults for missing keys)."""
-        if not data:
-            return cls()
-        return cls(
-            cutting_policy=data.get("cutting_policy", "greedy"),
-            max_subexperiments=int(data.get("max_subexperiments", 216)),
-            cut_type=str(data.get("cut_type", "gate")),
-            algorithm_params={
-                str(name): dict(params or {})
-                for name, params in (data.get("algorithm_params") or {}).items()
-            },
-        )
+        return cls(**_given(data, {
+            "cutting_policy": str,
+            "max_subexperiments": int,
+            "cut_type": str,
+            "algorithm_params": _algorithm_params,
+        }))
 
 
 @dataclass
@@ -127,6 +146,9 @@ class ExecutionConfig:
     # Crosstalk error multiplier k for simultaneous neighbouring two-qubit gates
     # (pipeline/execution/crosstalk.py); 1.0 turns crosstalk off.
     crosstalk_factor: float = DEFAULT_CROSSTALK_FACTOR
+    # Qiskit preset pass manager level (0-3) for every compilation: the engine's batches
+    # and the algorithms' calibration estimates (circuit_composer.py::build_pass_manager)
+    optimization_level: int = DEFAULT_OPTIMIZATION_LEVEL
 
     def __post_init__(self) -> None:
         self.queue_policy = self.queue_policy.lower()
@@ -143,30 +165,30 @@ class ExecutionConfig:
             raise ValueError(f"rep_delay must be non-negative seconds, got {self.rep_delay}.")
         if self.crosstalk_factor < 1.0:
             raise ValueError(f"crosstalk_factor must be >= 1 (1 turns crosstalk off), got {self.crosstalk_factor}.")
+        if self.optimization_level not in VALID_OPTIMIZATION_LEVELS:
+            raise ValueError(
+                f"Invalid optimization_level {self.optimization_level}. "
+                f"Allowed: {sorted(VALID_OPTIMIZATION_LEVELS)}"
+            )
 
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> ExecutionConfig:
         """Build from the `execution` section of a config (defaults for missing keys)."""
-        if not data:
-            return cls()
-        return cls(
-            seed=int(data.get("seed", 0)),
-            queue_policy=data.get("queue_policy", "strict"),
-            timeout=int(data.get("timeout", 600)),
-            rep_delay=None if data.get("rep_delay") is None else float(data["rep_delay"]),
-            crosstalk_factor=float(data.get("crosstalk_factor", DEFAULT_CROSSTALK_FACTOR)),
-        )
+        return cls(**_given(data, {
+            "seed": int,
+            "queue_policy": str,
+            "timeout": int,
+            "rep_delay": float,
+            "crosstalk_factor": float,
+            "optimization_level": int,
+        }))
 
 
 @dataclass
 class BatchConfig:
     """Configuration for batch simulation runner and automated reporting."""
 
-    # Default subset of 18 core algorithms for quick interactive batches
-    # (all 32 registered algorithms are listed in `qsched-run --list` and `experiments/matrix.yaml`).
-    algorithms: list[str] = field(
-        default_factory=lambda: ["FFD", "FFD_v2", "Adaptive_FFD", "LPT", "QGroup", "QuFlex", "MILQ", "SCIM_MILQ_Meta", "SCIM_MILQ_RL", "QCOEM", "ResourceAware", "FidelityGNN", "Qonductor", "QOS", "Ravi", "Appel", "DRLQ", "QFOR"]
-    )
+    algorithms: list[str] = field(default_factory=lambda: list(DEFAULT_ALGORITHMS))
     auto_compare: bool = True
     output_dir: str = "results"
 
@@ -177,13 +199,7 @@ class BatchConfig:
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> BatchConfig:
         """Build from the `batch` section of a config (defaults for missing keys)."""
-        if not data:
-            return cls()
-        return cls(
-            algorithms=list(data.get("algorithms", ["FFD", "FFD_v2", "Adaptive_FFD", "LPT", "QGroup", "QuFlex", "MILQ", "SCIM_MILQ_Meta", "SCIM_MILQ_RL", "QCOEM", "ResourceAware", "FidelityGNN", "Qonductor", "QOS", "Ravi", "Appel", "DRLQ", "QFOR"])),
-            auto_compare=bool(data.get("auto_compare", True)),
-            output_dir=str(data.get("output_dir", "results")),
-        )
+        return cls(**_given(data, {"algorithms": list, "auto_compare": bool, "output_dir": str}))
 
 
 @dataclass
@@ -191,7 +207,7 @@ class SimulationConfig:
     """Centralized root configuration serving as Single Source of Truth (SSOT)."""
 
     workload: WorkloadConfig = field(default_factory=WorkloadConfig)
-    machines: list[str] = field(default_factory=lambda: ["FakeBelemV2", "FakeBogotaV2"])
+    machines: list[str] = field(default_factory=lambda: list(DEFAULT_MACHINES))
     scheduling: SchedulingConfig = field(default_factory=SchedulingConfig)
     execution: ExecutionConfig = field(default_factory=ExecutionConfig)
     batch: BatchConfig = field(default_factory=BatchConfig)
@@ -205,7 +221,7 @@ class SimulationConfig:
         """Create SimulationConfig from dictionary."""
         return cls(
             workload=WorkloadConfig.from_dict(data.get("workload")),
-            machines=list(data.get("machines", ["FakeBelemV2", "FakeBogotaV2"])),
+            machines=list(data.get("machines", DEFAULT_MACHINES)),
             scheduling=SchedulingConfig.from_dict(data.get("scheduling")),
             execution=ExecutionConfig.from_dict(data.get("execution")),
             batch=BatchConfig.from_dict(data.get("batch")),

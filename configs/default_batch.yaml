@@ -35,30 +35,12 @@ execution:
   timeout: 600              # Timeout in seconds per algorithm
   rep_delay: null           # Wait between shots in seconds; null = backend default (250e-6 on IBM fake backends)
   crosstalk_factor: 2.0     # Error multiplier k for simultaneous neighbouring 2-qubit gates; 1.0 = no crosstalk
+  optimization_level: 1     # Qiskit transpiler level 0-3 for every compilation (engine batches and algorithm estimates)
 
 # 5. Batch Runner & Automated Comparison Configuration
 batch:
-  # Default subset of 18 core algorithms for quick interactive batches.
-  # All 32 registered algorithms (adding CutAndShoot, NoTaDS, FitCut, and the 11 baseline
-  # policies) are listed in `qsched-run --list` and `experiments/matrix.yaml`.
-  algorithms:               # List of algorithms to execute in batch mode
-    - "FFD"
-    - "FFD_v2"
-    - "Adaptive_FFD"
-    - "LPT"
-    - "QGroup"
-    - "QuFlex"
-    - "MILQ"
-    - "SCIM_MILQ_Meta"
-    - "SCIM_MILQ_RL"
-    - "QCOEM"
-    - "ResourceAware"
-    - "FidelityGNN"
-    - "Qonductor"
-    - "QOS"
-    - "Ravi"
-    - "Appel"
-    - "DRLQ"
-    - "QFOR"
+  # algorithms: [FFD, LPT, QGroup]   # which algorithms qsched-batch runs; left out, the 18
+  #                                   # core ones of simulation_config.py's DEFAULT_ALGORITHMS
+  #                                   # (all 32: `qsched-run --list`, experiments/matrix.yaml)
   auto_compare: true        # Automatically generate Markdown report and comparison charts
   output_dir: "results"     # Output directory for results CSV, charts, and report

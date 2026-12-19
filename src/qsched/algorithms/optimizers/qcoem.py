@@ -214,9 +214,6 @@ class QCOEM:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Optimise the assignment with NSGA-II/III, pick one by AASF, queue tasks FIFO per node."""
-        if not scheduler_job:
-            return scheduler_job
-
         names = list(scheduler_job)
         machine_names = list(machines)
         exec_time, error = self._estimates(scheduler_job, machines, names, machine_names)

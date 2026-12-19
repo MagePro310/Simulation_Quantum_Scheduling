@@ -11,7 +11,7 @@ from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.pipeline.execution.circuit_composer import CircuitPreparation
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
-from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
+from qsched.pipeline.execution.timeline_reporter import TimelineReporter
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 
@@ -44,6 +44,33 @@ def test_standard_path_uses_layout_and_alap_schedule():
     assert prepared.transpiled_circuit.op_start_times is not None  # scheduled
 
 
+def test_machine_optimization_level_drives_engine_and_estimates(monkeypatch):
+    """build_pass_manager takes the level from the machine, so the engine's batches and the
+    algorithms' estimates (estimators.compile_jobs) compile at the same level."""
+    import pytest
+
+    from qsched.algorithms import estimators
+    from qsched.pipeline.execution import circuit_composer
+
+    levels = []
+    original = circuit_composer.generate_preset_pass_manager
+
+    def recording(**kwargs):
+        levels.append(kwargs["optimization_level"])
+        return original(**kwargs)
+
+    monkeypatch.setattr(circuit_composer, "generate_preset_pass_manager", recording)
+    for level in (0, 1, 2, 3):
+        machine = MachineCharacteristic(
+            name="belem", quantum_machine=FakeBelemV2(), capacity=5, optimization_level=level
+        )
+        CircuitPreparation().prepare_batch(machine, {"a": _ghz("a", 3)}, seed=1)
+        estimators.compile_jobs(machine, {"a": _ghz("a", 3)})
+    assert levels == [0, 0, 1, 1, 2, 2, 3, 3]
+    with pytest.raises(ValueError, match="optimization_level"):
+        MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5, optimization_level=4)
+
+
 def test_layout_strategy_is_called_on_both_paths():
     big = SchedulingCutterHelper.cut_job(_ghz("big", 7), cluster_sizes=[5, 2])
     scheduler_job = {**big, "plain": SchedulerJobInfo(job_info=_ghz("plain", 3))}
@@ -57,7 +84,7 @@ def test_layout_strategy_is_called_on_both_paths():
     }
 
     layout = RecordingLayout()
-    phase = ExecutionPhase(layout_strategy=layout, reporter=SilentTimelineReporter())
+    phase = ExecutionPhase(layout_strategy=layout, reporter=TimelineReporter())
     results = phase.execute(machines, scheduler_job, seed=0)
 
     assert ("plain",) in layout.calls           # standard path
@@ -121,3 +148,13 @@ def test_prepare_runs_before_the_clock_and_counts_as_setup_time():
     assert algorithm.prepared_with == ["belem"]
     assert capture.setup_time >= 0.3
     assert capture.schedule_latency < 0.3
+
+
+class MustNotRun:
+    def execute(self, scheduler_job, machines):
+        raise AssertionError("execute was called with an empty batch")
+
+
+def test_an_empty_batch_never_reaches_the_algorithm():
+    capture = ResultOfSchedule()
+    assert SchedulePhase(algorithm=MustNotRun()).execute({}, {"belem": _belem()}, capture) == {}

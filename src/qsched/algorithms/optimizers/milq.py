@@ -122,9 +122,6 @@ class MILQ:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Solve the time-indexed MILP and run each machine's same-start jobs as one batch."""
-        if not scheduler_job:
-            return scheduler_job
-
         names = list(scheduler_job)
         machine_names = list(machines)
         seconds = self._processing_times(scheduler_job, machines, names, machine_names)

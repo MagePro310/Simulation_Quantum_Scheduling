@@ -84,9 +84,6 @@ class Ravi:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Send each job, in arrival order, to the machine of highest utility U(j, m)."""
-        if not scheduler_job:
-            return scheduler_job
-
         names = sorted(
             scheduler_job,
             key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),

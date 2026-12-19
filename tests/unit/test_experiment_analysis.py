@@ -161,3 +161,33 @@ def test_wilcoxon_counts_a_timed_out_instance_on_every_metric(with_timeout):
     records = analysis_stats.run_wilcoxon(with_timeout, [["Slow", "A"]], alpha=0.05)
     latency = next(r for r in records if r["level"] == "all" and r["metric"] == "schedule_latency")
     assert (latency["n"], latency["A_incomplete"], latency["B_incomplete"]) == (3, 1, 0)
+
+
+def _effect(scenario, algorithm, metric, n, mean_setting, mean_default, p):
+    return {
+        "experiment": "opt", "scenario": scenario, "benchmark": "ghz",
+        "setting": '{"execution.optimization_level": 0}', "default": '{"execution.optimization_level": 1}',
+        "metric": metric, "algorithm": algorithm, "n": n,
+        "mean_setting": mean_setting, "mean_default": mean_default, "p": p,
+    }
+
+
+def test_factor_sensitivity_pools_panels_and_signs_improvement_by_metric_direction():
+    effects = [
+        _effect("S1", "FFD", "makespan", 2, 12.0, 10.0, 0.01),  # pooled: (24 + 6) / (20 + 10)
+        _effect("S2", "FFD", "makespan", 1, 6.0, 10.0, 0.5),
+        _effect("S1", "FFD", "average_fidelity", 3, 0.9, 0.8, 0.01),
+        _effect("S1", "LPT", "crosstalk_exposure", 3, 0.0, 0.0, 1.0),  # never multi-programmed
+    ]
+    records = {(r["algorithm"], r["metric"]): r for r in analysis_stats.factor_sensitivity(effects, alpha=0.05)}
+
+    makespan = records[("FFD", "makespan")]
+    assert (makespan["n"], makespan["panels"], makespan["panels_p_below_alpha"]) == (3, 2, 1)
+    assert makespan["relative_change"] == pytest.approx(0.0)
+    fidelity = records[("FFD", "average_fidelity")]
+    assert fidelity["relative_change"] == pytest.approx(0.125)
+    assert fidelity["improvement"] == pytest.approx(0.125)  # higher fidelity is better
+    assert records[("LPT", "crosstalk_exposure")]["relative_change"] == 0.0
+    slower = analysis_stats.factor_sensitivity([_effect("S1", "FFD", "makespan", 1, 11.0, 10.0, 1.0)], 0.05)[0]
+    assert slower["improvement"] == pytest.approx(-0.1)  # longer makespan is worse
+

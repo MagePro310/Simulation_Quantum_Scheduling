@@ -93,6 +93,10 @@ def test_simulation_config_strict_validation():
     with pytest.raises(ValueError, match="Random seed must be a non-negative integer"):
         ExecutionConfig(seed=-1)
 
+    # Transpiler level outside Qiskit's 0-3
+    with pytest.raises(ValueError, match="Invalid optimization_level"):
+        ExecutionConfig(optimization_level=4)
+
     # Empty machines list
     with pytest.raises(ValueError, match="SimulationConfig machines list must not be empty"):
         SimulationConfig(machines=[])
@@ -129,6 +133,18 @@ def test_input_phase_custom_config():
     assert "fake_belem" in machines
     assert capture.num_jobs == 2
     assert capture.benchmark == "ghz"
+
+
+def test_optimization_level_reaches_every_machine():
+    """execution.optimization_level defaults to 1 and is set on each machine InputPhase builds."""
+    assert ExecutionConfig.from_dict({}).optimization_level == 1
+    config = SimulationConfig(
+        workload=WorkloadConfig(benchmark="ghz", jobs={"j": {"qubits": 2}}),
+        machines=["FakeBelemV2", "FakeBogotaV2"],
+        execution=ExecutionConfig.from_dict({"optimization_level": 3}),
+    )
+    _jobs, machines = InputPhase(config=config).create_input(ResultOfSchedule())
+    assert {m.optimization_level for m in machines.values()} == {3}
 
 
 def test_input_phase_generator_mode():

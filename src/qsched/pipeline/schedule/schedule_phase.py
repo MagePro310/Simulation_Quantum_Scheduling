@@ -110,12 +110,12 @@ class SchedulePhase:
         """Run the algorithm and return (its schedule, wall seconds).
 
         Its console output is held back until the clock stops, so printing does not
-        count towards the latency. Without an algorithm the jobs pass through unchanged.
+        count towards the latency. Without an algorithm, or without jobs, they pass through unchanged.
         """
         held_output = io.StringIO()
         with contextlib.redirect_stdout(held_output):
             start_time = time.perf_counter()
-            if self.algorithm is not None:
+            if self.algorithm is not None and scheduler_job:  # algorithms never see an empty batch
                 scheduler_job = self.algorithm.execute(scheduler_job, machines)
             elapsed = time.perf_counter() - start_time
         print(held_output.getvalue(), end="")  # noqa: T201 - replays the algorithm's own output

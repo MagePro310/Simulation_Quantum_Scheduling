@@ -12,6 +12,7 @@ Section 7. Everything goes to <csv dir>/analysis/ (--out overrides):
     spearman.csv       Spearman correlations of fidelity with key metrics
     pareto.csv, pareto_overall.pdf|png, pareto_panels.pdf|png
     factor_effects.csv, rank_stability.csv
+    factor_sensitivity.csv, factor_sensitivity_<experiment>.pdf|png
     scaling.csv, scaling_slopes.csv, scaling_<metric>.pdf|png
     gantt.pdf|png
 
@@ -25,12 +26,13 @@ import itertools
 import sys
 from pathlib import Path
 
-from analysis_plots import LABELS, draw_cd, run_gantt, run_pareto, run_scaling
+from analysis_plots import LABELS, draw_cd, draw_factor_sensitivity, run_gantt, run_pareto, run_scaling
 from analysis_stats import (
     DEFAULT_PAIRS,
     TEST_METRICS,
     algorithm_order,
     build_metric_table,
+    factor_sensitivity,
     friedman_nemenyi,
     grid_experiments,
     load_matrices,
@@ -176,6 +178,10 @@ def main() -> int:
         _write(out / "factor_effects.csv", effects)
         _write(out / "rank_stability.csv", stability)
         print(f"factor_effects.csv ({len(effects)} rows), rank_stability.csv ({len(stability)} rows): {', '.join(vary)}")
+        sensitivity = factor_sensitivity(effects, args.alpha)
+        _write(out / "factor_sensitivity.csv", sensitivity)
+        figures = draw_factor_sensitivity(sensitivity, order, out) if not args.no_figures else []
+        print(f"factor_sensitivity.csv ({len(sensitivity)} rows){', ' + ', '.join(figures) if figures else ''}")
 
     grid = grid_experiments(rows, matrix)
     if grid:

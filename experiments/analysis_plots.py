@@ -279,6 +279,81 @@ def run_pareto(rows: list[dict], groups: dict[str, list[str]], out: Path) -> lis
     return records
 
 
+SENSITIVITY_METRICS = ["makespan", "average_fidelity", "crosstalk_exposure", "schedule_latency"]
+# Diverging: blue = better than the default setting, red = worse, gray = no change
+DIVERGING = ["#1757ac", "#6aabf1", "#efefef", "#eb6263", "#b8282a"]
+
+
+def _setting_label(setting: str) -> str:
+    """'{"execution.optimization_level": 0}' -> 'optimization_level=0'."""
+    return ", ".join(f"{k.split('.')[-1]}={v}" for k, v in json.loads(setting).items())
+
+
+def draw_factor_sensitivity(records: list[dict], order: list[str], out: Path) -> list[str]:
+    """One heatmap per vary experiment: algorithms x settings, one panel per metric, cell =
+    pooled relative change against the default setting, coloured by better (blue) or worse
+    (red) and labelled with the signed change in percent."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
+
+    cmap = LinearSegmentedColormap.from_list("diverging", DIVERGING)
+    written = []
+    for experiment in sorted({r["experiment"] for r in records}):
+        rows = [r for r in records if r["experiment"] == experiment]
+        settings = sorted({r["setting"] for r in rows}, key=lambda s: sorted(json.loads(s).items()))
+        algorithms = [a for a in order if any(r["algorithm"] == a for r in rows)]
+        metrics = [m for m in SENSITIVITY_METRICS if any(r["metric"] == m for r in rows)]
+        if not (settings and algorithms and metrics):
+            continue
+        lookup = {(r["setting"], r["metric"], r["algorithm"]): r for r in rows}
+        fig, axes = plt.subplots(
+            1,
+            len(metrics),
+            squeeze=False,
+            sharey=True,
+            figsize=(1.4 + 0.75 * len(settings) * len(metrics), 0.8 + 0.22 * len(algorithms)),
+        )
+        for ax, metric in zip(axes[0], metrics, strict=False):
+            change = np.full((len(algorithms), len(settings)), np.nan)
+            better = np.full_like(change, np.nan)
+            for i, a in enumerate(algorithms):
+                for j, s in enumerate(settings):
+                    r = lookup.get((s, metric, a))
+                    if r and np.isfinite(r["relative_change"]):
+                        change[i, j], better[i, j] = r["relative_change"], r["improvement"]
+            bound = float(np.nanmax(np.abs(better))) if np.isfinite(better).any() else 0.0
+            norm = TwoSlopeNorm(0.0, -max(bound, 1e-9), max(bound, 1e-9))
+            # red for worse, blue for better: the colormap runs blue -> red, so negate
+            ax.imshow(np.ma.masked_invalid(-better), cmap=cmap, norm=norm, aspect="auto")
+            for (i, j), v in np.ndenumerate(change):
+                if np.isfinite(v):
+                    strong = abs(norm(-better[i, j]) - 0.5) > 0.32
+                    ax.text(j, i, f"{100 * v:+.1f}", ha="center", va="center", fontsize=5.6,
+                            color=SURFACE if strong else TEXT)
+            ax.set_xticks(range(len(settings)), [_setting_label(s).split("=")[-1] for s in settings],
+                          fontsize=7, color=TEXT)
+            ax.set_yticks(range(len(algorithms)), algorithms, fontsize=7, color=TEXT)
+            ax.set_xlabel(_setting_label(settings[0]).split("=")[0], fontsize=7, color=TEXT_2)
+            ax.set_title(LABELS[metric], fontsize=7.5, color=TEXT, loc="left")
+            ax.tick_params(length=0)
+            for spine in ax.spines.values():
+                spine.set_visible(False)
+            ax.set_xticks(np.arange(-0.5, len(settings)), minor=True)
+            ax.set_yticks(np.arange(-0.5, len(algorithms)), minor=True)
+            ax.grid(which="minor", color=SURFACE, linewidth=1.5)
+            ax.tick_params(which="minor", length=0)
+        default = _setting_label(rows[0]["default"])
+        fig.suptitle(
+            f"{experiment}: change against {default}, % of the default mean (blue better, red worse)",
+            fontsize=8.5, color=TEXT, x=0.01, ha="left",
+        )
+        fig.tight_layout()
+        stem = out / f"factor_sensitivity_{experiment}"
+        _save(fig, stem)
+        written.append(stem.name)
+    return written
+
+
 def run_scaling(rows: list[dict], order: list[str], out: Path, figures: bool = True) -> tuple[list[dict], list[dict]]:
     import matplotlib.pyplot as plt
     from matplotlib.colors import LinearSegmentedColormap, LogNorm, Normalize

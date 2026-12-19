@@ -37,9 +37,6 @@ class Adaptive_FFD(FFD):
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Execute Adaptive_FFD: on-the-fly slack-driven cutting and bin packing."""
-        if not scheduler_job:
-            return scheduler_job
-
         logger.info(banner("[Adaptive_FFD] On-The-Fly Slack-Driven Cutting & Bin Packing"))
 
         # 1. Pack with dynamic on-the-fly cutting
@@ -117,11 +114,7 @@ class Adaptive_FFD(FFD):
 
             # 3. Neither: open a new round of bins
             round_index += 1
-            new_bins = self._create_round_bins(machines, round_index)
-            open_bins.extend(new_bins)
-            selected_bin = first_fit(new_bins, required_qubits)
-            if selected_bin is None:
-                raise ValueError(f"Job {job_name} ({required_qubits} qubits) cannot fit in any machine.")
+            selected_bin = self._open_round(machines, round_index, open_bins, job_name, required_qubits)
             selected_bin.add(job_name, s_job, required_qubits)
             close_if_full(selected_bin, open_bins, full_bins)
 

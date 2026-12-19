@@ -146,9 +146,6 @@ class Qonductor:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Run NSGA-II per cycle of jobs and pick one schedule by pseudo-weights."""
-        if not scheduler_job:
-            return scheduler_job
-
         qpus = list(machines)
         capacity = np.array([machines[q].capacity for q in qpus])
         order = sorted(

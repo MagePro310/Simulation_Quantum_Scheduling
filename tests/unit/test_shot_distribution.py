@@ -10,7 +10,7 @@ from qsched.core.schedule_result import ResultOfSchedule
 from qsched.pipeline.execution.batch_executor import BatchExecutor
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
 from qsched.pipeline.execution.shot_merger import merge_counts, merge_primitive_results
-from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
+from qsched.pipeline.execution.timeline_reporter import TimelineReporter
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 from qsched.pipeline.schedule.shots import ShotDistributionHelper
@@ -24,7 +24,7 @@ def _assign(jobs: dict[str, SchedulerJobInfo], placement: dict[str, str]) -> dic
 
 
 def _run(scheduler_job, machines, batch_executor=None, seed=0, capture=None):
-    reporter = SilentTimelineReporter()
+    reporter = TimelineReporter()
     if batch_executor is not None:
         batch_executor.reporter = reporter
     phase = ExecutionPhase(batch_executor=batch_executor, reporter=reporter)

@@ -18,7 +18,8 @@
 # that solve this problem, an offline batch on a heterogeneous cluster of independent QPUs
 # (D1 = T or W, D2 = C in tab:lit; a W paper schedules each window or round as such a batch).
 # online_adapted: online schedulers of the same cluster model, given the whole batch at t = 0.
-# The groups must partition defaults.algorithms (run_experiments.py checks it);
+# Together, in this order, the groups are the algorithms every experiment runs (unless it
+# lists its own); an algorithm may be in one group only (run_experiments.py checks it).
 # analysis.extra_groups adds overlapping groups
 algorithm_groups:
   ours: [FFD, FFD_v2, Adaptive_FFD, LPT]
@@ -78,20 +79,14 @@ analysis:
     seed: 1
     algorithms: [FFD, LPT, QGroup, MILQ, QOS, CutAndShoot]
 
-# Settings shared by every run unless an experiment overrides them
+# Settings shared by every run where they differ from SimulationConfig's defaults
+# (src/qsched/core/simulation_config.py; configs/default_batch.yaml documents them all:
+# kappa, cut budget and type, queue and cutting policy, transpiler level, ...). An
+# experiment's `vary` changes them; analyze.py compares each setting against the default.
 defaults:
-  algorithms: [FFD, FFD_v2, Adaptive_FFD, LPT, Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
-  shots: 1024
   scheduling:
-    cutting_policy: greedy        # mandatory cut sizing: greedy | half
-    max_subexperiments: 216       # cut budget (6^3, three cut CNOTs)
-    cut_type: gate                # gate | wire (LO wire cuts) | auto; RQ5 varies it
     algorithm_params:             # learned algorithms load checkpoints/<Name>/ (experiments/train/)
       FidelityGNN: {predictor: gnn}
-  execution:
-    queue_policy: strict          # strict | backfill
-    crosstalk_factor: 2.0         # kappa; 1.0 = no crosstalk
-    rep_delay: null               # null = backend default (250 us)
   timeout: 1800                   # seconds per run (one algorithm on one workload)
 
 # Machine clusters (IBM fake backends, calibration snapshots of real devices)
@@ -181,3 +176,12 @@ suites:
         execution.queue_policy: [strict, backfill]
         scheduling.cutting_policy: [greedy, half]
         scheduling.cut_type: [gate, wire]
+
+  optimization:   # sensitivity to the Qiskit transpiler level: 5120 runs
+    - name: opt_levels            # every algorithm at levels 0-3, paired by workload instance;
+                                  # analyze.py compares each level against the default (1)
+      scenarios: [S1, S2]
+      benchmarks: [ghz, dj, qftentangled, grover]   # shallow (ghz, dj) to deep (grover)
+      seeds: "1-5"
+      vary:
+        execution.optimization_level: [0, 1, 2, 3]

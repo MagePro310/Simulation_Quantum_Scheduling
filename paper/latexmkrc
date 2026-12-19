@@ -3,5 +3,5 @@
 # tools passing -pdf (e.g. the LaTeX Workshop default recipe) still work.
 $pdf_mode = 4;
 $postscript_mode = $dvi_mode = 0;
-$lualatex = 'lualatex %O %S';
-$pdflatex = 'lualatex %O %S';
+$lualatex = 'lualatex -synctex=1 %O %S';
+$pdflatex = 'lualatex -synctex=1 %O %S';

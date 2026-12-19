@@ -148,8 +148,6 @@ class QOS:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Estimate, bundle compatible pairs, then route each unit along its matching list."""
-        if not scheduler_job:
-            return scheduler_job
         self._machines = machines
         self._jobs = scheduler_job
         names = sorted(

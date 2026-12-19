@@ -59,3 +59,12 @@ def test_log_messages_follow_a_redirected_stdout():
 
 def test_banner_is_a_title_between_two_rules():
     assert banner("Step") == "\n" + "=" * 65 + "\n  Step\n" + "=" * 65
+
+
+def test_the_matrix_algorithms_are_its_groups_each_registered_once():
+    from qsched.algorithms import ALGORITHM_MODULES
+    from qsched.matrix import matrix_algorithms
+
+    algorithms = matrix_algorithms(load_matrix())
+    assert len(algorithms) == len(set(algorithms)) == 32
+    assert set(algorithms) <= set(ALGORITHM_MODULES)

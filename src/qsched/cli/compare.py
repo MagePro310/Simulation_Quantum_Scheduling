@@ -33,12 +33,8 @@ def main() -> int:
     args = parser.parse_args()
     apply_quiet_option(args)
 
-    try:
-        run_comparison(args.csv_file, allow_incompatible=args.allow_incompatible)
-        return 0
-    except Exception as e:
-        print(f"Error: {e}", file=sys.stderr)
-        return 1
+    run_comparison(args.csv_file, allow_incompatible=args.allow_incompatible)
+    return 0
 
 
 if __name__ == "__main__":

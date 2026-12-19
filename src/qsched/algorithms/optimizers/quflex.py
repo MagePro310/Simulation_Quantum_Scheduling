@@ -73,6 +73,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from math import ceil, floor, isfinite, log
+from typing import Any
 
 import numpy as np
 
@@ -143,18 +144,12 @@ class QuFlex(QGroup):
 
     def __init__(
         self,
-        alpha: float = 0.25,
-        delta: int = 1,
-        eta: float = 1.0,
-        runtime_scale: float = 0.748,
-        overhead: float = 1.8,
-        fidelity_weight: float = 1.0,
-        time_limit: float | None = 30.0,
         require_improvement: bool = True,
         max_iterations: int | None = None,
+        **qgroup_params: Any,
     ):
-        super().__init__(alpha=alpha, delta=delta, eta=eta, runtime_scale=runtime_scale, overhead=overhead,
-                         fidelity_weight=fidelity_weight, time_limit=time_limit)
+        """QuFlex's own options; every other keyword is QGroup's (alpha, delta, eta, ...)."""
+        super().__init__(**qgroup_params)
         if max_iterations is not None and max_iterations < 0:
             raise ValueError(f"max_iterations must be >= 0 or None, got {max_iterations}.")
         self.require_improvement = bool(require_improvement)
@@ -170,8 +165,6 @@ class QuFlex(QGroup):
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Algorithm 1: schedule, cut the first job that fits idle slots, repeat while it helps."""
-        if not scheduler_job:
-            return scheduler_job
         current = dict(scheduler_job)
         self.bind(current, machines)
         self._schedule_cache: dict[tuple, QGroupSchedule] = {}

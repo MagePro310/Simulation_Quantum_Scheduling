@@ -188,8 +188,6 @@ class SCIM_MILQ_Meta:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Scatter search from the cut-seeded FFD population; run the best schedule's timeslots."""
-        if not scheduler_job:
-            return scheduler_job
         self._setup(machines)
         population = self._initialise(scheduler_job, machines)
         best = self._best_feasible(population)

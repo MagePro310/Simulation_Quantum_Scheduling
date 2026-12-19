@@ -24,9 +24,6 @@ class FFD_v2(FFD):
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Execute FFD_v2: optimize circuits via cutting helper, sort, and bin-pack."""
-        if not scheduler_job:
-            return scheduler_job
-
         max_capacity = SchedulingCutterHelper.get_max_capacity(machines)
 
         logger.info(banner("[FFD_v2] Invoking Circuit Cutting Helper To Refine Input"))

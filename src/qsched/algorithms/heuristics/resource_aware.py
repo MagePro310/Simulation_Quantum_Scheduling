@@ -176,8 +176,6 @@ class ResourceAware:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Choose plan A, B or C for each job in FIFO order and reserve its batch slots."""
-        if not scheduler_job:
-            return scheduler_job
         self._machines = machines
         self._estimate_cache: dict[tuple[int, str], tuple[float, float, float]] = {}
         self._uncut_state: dict[str, dict[str, Any]] = {}

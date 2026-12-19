@@ -754,9 +754,6 @@ class QGroup:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Execute QGroup and return the jobs, or their shot shards, to run."""
-        if not scheduler_job:
-            return scheduler_job
-
         self.bind(scheduler_job, machines)
         plan = qgroup(
             machines=self._convert_machines(machines),

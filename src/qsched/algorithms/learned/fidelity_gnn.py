@@ -93,8 +93,6 @@ class FidelityGNN:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Send each job, in arrival order, to argmax_d of w f_hat - (1 - w) s_d (Eq. 3)."""
-        if not scheduler_job:
-            return scheduler_job
         names = arrival_order(scheduler_job)
         candidates: dict[str, list[str]] = {}
         for name in names:

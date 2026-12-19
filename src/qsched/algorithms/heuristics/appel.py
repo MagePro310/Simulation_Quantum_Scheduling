@@ -74,9 +74,6 @@ from qsched.algorithms.estimators import compile_alone, fits, is_calibrated, pro
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qsched.log import get_logger
-
-logger = get_logger(__name__)
 
 _SKIP = ("barrier", "measure", "reset", "delay")
 _ONE_Q_PHYSICAL = ("sx", "x")
@@ -182,14 +179,12 @@ def placement(stats: _CircuitStats, device: _Device) -> list[int]:
     circuit_graph = rx.PyGraph()
     circuit_graph.add_nodes_from(range(n))
     circuit_graph.add_edges_from_no_data(list(stats.interaction))
-    try:
-        for mapping in rx.vf2_mapping(device.graph, circuit_graph, subgraph=True, induced=False, call_limit=VF2_CALL_LIMIT):
-            phi = [0] * n
-            for physical, logical in mapping.items():
-                phi[logical] = physical
-            return phi
-    except Exception as err:  # the code swallows VF2 failures too; falls back to greedy placement
-        logger.warning("Appel: VF2 embedding failed (%s: %s); using the greedy placement.", type(err).__name__, err)
+    for mapping in rx.vf2_mapping(device.graph, circuit_graph, subgraph=True, induced=False, call_limit=VF2_CALL_LIMIT):
+        phi = [0] * n
+        for physical, logical in mapping.items():
+            phi[logical] = physical
+        return phi
+    # No embedding: the greedy placement
 
     finite = np.where(np.isinf(device.distance), device.distance.shape[0], device.distance)
     weight = np.zeros((n, n))
@@ -279,8 +274,6 @@ class Appel:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Bind each job, in arrival order, to a device that passes the ESP filter (see module docstring)."""
-        if not scheduler_job:
-            return scheduler_job
         devices = {name: device_telemetry(m) for name, m in machines.items() if is_calibrated(m)}
         names = sorted(
             scheduler_job,

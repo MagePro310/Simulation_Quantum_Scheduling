@@ -87,18 +87,20 @@ def build_workload(config: dict) -> tuple[dict[str, SchedulerJobInfo], dict[str,
     Jobs the mandatory cut rejects (over the cut budget) are left out, as for every algorithm.
     """
     from qsched.core.schedule_result import ResultOfSchedule
+    from qsched.core.simulation_config import SimulationConfig
     from qsched.pipeline.input.input_phase import InputPhase
     from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
     from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
 
-    scheduling = config["scheduling"]
+    resolved = SimulationConfig.resolve(config)  # settings the matrix leaves out take their defaults
+    scheduling = resolved.scheduling
     # The run's cut budget and cut type apply only inside this block, as in SchedulePhase
     with contextlib.redirect_stdout(io.StringIO()), SchedulingCutterHelper.session(
-        max_subexperiments=scheduling["max_subexperiments"],
-        cut_type=scheduling.get("cut_type", "gate"),
+        max_subexperiments=scheduling.max_subexperiments,
+        cut_type=scheduling.cut_type,
     ):
-        jobs, machines = InputPhase(config=config).create_input(ResultOfSchedule())
-        scheduler_job = PreSchedulePhase(scheduling["cutting_policy"]).execute(jobs, machines)
+        jobs, machines = InputPhase(config=resolved).create_input(ResultOfSchedule())
+        scheduler_job = PreSchedulePhase(scheduling.cutting_policy).execute(jobs, machines)
     return scheduler_job, machines
 
 

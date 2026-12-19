@@ -27,6 +27,21 @@ def test_fingerprint_distinguishes_workloads_with_same_size_and_benchmark():
     assert workload_fingerprint(_jobs(2, 3), "ghz", machines) != workload_fingerprint(_jobs(2, 3), "ghz", machines[::-1])
 
 
+def test_fingerprint_distinguishes_optimization_levels_and_keeps_the_default_hash():
+    from qiskit_ibm_runtime.fake_provider import FakeBelemV2
+
+    from qsched.core.machine import MachineCharacteristic
+
+    def machines(**kwargs):
+        return {"belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5, **kwargs)}
+
+    jobs = _jobs(2, 3)
+    default = workload_fingerprint(jobs, "ghz", machines())
+    assert workload_fingerprint(jobs, "ghz", machines(optimization_level=1)) == default
+    assert workload_fingerprint(jobs, "ghz", machines(optimization_level=3)) != default
+    assert workload_fingerprint(jobs, "ghz", machines(optimization_level=0)) != default
+
+
 def _row(**overrides) -> dict[str, str]:
     row = {
         "process_status": "SUCCESS",

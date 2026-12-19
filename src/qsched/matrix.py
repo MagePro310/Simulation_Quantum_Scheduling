@@ -12,6 +12,7 @@ from pathlib import Path
 
 import yaml
 
+from qsched.core.job import DEFAULT_SHOTS
 from qsched.paths import MATRIX_PATH
 
 _CAPACITY_CACHE: dict[str, int] = {}
@@ -21,6 +22,11 @@ def load_matrix(path: str | Path = MATRIX_PATH) -> dict:
     """The experiment matrix (`experiments/matrix.yaml`) as a dict."""
     with open(path, encoding="utf-8") as handle:
         return yaml.safe_load(handle)
+
+
+def matrix_algorithms(matrix: dict) -> list[str]:
+    """Every algorithm of the matrix: its algorithm_groups joined, in order."""
+    return [name for members in matrix["algorithm_groups"].values() for name in members]
 
 
 def parse_seeds(spec: int | str | list[int]) -> list[int]:
@@ -60,19 +66,20 @@ def qubit_bounds(spec: dict, benchmark: str, matrix: dict) -> tuple[int, int]:
 def workload_config(spec: dict, benchmark: str, seed: int, matrix: dict) -> dict:
     """The SimulationConfig dict of one workload: a scenario, a benchmark family and a seed.
 
-    The matrix defaults supply shots, scheduling and execution settings; the seed draws
-    the jobs' widths (`workload.generator`).
+    The matrix defaults supply the shots, scheduling and execution settings that differ
+    from SimulationConfig's own defaults; the seed draws the jobs' widths
+    (`workload.generator`).
     """
-    defaults = matrix["defaults"]
+    defaults = matrix.get("defaults") or {}
     low, high = qubit_bounds(spec, benchmark, matrix)
     return {
         "workload": {
             "benchmark": benchmark,
             "generator": {"num_jobs": spec["num_jobs"], "min_qubits": low, "max_qubits": high,
-                          "shots": defaults["shots"]},
+                          "shots": defaults.get("shots", DEFAULT_SHOTS)},
         },
         "machines": list(matrix["machine_sets"][spec["machines"]]),
-        "scheduling": copy.deepcopy(defaults["scheduling"]),
-        "execution": {**copy.deepcopy(defaults["execution"]), "seed": seed},
+        "scheduling": copy.deepcopy(defaults.get("scheduling") or {}),
+        "execution": {**copy.deepcopy(defaults.get("execution") or {}), "seed": seed},
         "batch": {"auto_compare": False},
     }

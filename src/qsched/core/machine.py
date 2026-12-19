@@ -11,6 +11,8 @@ from qsched.backends import default_rep_delay
 # Error multiplier k for a two-qubit gate running alongside a neighbouring one
 # (pipeline/execution/crosstalk.py). An assumption: the fake backends have no crosstalk data.
 DEFAULT_CROSSTALK_FACTOR = 2.0
+# Qiskit preset pass manager level used to compile for the machine
+DEFAULT_OPTIMIZATION_LEVEL = 1
 
 
 @dataclass
@@ -20,7 +22,8 @@ class MachineCharacteristic:
     rep_delay is the wait between shots, in seconds. Left as None, it is read from
     the backend (default_rep_delay), so every way of building a machine charges it.
     crosstalk_factor is the error multiplier k of the conditional crosstalk model;
-    1.0 turns crosstalk off.
+    1.0 turns crosstalk off. optimization_level is the Qiskit preset pass manager level
+    (0-3) that every compilation for this machine uses, the engine's and the estimates'.
     """
 
     name: str
@@ -28,6 +31,7 @@ class MachineCharacteristic:
     capacity: int
     rep_delay: float | None = None
     crosstalk_factor: float = DEFAULT_CROSSTALK_FACTOR
+    optimization_level: int = DEFAULT_OPTIMIZATION_LEVEL
 
     def __post_init__(self) -> None:
         if self.rep_delay is None:
@@ -36,3 +40,5 @@ class MachineCharacteristic:
             raise ValueError(f"rep_delay must be non-negative seconds, got {self.rep_delay}.")
         if self.crosstalk_factor < 1.0:
             raise ValueError(f"crosstalk_factor must be >= 1, got {self.crosstalk_factor}.")
+        if self.optimization_level not in (0, 1, 2, 3):
+            raise ValueError(f"optimization_level must be 0-3, got {self.optimization_level}.")

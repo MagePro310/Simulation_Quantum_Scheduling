@@ -316,11 +316,10 @@ def test_circuit_cutter_cut_by_partition_sizes():
     assert children["j7_sub_B"].num_qubits == 3
 
 
-def test_concrete_schedule_phase_auto_detects_optional_cutting():
-    """Verify SchedulePhase auto-detects optional cutting performed by FFD_v2."""
+def _large_and_small_ghz_on_two_machines():
+    """A 7-qubit and a 3-qubit GHZ job, and two 5-qubit machines."""
     qc7 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7)
     qc3 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=3)
-
     origin_jobs = {
         "job_large": JobInfo(job_name="job_large", circuit=qc7, num_qubits=7, shots=1024),
         "job_small": JobInfo(job_name="job_small", circuit=qc3, num_qubits=3, shots=1024),
@@ -329,6 +328,12 @@ def test_concrete_schedule_phase_auto_detects_optional_cutting():
         "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
         "bogota": MachineCharacteristic(name="bogota", quantum_machine=FakeBogotaV2(), capacity=5),
     }
+    return origin_jobs, machines
+
+
+def test_concrete_schedule_phase_auto_detects_optional_cutting():
+    """Verify SchedulePhase auto-detects optional cutting performed by FFD_v2."""
+    origin_jobs, machines = _large_and_small_ghz_on_two_machines()
 
     # Case 1: Standard FFD does not perform optional cutting on job_small
     capture_ffd = ResultOfSchedule()
@@ -350,17 +355,7 @@ def test_ffd_v2_end_to_end_simulation_and_reconstruction():
     """Full end-to-end integration test: PreSchedule -> FFD_v2 -> Execution -> Reconstruct."""
     from qsched.pipeline.execution.orchestrator import ExecutionPhase
 
-    qc7 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7)
-    qc3 = get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=3)
-
-    origin_jobs = {
-        "job_large": JobInfo(job_name="job_large", circuit=qc7, num_qubits=7, shots=1024),
-        "job_small": JobInfo(job_name="job_small", circuit=qc3, num_qubits=3, shots=1024),
-    }
-    machines = {
-        "belem": MachineCharacteristic(name="belem", quantum_machine=FakeBelemV2(), capacity=5),
-        "bogota": MachineCharacteristic(name="bogota", quantum_machine=FakeBogotaV2(), capacity=5),
-    }
+    origin_jobs, machines = _large_and_small_ghz_on_two_machines()
 
     capture_res = ResultOfSchedule()
     phase = SchedulePhase(algorithm=FFD_v2(), cutting_policy="greedy")
@@ -484,7 +479,7 @@ def test_joint_batch_runs_uncut_circuit_once():
 
 def test_uncut_job_in_joint_batch_keeps_all_its_shots():
     from qsched.pipeline.execution.orchestrator import ExecutionPhase
-    from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
+    from qsched.pipeline.execution.timeline_reporter import TimelineReporter
 
     big = JobInfo(job_name="big", circuit=get_benchmark("ghz", level=BenchmarkLevel.ALG, circuit_size=7), num_qubits=7, shots=512)
     subs = SchedulingCutterHelper.cut_job(big, cluster_sizes=[5, 2])
@@ -499,7 +494,7 @@ def test_uncut_job_in_joint_batch_keeps_all_its_shots():
         "bogota": MachineCharacteristic(name="bogota", quantum_machine=FakeBogotaV2(), capacity=5),
     }
 
-    phase = ExecutionPhase(reporter=SilentTimelineReporter())
+    phase = ExecutionPhase(reporter=TimelineReporter())
     results = phase.execute(machines, scheduled)
 
     joint = next(b for b in phase.execution_summary.batches if "small" in b.job_ids)

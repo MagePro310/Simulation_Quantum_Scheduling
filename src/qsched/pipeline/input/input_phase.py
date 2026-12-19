@@ -136,6 +136,7 @@ class InputPhase:
                 capacity=backend.num_qubits,
                 rep_delay=self.config.execution.rep_delay,  # None: the backend's default
                 crosstalk_factor=self.config.execution.crosstalk_factor,
+                optimization_level=self.config.execution.optimization_level,
             )
         return machines
 

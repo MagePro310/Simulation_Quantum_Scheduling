@@ -12,7 +12,7 @@ from qsched.algorithms.optimizers.qgroup import QGroup, QGroupJob, QGroupMachine
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
-from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
+from qsched.pipeline.execution.timeline_reporter import TimelineReporter
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
 
@@ -96,7 +96,7 @@ def test_execution_follows_the_workloads_of_x():
             earlier = next(p for p in scheduled.values() if p.job_info is dependency)
             assert earlier.dispatch_order == piece.dispatch_order - 1
 
-    phase = ExecutionPhase(reporter=SilentTimelineReporter())
+    phase = ExecutionPhase(reporter=TimelineReporter())
     results = phase.execute(machines, scheduled, seed=1)
     summary = phase.execution_summary
     assert (summary.succeeded_jobs, summary.failed_jobs) == (3, 0)
@@ -128,7 +128,7 @@ def test_job_spanning_two_workloads_runs_as_two_shards_and_merges():
         "long_shot0": (1024, 0), "s1": (1024, 0), "long_shot1": (1024, 1), "s2": (1024, 1),
     }
 
-    phase = ExecutionPhase(reporter=SilentTimelineReporter())
+    phase = ExecutionPhase(reporter=TimelineReporter())
     results = phase.execute(machines, scheduled, seed=1)
     assert [sorted(b.job_ids) for b in phase.execution_summary.batches] == [
         ["long_shot0", "s1"], ["long_shot1", "s2"],

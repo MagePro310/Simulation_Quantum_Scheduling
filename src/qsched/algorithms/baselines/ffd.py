@@ -79,9 +79,6 @@ class FFD:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Build a schedule and update the original jobs; no circuits run here."""
-        if not scheduler_job:
-            return scheduler_job
-
         # 1. Group jobs into machine bins using First Fit Decreasing.
         packed_bins = self.pack(scheduler_job, machines)
 
@@ -133,11 +130,7 @@ class FFD:
             # No existing bin fits: add one fresh bin for every machine.
             if selected_bin is None:
                 round_index += 1
-                new_bins = self._create_round_bins(machines, round_index)
-                open_bins.extend(new_bins)
-                selected_bin = first_fit(new_bins, required_qubits)
-                if selected_bin is None:  # wider than every machine (PreSchedule cuts these first)
-                    raise ValueError(f"Job {job_name} ({required_qubits} qubits) cannot fit in any machine.")
+                selected_bin = self._open_round(machines, round_index, open_bins, job_name, required_qubits)
 
             # Full bins cannot accept another job; partially filled bins stay open.
             selected_bin.add(job_name, scheduler_job[job_name], required_qubits)
@@ -161,6 +154,22 @@ class FFD:
             )
             for machine_name, machine in machines.items()
         ]
+
+    def _open_round(
+        self,
+        machines: dict[str, MachineCharacteristic],
+        round_index: int,
+        open_bins: list[FFDBin],
+        job_name: str,
+        required_qubits: int,
+    ) -> FFDBin:
+        """Open one fresh bin per machine (added to open_bins) and return the first that fits the job."""
+        new_bins = self._create_round_bins(machines, round_index)
+        open_bins.extend(new_bins)
+        selected_bin = first_fit(new_bins, required_qubits)
+        if selected_bin is None:  # wider than every machine (PreSchedule cuts these first)
+            raise ValueError(f"Job {job_name} ({required_qubits} qubits) cannot fit in any machine.")
+        return selected_bin
 
     def _order_bins_by_start_time(
         self,

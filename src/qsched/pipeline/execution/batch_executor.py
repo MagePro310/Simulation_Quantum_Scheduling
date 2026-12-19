@@ -25,7 +25,6 @@ from qsched.core.execution import (
 )
 from qsched.core.job import Counts, ExecutionResult, JobInfo, JobStatus, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-from qsched.log import get_logger
 from qsched.pipeline.execution.circuit_composer import (
     CircuitPreparation,
     SubcircuitRegisters,
@@ -33,17 +32,12 @@ from qsched.pipeline.execution.circuit_composer import (
     build_pass_manager,
 )
 from qsched.pipeline.execution.crosstalk import apply_crosstalk, noisy_simulator
-from qsched.pipeline.execution.interfaces import (
-    DefaultLayoutStrategy,
-    LayoutStrategy,
-    TimelineReporterProtocol,
-)
+from qsched.pipeline.execution.interfaces import LayoutStrategy
 from qsched.pipeline.execution.quantum_simulator import QuantumExecutor
+from qsched.pipeline.execution.timeline_reporter import TimelineReporter
 from qsched.utils.ideal_distribution import ideal_counts
 from qsched.utils.seeding import derive_seed
 from qsched.utils.timing import shots_duration
-
-logger = get_logger(__name__)
 
 
 class BatchExecutor:
@@ -54,12 +48,12 @@ class BatchExecutor:
         circuit_composer: CircuitPreparation | None = None,
         quantum_runner: QuantumExecutor | None = None,
         layout_strategy: LayoutStrategy | None = None,
-        reporter: TimelineReporterProtocol | None = None,
+        reporter: TimelineReporter | None = None,
     ):
         self.circuit_composer = circuit_composer or CircuitPreparation()
         self.quantum_runner = quantum_runner or QuantumExecutor()
-        self.layout_strategy = layout_strategy or DefaultLayoutStrategy()
-        self.reporter = reporter
+        self.layout_strategy = layout_strategy or LayoutStrategy()
+        self.reporter = reporter or TimelineReporter()
 
     def execute_batch(
         self,
@@ -124,11 +118,7 @@ class BatchExecutor:
                 results[name].start_time = now
             results[name].status = JobStatus.RUNNING
 
-        if self.reporter:
-            self.reporter.print_dispatch(machine.name, batch_record.job_ids, batch_record.shots, is_cut=is_cut)
-        else:
-            detail = ", cut subcircuits" if is_cut else ""
-            logger.info("│ Dispatch : %-15s → %s (%s shots%s)", machine.name, ", ".join(active_jobs), batch_record.shots, detail)
+        self.reporter.print_dispatch(machine.name, batch_record.job_ids, batch_record.shots, is_cut=is_cut)
 
     # =========================================================================
     # Branch A: True Joint Execution (with Subcircuits)

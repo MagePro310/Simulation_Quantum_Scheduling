@@ -18,7 +18,7 @@ from qsched.pipeline.execution.crosstalk import (
     two_qubit_gate_timeline,
 )
 from qsched.pipeline.execution.orchestrator import ExecutionPhase
-from qsched.pipeline.execution.timeline_reporter import SilentTimelineReporter
+from qsched.pipeline.execution.timeline_reporter import TimelineReporter
 
 
 def _machine(backend, factor: float = 2.0) -> MachineCharacteristic:
@@ -109,7 +109,7 @@ def _run(jobs: dict[str, JobInfo], factor: float):
     scheduler_job = {}
     for order, (name, info) in enumerate(jobs.items()):
         scheduler_job[name] = SchedulerJobInfo(job_info=info, assigned_machine=machine.name, dispatch_order=order)
-    phase = ExecutionPhase(reporter=SilentTimelineReporter())
+    phase = ExecutionPhase(reporter=TimelineReporter())
     results = phase.execute({machine.name: machine}, scheduler_job, seed=4)
     return results, phase.execution_summary
 

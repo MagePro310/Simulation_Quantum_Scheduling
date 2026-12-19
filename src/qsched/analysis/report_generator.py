@@ -65,7 +65,8 @@ def _write_execution_status(f: TextIO, results: list[ResultRow], warnings: list[
     for result in results:
         algo = result.get("algorithm", "Unknown")
         status = result.get("process_status", "UNKNOWN")
-        error = result.get("error_message", "")
+        # A traceback's last line is "<Error>: <message>"; the table keeps one line per row
+        error = next((line for line in reversed((result.get("error_message") or "").splitlines()) if line.strip()), "")
         status_icon = "✅" if status == "SUCCESS" else "❌"
         f.write(f"| {algo} | {status_icon} {status} | {error[:100]} |\n")
     f.write("\n")

@@ -132,8 +132,6 @@ class NoTaDS:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Cut every eligible job in two, then place every piece by the noise-score ILP."""
-        if not scheduler_job:
-            return scheduler_job
         jobs = scheduler_job
         if self.cut:
             jobs = SchedulingCutterHelper.cut_jobs(

@@ -58,8 +58,9 @@ def test_run_writes_the_json_result_and_quiet_hides_only_progress(monkeypatch, c
     assert "Virtual Makespan" in quiet  # the result report is still printed
 
 
-def test_run_reports_an_unknown_algorithm(monkeypatch, capsys):
-    assert _main(monkeypatch, simulate, "-a", "NoSuchAlgorithm") == 1
+def test_run_raises_on_an_unknown_algorithm(monkeypatch):
+    with pytest.raises(KeyError, match="NoSuchAlgorithm"):
+        _main(monkeypatch, simulate, "-a", "NoSuchAlgorithm")
 
 
 def test_batch_writes_a_row_per_algorithm_and_compare_rebuilds_the_report(monkeypatch, tmp_path):
@@ -123,8 +124,9 @@ def test_batch_records_a_worker_that_dies_and_runs_the_next_one(tmp_path):
     )
 
 
-def test_compare_fails_cleanly_on_a_missing_file(monkeypatch, tmp_path):
-    assert _main(monkeypatch, compare, str(tmp_path / "missing.csv")) == 1
+def test_compare_raises_on_a_missing_file(monkeypatch, tmp_path):
+    with pytest.raises(FileNotFoundError, match="missing.csv"):
+        _main(monkeypatch, compare, str(tmp_path / "missing.csv"))
 
 
 def test_gantt_chart_is_drawn_only_when_asked(tmp_path):

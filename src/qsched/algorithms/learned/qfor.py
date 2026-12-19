@@ -137,8 +137,6 @@ class QFOR:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Place every task with the trained PPO policy and queue each QNode's tasks in order."""
-        if not scheduler_job:
-            return scheduler_job
         from qsched.algorithms.learned.ml.placement_env import schedule_with_policy
 
         self.prepare(machines)

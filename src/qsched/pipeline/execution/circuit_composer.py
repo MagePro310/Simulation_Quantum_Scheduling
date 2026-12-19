@@ -49,13 +49,14 @@ def build_pass_manager(
 ) -> PassManager:
     """The one compilation used by both batch paths.
 
-    optimization_level=1 with ALAP scheduling: idle periods become explicit delays,
-    which the backend noise model turns into relaxation errors, and the circuit's
-    duration is read from the same schedule on both paths. `initial_layout` comes
-    from the execution phase's LayoutStrategy (None lets Qiskit choose).
+    The machine's optimization_level (execution.optimization_level, 1 by default) with
+    ALAP scheduling: idle periods become explicit delays, which the backend noise model
+    turns into relaxation errors, and the circuit's duration is read from the same
+    schedule on both paths. `initial_layout` comes from the execution phase's
+    LayoutStrategy (None lets Qiskit choose).
     """
     return generate_preset_pass_manager(
-        optimization_level=1,
+        optimization_level=machine.optimization_level,
         backend=machine.quantum_machine,
         seed_transpiler=seed,
         scheduling_method="alap",
