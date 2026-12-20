@@ -10,7 +10,7 @@ from qsched.algorithms.learned.ml.workloads import (
     TRAIN_SEEDS,
     VALIDATION_SEEDS,
     build_workload,
-    load_matrix,
+    load_training_workloads,
     sample_config,
 )
 from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
@@ -41,6 +41,6 @@ def test_smoke_training_saves_a_policy_scim_milq_rl_runs(tmp_path):
         assert (out / name).is_file()
     assert json.loads((out / "train_config.json").read_text())["algorithm"] == "SCIM_MILQ_RL"
 
-    jobs, machines = build_workload(sample_config(VALIDATION_SEEDS[0], load_matrix(), max_jobs=8))
+    jobs, machines = build_workload(sample_config(VALIDATION_SEEDS[0], load_training_workloads(), max_jobs=8))
     result = SCIM_MILQ_RL(model_path=str(out / "model.zip"), max_steps=50).execute(jobs, machines)
     assert all(job.assigned_machine in machines for job in result.values())

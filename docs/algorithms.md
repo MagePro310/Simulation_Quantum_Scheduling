@@ -1,6 +1,6 @@
 # Scheduling algorithms
 
-Every algorithm the simulator ships, grouped by role, with the modelling choices made where its paper leaves something open. The developer template is in [`src/qsched/algorithms/README.md`](../src/qsched/algorithms/README.md); the analysis groups (`ours`, `baseline_policies`, `offline_native`, `online_adapted`, and the overlapping `ours_vs_offline`) are defined in [`experiments/matrix.yaml`](../experiments/matrix.yaml).
+Every algorithm the simulator ships, grouped by role, with the modelling choices made where its paper leaves something open. The developer template is in [`src/qsched/algorithms/README.md`](../src/qsched/algorithms/README.md); the analysis groups (`ours`, `baseline_policies`, `offline_native`, `online_adapted`, and the overlapping `ours_vs_offline`) are defined in [`experiments/analysis.yaml`](../experiments/analysis.yaml).
 
 > Paths such as `pipeline/execution/orchestrator.py` are relative to `src/qsched/`;
 > paths that start with a top-level directory (`configs/`, `experiments/`, `checkpoints/`) are relative to the repository root.
@@ -36,13 +36,13 @@ subcircuit; `cut_jobs` then leaves the job whole. The parent's `cutting_context.
 
 The budget is the environment's capacity, the same for every algorithm, and is set by the number
 of CNOTs a cut may go through (qiskit-addon-cutting gives 6 subexperiments per CNOT). An
-algorithm that weighs the cost of cutting does so on its own, below the budget. The paper has two
-separate experiments, each with its own matrix and results:
+algorithm that weighs the cost of cutting does so on its own, below the budget. The experiments use
+the default, and the larger one in a sweep of its own (`cut_budget` in `experiments/generate.yaml`):
 
-| Cut CNOTs | Budget | Matrix | Why |
+| Cut CNOTs | Budget | Where | Why |
 | --- | --- | --- | --- |
-| 3 | 6^3 = 216 (default) | `experiments/matrix.yaml` | The smallest budget under which every circuit wider than the largest machine still runs: DJ with 6-7 qubits (`half`) on the 5-qubit clusters and DJ with 10 qubits (`greedy`) on the cluster whose largest machine has 7 all cut 3 CNOTs (`experiments/dataset/DATASET.md` lists the cheapest greedy cuts) |
-| 4 | 6^4 = 1296 | `experiments/matrix_cnot4.yaml` | One CNOT more: also allows costlier optional cuts (3-qubit Grover, 4-qubit `qftentangled`), which shows the algorithms that ignore the cost of cutting |
+| 3 | 6^3 = 216 (default) | everywhere | The smallest budget under which every circuit of the experiments that is wider than the largest machine still runs: DJ with 6-7 qubits (`half`) on the 5-qubit clusters and DJ with 10 qubits (`greedy`) on the cluster whose largest machine has 7 all cut 3 CNOTs (`experiments/dataset/DATASET.md` lists the cheapest greedy cuts) |
+| 4 | 6^4 = 1296 | `mixed` x grover | One CNOT more: also allows costlier optional cuts (3-qubit Grover), which shows the algorithms that ignore the cost of cutting. The cuts of the other families stay the same |
 
 **Cut types** (`scheduling.cut_type`, default `gate`):
 
@@ -143,7 +143,7 @@ Papers that schedule an offline batch across a heterogeneous cluster of independ
 ### `FidelityGNN`
 - **Module**: `algorithms/learned/fidelity_gnn.py` (model in `algorithms/learned/ml/fidelity_gnn.py`) — Fulginiti et al., SFWM @ SC26 (`arXiv:2609.09980`, code `github.com/1nnocenzo/pred-distr-tool`)
 - **Core idea**: Places jobs in FIFO order onto `argmax_d (w * f_hat(c, d) - (1 - w) * s_d)` (Eq. 3), balancing predicted fidelity against machine load share `s_d`; schedules jobs within each device in descending `f_hat`, one job at a time.
-- **Parameters & Model**: `w = 0.7` (`w = 0` gives round-robin skipping non-fitting devices). `predictor="exact"` (class default) uses `estimators.success_probability`; `predictor="gnn"` (used by configs and `matrix.yaml`) loads a 40-feature gate-DAG GraphSAGE (3 + 1 residual, GraphNorm, `mean|max|sum` readout, MLP `(512, 256, 128)`) from `checkpoints/FidelityGNN/model.pt`.
+- **Parameters & Model**: `w = 0.7` (`w = 0` gives round-robin skipping non-fitting devices). `predictor="exact"` (class default) uses `estimators.success_probability`; `predictor="gnn"` (used by the configs and the experiments) loads a 40-feature gate-DAG GraphSAGE (3 + 1 residual, GraphNorm, `mean|max|sum` readout, MLP `(512, 256, 128)`) from `checkpoints/FidelityGNN/model.pt`.
 - **Notes**: Checkpoint achieves test `R^2 = 0.987`, `RMSE = 0.033` (on 20 validation workloads the chosen devices' true fidelity is `0.0021` below `exact`).
 
 ### `CutAndShoot`
@@ -208,7 +208,7 @@ Online algorithms from the literature evaluated under the same cluster model (wh
 
 ## Baseline Policies (`algorithms/baselines/reference_policies.py` & `heuristics/cut_and_shoot.py`)
 
-Analysis group `baseline_policies`: simple baselines the reimplemented papers compare against so `experiments/matrix.yaml`'s `analysis.planned_pairs` can test each paper's claims on identical workloads. All take jobs in arrival-then-input order, consider only fitting machines, use `estimators.processing_time`, break ties by input machine order, and (except `ParallelRoundRobin` and `QuCloudPlus`) run one job at a time per machine.
+Analysis group `baseline_policies`: simple baselines the reimplemented papers compare against so `planned_pairs` in `experiments/analysis.yaml` can test each paper's claims on identical workloads. All take jobs in arrival-then-input order, consider only fitting machines, use `estimators.processing_time`, break ties by input machine order, and (except `ParallelRoundRobin` and `QuCloudPlus`) run one job at a time per machine.
 
 | Policy | Module | Rule |
 | --- | --- | --- |

@@ -1,0 +1,424 @@
+# ====================================================================
+# The experiments, part 2 of 2: the questions, the predictions, and how to READ the runs.
+#
+# Nothing here is simulated: collect.py picks each experiment's runs out of the run store
+# (generate.yaml, next to this file, says what is simulated) and the scripts in
+# experiments/analysis/ compare them. After a change here, run collect.py and the analysis
+# again; no run is computed again.
+#
+# The predictions (`expect`, `composites`) are fixed and committed BEFORE suite `full` runs;
+# suite `check` runs on another seed, so they may be revised after looking at it. A change
+# made after seeing `full` is a post-hoc analysis: say so wherever it is reported.
+# ====================================================================
+
+# The experiments, per suite of generate.yaml: a selection of its runs, written like a sweep. A
+# run may be in several. A suite that `extends` another reads the same experiments on its own
+# seeds; a suite not listed here is read sweep by sweep. The first experiment without `vary`
+# or `grid` gives the rankings and the planned pairs.
+experiments:
+  full:
+    - name: composite             # E
+      question: "Do the conclusions of A-C hold when the mechanisms act together, and who ranks best?"
+      scenarios: [mixed, mixed_queue, mixed_cut]
+      benchmarks: [ghz, dj, qftentangled, grover]
+      seeds: "1-30"
+    - name: mechanisms            # A
+      question: "Which condition makes packing, balancing, machine selection and splitting pay?"
+      scenarios: [base, narrow, wide, oversized, few_jobs, many_jobs, uneven_quality, uneven_sizes, large, large_good, uneven_speed]
+      benchmarks: [ghz]
+      seeds: "1-20"
+    - name: circuits              # A
+      question: "How does the kind of circuit change what machine selection and cutting are worth?"
+      scenarios: [base]
+      benchmarks: [vqe_real_amp, qpeexact, randomcircuit, grover]
+      seeds: "1-20"
+    - name: crosstalk             # B
+      question: "How strongly do the conclusions on packing depend on the assumed kappa?"
+      scenarios: [narrow, large]
+      benchmarks: [ghz]
+      seeds: "1-20"
+      vary:
+        execution.crosstalk_factor: [1.0, 2.0, 3.0, 5.0]
+    - name: backfill              # C
+      question: "Whom does backfill help when queues are long?"
+      scenarios: [many_jobs]
+      benchmarks: [ghz]
+      seeds: "1-20"
+      vary:
+        execution.queue_policy: [strict, backfill]
+    - name: cutting               # C
+      question: "What do the cut sizes and the cut type cost when every job must be cut?"
+      scenarios: [oversized]
+      benchmarks: [ghz, dj]
+      seeds: "1-20"
+      vary:
+        scheduling.cutting_policy: [greedy, half]
+        scheduling.cut_type: [gate, wire]
+    - name: scaling               # D; decision times from suite `latency`, not from here
+      question: "How do the makespans compare, and the optimisers' decision time grow, with n and m?"
+      grid:
+        num_jobs: [4, 8, 16, 32, 64]
+        machines: [medium5_x2, medium5, medium5_x4, medium5_x6]
+        qubits: [2, 5]
+      benchmarks: [ghz]
+      seeds: "1-10"
+    - name: cut_budget            # F
+      question: "What does a larger cut budget cost algorithms that cut without weighing it?"
+      scenarios: [mixed]
+      benchmarks: [grover]
+      seeds: "1-20"
+      vary:
+        scheduling.max_subexperiments: [216, 1296]
+    - name: transpiler            # G
+      question: "Does the transpiler level change the ranking, or only the values?"
+      scenarios: [mixed]
+      benchmarks: [ghz, grover]
+      seeds: "1-20"
+      vary:
+        execution.optimization_level: [0, 1, 3]
+    - name: crosstalk_mixed       # H
+      question: "Does kappa act in the same direction where the mechanisms act together?"
+      scenarios: [mixed]
+      benchmarks: [ghz, dj]
+      seeds: "1-30"
+      vary:
+        execution.crosstalk_factor: [1.0, 2.0, 5.0]
+    - name: backfill_mixed        # H
+      question: "Does backfill act on the same algorithms where the mechanisms act together?"
+      scenarios: [mixed_queue]
+      benchmarks: [ghz, dj]
+      seeds: "1-30"
+      vary:
+        execution.queue_policy: [strict, backfill]
+
+# Algorithm groups: summarize.py ranks each group and all together.
+# ours: this repository's own heuristics. baseline_policies: the simple policies the papers
+# compare against (src/qsched/algorithms/baselines/reference_policies.py). offline_native: papers
+# that solve this problem, an offline batch on a heterogeneous cluster of independent QPUs
+# (D1 = T or W, D2 = C in tab:lit; a W paper schedules each window or round as such a batch).
+# online_adapted: online schedulers of the same cluster model, given the whole batch at t = 0.
+# Every algorithm of generate.yaml is in exactly one group (collect.py checks it).
+algorithm_groups:
+  ours: [FFD, FFD_v2, Adaptive_FFD, LPT]
+  baseline_policies: [Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly]
+  offline_native: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut]
+  online_adapted: [Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
+
+# Ranked like algorithm_groups, but may overlap them; members are group or algorithm names
+extra_groups:
+  ours_vs_offline: [ours, offline_native]   # this repository's heuristics against the papers
+                                            # that solve the same problem
+
+# Wilcoxon signed-rank + Holm: each method against what it extends and against the
+# baselines its own paper compares with
+planned_pairs:
+  - [Adaptive_FFD, FFD]   # ours: cutting to fill a bin's slack
+  - [FFD_v2, FFD]         # ours: cutting every eligible circuit up front
+  - [LPT, FFD]            # ours: load balancing without multi-programming
+  - [MILQ, FFD]           # MILQ's baseline: first-fit decreasing bin packing
+  - [SCIM_MILQ_Meta, FFD] # SCIM MILQ's baseline: MILQ's bin packing
+  - [SCIM_MILQ_RL, SCIM_MILQ_Meta]
+  - [QGroup, Greedy]      # QGroup's baselines: Sequential RR, Parallel RR, QuCloud+ (adapted)
+  - [QGroup, ParallelRoundRobin]
+  - [QGroup, QuCloudPlus]
+  - [QuFlex, QGroup]      # QuFlex's baselines: QGroup, QuCloud+, Parallel / Sequential RR
+  - [QuFlex, QuCloudPlus]
+  - [QuFlex, ParallelRoundRobin]
+  - [QuFlex, Greedy]
+  - [QCOEM, Greedy]       # QCOEM's baselines: Greedy, Round-Robin, Random
+  - [QCOEM, RoundRobin]
+  - [QCOEM, Random]
+  - [FidelityGNN, RoundRobin]    # FidelityGNN's baselines: Round-Robin, Oracle
+  - [FidelityGNN, BestFidelity]
+  - [NoTaDS, BestFidelity]       # NoTaDS's baseline: the uncut circuit on the best device
+  - [NoTaDS, CutAndShoot]
+  - [FitCut, CutAndShoot]
+  - [CutAndShoot, Vanilla]       # Cut&Shoot's baselines (TQE 2026): its own ablations
+  - [CutAndShoot, CutOnly]
+  - [CutAndShoot, ShotwiseOnly]
+  - [Qonductor, Greedy]   # Qonductor's baseline: FCFS
+  - [Ravi, BestFidelity]  # Ravi's baselines: Only-Fid, Only-WT
+  - [Ravi, Greedy]
+  - [Appel, SEF]          # Appel's baselines: highest raw fidelity, shortest queue, random
+  - [Appel, Greedy]
+  - [Appel, Random]
+  - [DRLQ, Greedy]        # DRLQ's baselines: Greedy, Round Robin, Random
+  - [DRLQ, RoundRobin]
+  - [DRLQ, Random]
+  - [QFOR, RoundRobin]    # QFOR's baselines: RR, SEF, FDF, First Available Node
+  - [QFOR, SEF]
+  - [QFOR, FDF]
+  - [QFOR, Greedy]
+  - [QFOR, DRLQ]          # same authors' placement loop, fidelity-aware reward
+
+# The workload drawn in the Gantt figure
+gantt:
+  scenario: mixed
+  benchmark: ghz
+  seed: 1
+  algorithms: [FFD, LPT, QGroup, MILQ, QOS, CutAndShoot]
+
+# The decision an algorithm mainly differs by; each algorithm in one. strengths.md reports the
+# jobs per batch and cutting overhead each one really has, to check this list.
+decisions:
+  pack:    [FFD, Vanilla, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QOS, ParallelRoundRobin, QuCloudPlus]  # several jobs per machine
+  balance: [LPT, Greedy, RoundRobin, Random, QCOEM, DRLQ]                        # spread the load, one job at a time
+  select:  [BestFidelity, SEF, FDF, FidelityGNN, Ravi, Appel, Qonductor, QFOR]   # pick the machine by quality or speed
+  split:   [FFD_v2, Adaptive_FFD, CutAndShoot, CutOnly, ShotwiseOnly, NoTaDS, FitCut, ResourceAware]   # cut circuits or split shots by choice
+
+# The scenarios of E, and the cases whose mechanisms they combine: strengths.py predicts each
+# one's ranking from the mean ranking of its cases
+composites:
+  mixed:       [base, uneven_quality, oversized]
+  mixed_queue: [many_jobs, uneven_quality, oversized]
+  mixed_cut:   [wide, oversized]
+
+# --------------------------------------------------------------------
+# The cases of A-C: each differs from its `reference` in one characteristic.
+#
+# expect: the predictions, from how the algorithms and the engine work.
+#   who        decisions, algorithms or [all]; their mean change is tested
+#   metric     makespan | average_fidelity
+#   direction  better | worse | same
+#   through    the mechanism that must change too: {variable: up | down | same}
+#              (variables: experiments/analysis/mechanisms.py)
+# A case that only changes a setting compares each algorithm with itself; the others compare
+# how far it is from RoundRobin on the same workload.
+# --------------------------------------------------------------------
+cases:
+  # A. Widths
+  - name: base
+    scenario: base
+    benchmark: ghz
+    question: "Reference: 6 ghz jobs of 2-5 qubits on three 5-qubit machines"
+  - name: narrow
+    scenario: narrow
+    benchmark: ghz
+    reference: base
+    question: "2-3 qubits: what does packing gain when there is room?"
+    expect:
+      - {who: [pack], metric: makespan, direction: better, through: {jobs_per_batch: up}}
+      - {who: [pack], metric: average_fidelity, direction: worse, through: {crosstalk_exposure: up}}
+  - name: wide
+    scenario: wide
+    benchmark: ghz
+    reference: base
+    question: "4-5 qubits: what is left of packing when nothing fits together?"
+    expect:
+      - {who: [pack], metric: makespan, direction: same, through: {busiest_batches: same}}
+  - name: oversized
+    scenario: oversized
+    benchmark: ghz
+    reference: base
+    question: "6-7 qubits, every job is cut: who places the pieces best?"
+    expect:   # 12 pieces to spread, and the second piece of a job (1-2 qubits) shares a machine
+      - {who: [pack], metric: makespan, direction: better, through: {busiest_batches: down}}
+  # A. Number of jobs
+  - name: few_jobs
+    scenario: few_jobs
+    benchmark: ghz
+    reference: base
+    question: "3 jobs, no waiting: who uses the freedom to keep the fidelity?"
+    expect:
+      - {who: [pack], metric: makespan, direction: same, through: {busiest_batches: same}}
+      - {who: [BestFidelity, SEF, FDF], metric: makespan, direction: same, through: {busiest_batches: same}}   # n batches against n/m, whatever n
+  - name: many_jobs
+    scenario: many_jobs
+    benchmark: ghz
+    reference: base
+    question: "24 jobs, long queues: does packing gain from having more jobs to combine?"
+    expect:   # 6 jobs on 3 machines take 2 batches each with or without a few shared ones; 24 do not
+      - {who: [pack], metric: makespan, direction: better, through: {busiest_batches: down}}
+      - {who: [BestFidelity, SEF, FDF], metric: makespan, direction: same, through: {busiest_batches: same}}
+  # A. Machines
+  - name: uneven_quality
+    scenario: uneven_quality
+    benchmark: ghz
+    reference: base
+    question: "One good, one medium, one poor machine: what is avoiding the poor one worth?"
+    expect:
+      - {who: [BestFidelity, SEF, FidelityGNN, Ravi, Qonductor], metric: average_fidelity, direction: better, through: {used_error: down}}
+      - {who: [FDF], metric: average_fidelity, direction: worse, through: {used_error: up}}   # the fastest gates are the poor machine's
+  - name: uneven_sizes
+    scenario: uneven_sizes
+    benchmark: ghz
+    reference: narrow
+    question: "5, 7 and 27 qubits: who uses the large machine?"
+    expect:
+      - {who: [pack], metric: makespan, direction: better, through: {jobs_per_batch: up}}
+  - name: large
+    scenario: large
+    benchmark: ghz
+    reference: narrow
+    question: "27 qubits, the whole workload fits on one machine: what does packing gain and cost?"
+    expect:
+      - {who: [pack], metric: makespan, direction: better, through: {jobs_per_batch: up}}
+      - {who: [ParallelRoundRobin, QuCloudPlus], metric: average_fidelity, direction: worse, through: {crosstalk_exposure: up}}   # the two that share only large machines
+  - name: large_good
+    scenario: large_good
+    benchmark: ghz
+    reference: large
+    question: "Low-error machines: is packing cheaper in fidelity?"
+    expect:
+      - {who: [pack], metric: average_fidelity, direction: better, through: {used_error: down}}
+  - name: uneven_speed
+    scenario: uneven_speed
+    benchmark: ghz
+    reference: large_good
+    question: "One machine runs shots faster (100 instead of 250 us apart): who notices?"
+    expect:   # only a time estimate that includes the delay between shots can tell (estimators.processing_time)
+      - {who: [MILQ, Greedy, QOS, Ravi, Appel, DRLQ], metric: makespan, direction: better, through: {busiest_batches: up}}
+      - {who: [FFD, LPT, QCOEM], metric: makespan, direction: same, through: {busiest_batches: same}}
+  # A. Circuits. What the circuit changes for the algorithms that cut by choice is the number of
+  # CNOTs between the halves of a 2-5 qubit circuit: ghz 1, vqe_real_amp 3, randomcircuit 3 at
+  # 2 qubits and over the budget beyond, grover 1 at 2 qubits and over the budget beyond
+  - name: circuit_chain
+    scenario: base
+    benchmark: vqe_real_amp
+    reference: base
+    question: "Medium chain circuits: cuts just fit the budget"
+    expect:
+      - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {cutting_overhead: up}}
+  - name: circuit_dense   # qpeexact's cuts cost half to three times ghz's by width: no prediction for them
+    scenario: base
+    benchmark: qpeexact
+    reference: base
+    question: "All-to-all circuits: is the machine worth more with more gates?"
+    expect:
+      - {who: [BestFidelity, SEF, FidelityGNN, Qonductor], metric: average_fidelity, direction: better, through: {gates_per_job: up}}
+  - name: circuit_deep
+    scenario: base
+    benchmark: randomcircuit
+    reference: base
+    question: "Deep circuits: noise dominates, and only 2-qubit circuits can still be cut, dearly"
+    expect:
+      - {who: [BestFidelity, SEF, FidelityGNN, Qonductor], metric: average_fidelity, direction: better, through: {gates_per_job: up}}
+      - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {cutting_overhead: up}}
+  - name: circuit_very_deep
+    scenario: base
+    benchmark: grover
+    reference: base
+    question: "Very deep circuits: is there any fidelity left to save?"   # open: 2 qubits keep some, 5 none
+    expect:
+      - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: better, through: {cutting_overhead: down}}
+  # B. Crosstalk factor kappa (default 2): the schedules stay, the noise changes
+  - name: narrow_k1
+    scenario: narrow
+    benchmark: ghz
+    reference: narrow
+    factors: {execution.crosstalk_factor: 1.0}
+    question: "kappa 1 instead of 2, i.e. no crosstalk: who packs and still avoids the noise?"
+    expect:
+      - {who: [pack], metric: average_fidelity, direction: better, through: {crosstalk_exposure: same}}
+      - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {crosstalk_exposure: same}}
+  - name: narrow_k3
+    scenario: narrow
+    benchmark: ghz
+    reference: narrow
+    factors: {execution.crosstalk_factor: 3.0}
+    question: "kappa 3 instead of 2: who packs and still avoids the noise?"
+    expect:
+      - {who: [pack], metric: average_fidelity, direction: worse, through: {crosstalk_exposure: same}}
+      - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {crosstalk_exposure: same}}
+  - name: narrow_k5
+    scenario: narrow
+    benchmark: ghz
+    reference: narrow
+    factors: {execution.crosstalk_factor: 5.0}
+    question: "kappa 5 instead of 2: who packs and still avoids the noise?"
+    expect:
+      - {who: [pack], metric: average_fidelity, direction: worse, through: {crosstalk_exposure: same}}
+      - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {crosstalk_exposure: same}}
+  - name: large_k1
+    scenario: large
+    benchmark: ghz
+    reference: large
+    factors: {execution.crosstalk_factor: 1.0}
+    question: "kappa 1 instead of 2, i.e. no crosstalk: who packs and still avoids the noise?"
+    expect:
+      - {who: [pack], metric: average_fidelity, direction: better, through: {crosstalk_exposure: same}}
+      - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {crosstalk_exposure: same}}
+  - name: large_k3
+    scenario: large
+    benchmark: ghz
+    reference: large
+    factors: {execution.crosstalk_factor: 3.0}
+    question: "kappa 3 instead of 2: who packs and still avoids the noise?"
+    expect:
+      - {who: [pack], metric: average_fidelity, direction: worse, through: {crosstalk_exposure: same}}
+      - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {crosstalk_exposure: same}}
+  - name: crosstalk
+    scenario: large
+    benchmark: ghz
+    reference: large
+    factors: {execution.crosstalk_factor: 5.0}
+    question: "kappa 5 instead of 2: who packs and still avoids the noise?"
+    expect:
+      - {who: [pack], metric: average_fidelity, direction: worse, through: {crosstalk_exposure: same}}
+      - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {crosstalk_exposure: same}}
+  # C. Engine policies. FitCut finds its own (wire) cuts, so the settings of `cutting` pass it by
+  - name: many_jobs_backfill
+    scenario: many_jobs
+    benchmark: ghz
+    reference: many_jobs
+    factors: {execution.queue_policy: backfill}
+    question: "Jobs may overtake a blocked one: whom does it help?"
+    expect:
+      - {who: [Vanilla, CutAndShoot, CutOnly, ShotwiseOnly], metric: makespan, direction: better, through: {jobs_per_batch: up}}
+      - {who: [FFD, LPT, MILQ, QGroup], metric: makespan, direction: same, through: {jobs_per_batch: same}}
+  - name: oversized_half
+    scenario: oversized
+    benchmark: ghz
+    reference: oversized
+    factors: {scheduling.cutting_policy: half}
+    question: "A chain cut in halves: one gate either way, but no two halves fit on a machine"
+    expect:
+      - {who: [LPT, Greedy, RoundRobin, BestFidelity, SEF, FDF], metric: makespan, direction: same, through: {cutting_overhead: same}}
+      - {who: [pack], metric: makespan, direction: worse, through: {jobs_per_batch: down}}
+  - name: oversized_wire
+    scenario: oversized
+    benchmark: ghz
+    reference: oversized
+    factors: {scheduling.cut_type: wire}
+    question: "Wire cuts: 8 subexperiments a cut instead of 6"
+    expect:
+      - {who: [all], metric: makespan, direction: worse, through: {cutting_overhead: up}}
+  - name: oversized_half_wire
+    scenario: oversized
+    benchmark: ghz
+    reference: oversized_half
+    factors: {scheduling.cutting_policy: half, scheduling.cut_type: wire}
+    question: "The same in halves"
+    expect:
+      - {who: [all], metric: makespan, direction: worse, through: {cutting_overhead: up}}
+  - name: oversized_dj
+    scenario: oversized
+    benchmark: dj
+    reference: oversized
+    question: "A star instead of a chain: every gate between the parts is cut"
+    expect:   # packed as before, but a batch lasts as long as its longest piece: 6 subexperiments or 36
+      - {who: [pack], metric: makespan, direction: worse, through: {jobs_per_batch: same}}
+  - name: oversized_dj_half
+    scenario: oversized
+    benchmark: dj
+    reference: oversized_dj
+    factors: {scheduling.cutting_policy: half}
+    question: "A star cut in halves: three gates instead of one or two"
+    expect:
+      - {who: [all], metric: makespan, direction: worse, through: {cutting_overhead: up}}
+  - name: oversized_dj_wire
+    scenario: oversized
+    benchmark: dj
+    reference: oversized_dj
+    factors: {scheduling.cut_type: wire}
+    question: "One wire of the star's centre instead of several gates"
+    expect:
+      - {who: [all], metric: makespan, direction: better, through: {cutting_overhead: down}}
+  - name: oversized_dj_half_wire
+    scenario: oversized
+    benchmark: dj
+    reference: oversized_dj_half
+    factors: {scheduling.cutting_policy: half, scheduling.cut_type: wire}
+    question: "The same against gate cuts in halves"
+    expect:
+      - {who: [all], metric: makespan, direction: better, through: {cutting_overhead: down}}

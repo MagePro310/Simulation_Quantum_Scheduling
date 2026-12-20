@@ -1,8 +1,9 @@
-"""The experiment matrix (`experiments/matrix.yaml`): loading it and building one workload's config.
+"""The experiment matrix (`experiments/generate.yaml`): loading it and building one workload's config.
 
-`experiments/run/run_experiments.py` expands the matrix into runs and the training workloads
-(`algorithms/learned/ml/workloads.py`) draw workloads from it; both build each config
-with `workload_config` here, so a training workload is built exactly like a run.
+`experiments/run/run_experiments.py` expands the matrix into runs. The training workloads
+(`algorithms/learned/ml/workloads.py`) come from `experiments/train/workloads.yaml`, which has the
+same sections; both build each config with `workload_config` here, so a training workload is
+built exactly like a run.
 """
 
 from __future__ import annotations
@@ -19,18 +20,33 @@ _CAPACITY_CACHE: dict[str, int] = {}
 
 
 def load_matrix(path: str | Path = MATRIX_PATH) -> dict:
-    """The experiment matrix (`experiments/matrix.yaml`) as a dict."""
+    """An experiment matrix (default: `experiments/generate.yaml`) as a dict."""
     with open(path, encoding="utf-8") as handle:
         return yaml.safe_load(handle)
 
 
-def matrix_algorithms(matrix: dict) -> list[str]:
-    """Every algorithm of the matrix: its algorithm_groups joined, in order."""
-    return [name for members in matrix["algorithm_groups"].values() for name in members]
+def base_suite(matrix: dict, suite: str) -> str:
+    """The suite whose sweeps `suite` runs: itself, or the one it `extends`."""
+    entry = matrix["suites"][suite]
+    return suite if isinstance(entry, list) else base_suite(matrix, entry["extends"])
+
+
+def suite_sweeps(matrix: dict, suite: str) -> list[dict]:
+    """The sweeps of a suite, on its own seeds."""
+    return on_suite_seeds(matrix, suite, matrix["suites"][base_suite(matrix, suite)])
+
+
+def on_suite_seeds(matrix: dict, suite: str, sweeps: list[dict]) -> list[dict]:
+    """`sweeps` on the seeds of a suite that `extends` another; unchanged for any other suite.
+
+    Also for the experiments of analysis.yaml, which are written for the suite extended.
+    """
+    entry = matrix["suites"][suite]
+    return sweeps if isinstance(entry, list) else [{**sweep, "seeds": entry["seeds"]} for sweep in sweeps]
 
 
 def parse_seeds(spec: int | str | list[int]) -> list[int]:
-    """A suite's `seeds`: a list, one integer, or a range written "1-30"."""
+    """A sweep's `seeds`: a list, one integer, or a range written "1-30"."""
     if isinstance(spec, list):
         return [int(s) for s in spec]
     if isinstance(spec, int):

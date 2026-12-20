@@ -4,12 +4,14 @@ import sys
 from collections import Counter
 
 import pytest
+import yaml
 
 from qsched.matrix import load_matrix
-from qsched.paths import EXPERIMENTS_DIR
+from qsched.paths import ANALYSIS_PATH, EXPERIMENTS_DIR
 
 sys.path.insert(0, str(EXPERIMENTS_DIR / "run"))  # the run scripts import each other by module name
 import collect
+import estimate_time
 import run_experiments
 import run_store
 
@@ -17,9 +19,15 @@ CONFIG = {"workload": {"benchmark": "ghz", "generator": {"num_jobs": 2, "min_qub
           "machines": ["FakeBelemV2"], "execution": {"seed": 1}}
 
 
+def _analysis():
+    return yaml.safe_load(ANALYSIS_PATH.read_text(encoding="utf-8"))
+
+
 @pytest.fixture(scope="module")
 def full():
-    return run_experiments.expand(load_matrix(), "full")
+    """Every run of the experiments, as collect.py reads them."""
+    matrix = load_matrix()
+    return run_experiments.expand(matrix, "full", collect.experiments_of(_analysis(), matrix, "full"))
 
 
 def _with(section, **settings):
@@ -57,16 +65,22 @@ def test_whatever_changes_a_result_is_another_run():
     assert len(keys) == len(changed) + 1
 
 
-def test_the_full_suite_simulates_the_default_setting_of_its_sweeps_once(full):
-    shared = {key for key, uses in Counter(run["run_key"] for run in full).items() if uses == 3}
-    assert len(shared) == 60 * 32  # S2 x {ghz, dj} x 30 seeds, in rq1_rq2_rq4, rq2_crosstalk and rq5_policies
-    assert len(run_store.unique_runs(full)) == len(full) - 2 * len(shared)
+def test_the_experiments_read_exactly_the_runs_the_full_suite_generates(full):
+    generated = run_experiments.expand(load_matrix(), "full")
+    assert {run["run_key"] for run in generated} == {run["run_key"] for run in full}
+    assert len(run_store.unique_runs(generated)) == 45440
+
+
+def test_experiments_share_the_runs_at_the_default_settings(full):
+    uses = Counter(run["run_key"] for run in full)
+    thrice = {key for key, n in uses.items() if n == 3}
+    assert len(thrice) == 2 * 20 * 32  # mixed x {ghz, grover} x 20 seeds: composite, transpiler and one more
     assert len({run["run_id"] for run in full}) == len(full)
 
 
-def test_the_two_cut_budgets_share_no_run(full):
-    cnot4 = run_experiments.expand(load_matrix(EXPERIMENTS_DIR / "matrix_cnot4.yaml"), "full")
-    assert not {run["run_key"] for run in full} & {run["run_key"] for run in cnot4}
+@pytest.mark.parametrize(("suite", "runs"), [("smoke", 64), ("check", 2304), ("latency", 800)])
+def test_the_size_of_the_other_suites(suite, runs):
+    assert len(run_store.unique_runs(run_experiments.expand(load_matrix(), suite))) == runs
 
 
 def test_only_missing_and_failed_runs_are_pending_each_once():
@@ -96,11 +110,11 @@ def test_the_store_keeps_the_last_attempt_and_admits_one_writer(tmp_path):
 
 
 def test_collect_gives_a_shared_result_to_every_experiment_with_its_own_coordinates(full):
-    key = next(key for key, uses in Counter(run["run_key"] for run in full).items() if uses == 3)
+    key = next(run["run_key"] for run in full if run["run_id"].startswith("transpiler__mixed__ghz__optimization_level-1__"))
     runs = [run for run in full if run["run_key"] == key]
     missing = next(run for run in full if run["run_key"] != key)
     rows = collect.collect([*runs, missing], {key: _result(key, makespan="1.5", seed="0")})
-    assert [row["experiment"] for row in rows] == ["rq1_rq2_rq4", "rq2_crosstalk", "rq5_policies"]
+    assert [row["experiment"] for row in rows] == ["composite", "transpiler", "crosstalk_mixed"]
     assert {row["makespan"] for row in rows} == {"1.5"}
     assert len({(row["run_id"], row["factors"]) for row in rows}) == 3
     assert {row["seed"] for row in rows} == {runs[0]["coordinates"]["seed"]}  # also for a run without a result
@@ -115,4 +129,78 @@ def test_collect_refuses_to_mix_commits_unless_told(tmp_path, monkeypatch, flags
     monkeypatch.setattr(sys, "argv", ["collect.py", "--suite", "smoke", "--store", str(store.root),
                                       "--out", str(out), *flags])
     assert collect.main() == exit_code
-    assert (out / "runs.csv").exists() == (out / "matrix.yaml").exists() == (exit_code == 0)
+    assert (out / "runs.csv").exists() == (out / "study.yaml").exists() == (exit_code == 0)
+
+
+def test_every_algorithm_is_in_one_group():
+    matrix, analysis = load_matrix(), _analysis()
+    collect.check_analysis(analysis, matrix)
+    with pytest.raises(ValueError, match="LPT"):
+        collect.check_analysis({**analysis, "algorithm_groups": {**analysis["algorithm_groups"], "twice": ["LPT"]}}, matrix)
+    with pytest.raises(ValueError, match="Nobody"):
+        collect.check_analysis({**analysis, "extra_groups": {"new": ["Nobody"]}}, matrix)
+
+
+def test_a_suite_is_read_by_the_experiments_of_the_one_it_extends_or_by_its_own_sweeps():
+    matrix, analysis = load_matrix(), _analysis()
+    read = collect.experiments_of(analysis, matrix, "check")
+    assert [e["name"] for e in read] == [e["name"] for e in analysis["experiments"]["full"]]
+    assert {tuple(e["seeds"]) for e in read} == {(1001,)}
+    assert collect.experiments_of(analysis, matrix, "latency") == matrix["suites"]["latency"]
+
+
+def test_collect_tells_the_analysis_what_the_rows_are(tmp_path, monkeypatch):
+    store = run_store.RunStore(tmp_path / "store")
+    matrix = load_matrix()
+    composite = next(r for r in run_experiments.expand(matrix, "check") if r["coordinates"]["experiment"] == "composite")
+    store.append(_result(composite["run_key"]))
+    argv = ["collect.py", "--suite", "check", "--store", str(store.root), "--out", str(tmp_path)]
+    monkeypatch.setattr(sys, "argv", [*argv, "--experiment", "composite"])
+    assert collect.main() == 0
+    study = yaml.safe_load((tmp_path / "study.yaml").read_text(encoding="utf-8"))
+    assert [e["name"] for e in study["experiments"]] == ["composite"]
+    assert study["defaults"] == matrix["defaults"] and study["machine_sets"] == matrix["machine_sets"]
+    assert study["planned_pairs"] == _analysis()["planned_pairs"]
+
+
+def test_collect_refuses_an_experiment_no_sweep_generates(tmp_path, monkeypatch, capsys):
+    unknown = {"name": "new", "scenarios": ["base"], "benchmarks": ["ghz"], "seeds": [999]}
+    monkeypatch.setattr(collect, "experiments_of", lambda *_: [unknown])
+    monkeypatch.setattr(sys, "argv", ["collect.py", "--suite", "smoke", "--store", str(tmp_path), "--out", str(tmp_path)])
+    with pytest.raises(SystemExit):
+        collect.main()
+    assert "no sweep of suite smoke generates 32 of these runs" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- estimate_time.py
+
+def _check_rows(run_ids, seconds=10.0, status="SUCCESS", commit="abc"):
+    return {r: {"process_status": status, "git_commit": commit, "wall_time_s": str(seconds)} for r in run_ids}
+
+
+def test_another_suite_costs_its_check_runs_times_its_seeds():
+    matrix = load_matrix()
+    check, latency = ([r["run_id"] for r in run_experiments.expand(matrix, s)] for s in ("check", "latency"))
+    assert estimate_time.suite_seconds(_check_rows(check), latency) == (800 * 10.0, 0)  # scaling's cells
+    rows = {r: row for r, row in _check_rows(check).items() if not r.endswith("n4_medium5__ghz__base__s1001__FFD")}
+    assert estimate_time.suite_seconds(rows, latency)[1] == 5  # one cell unmeasured, 5 seeds
+
+
+def test_the_gate_opens_only_for_a_complete_clean_check_with_the_same_code():
+    runs = ["e__S__ghz__base__s1__A", "e__S__ghz__base__s1__B"]
+
+    def problems(rows, commit="abc", same=lambda old, new: old == new):
+        return estimate_time.gate_problems(rows, runs, commit, same)
+
+    assert problems(_check_rows(runs)) == []
+    assert "other code" in problems(_check_rows(runs), "new")[0]
+    assert problems(_check_rows(runs), "new", lambda *_: True) == []  # e.g. only analysis.yaml changed
+    assert "1 of 2 check runs not run" in problems(_check_rows(runs[:1]))[0]
+    failed = {**_check_rows(runs[:1]), **_check_rows(runs[1:], status="FAILED", commit="")}
+    assert "1 of 2 check runs failed" in problems(failed)[0]
+
+
+def test_uncommitted_code_never_passes_for_the_same():
+    assert estimate_time.same_results("abc", "abc")
+    assert not estimate_time.same_results("abc-dirty", "abc")
+    assert not estimate_time.same_results("no-such-commit", "abc")

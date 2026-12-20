@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Compute the runs a suite of experiments/matrix.yaml needs and add them to the run store.
+"""Simulate the runs of a suite of generate.yaml and add them to the run store.
 
 Each run (one algorithm on one generated workload) gets its own SimulationConfig
 file and its own process, with a hard timeout. Results go to the run store (run_store.py,
-default experiments/results/store/), where a run is kept once however many experiments
-and suites use it. Only runs the store does not have are computed, so re-running the same
-command resumes (FAILED runs are retried unless --no-retry). collect.py then writes the
-suite's runs.csv for the analysis.
+default experiments/results/store/), where a run is kept once however many sweeps, suites
+and experiments use it. Only runs the store does not have are computed, so re-running the same
+command resumes (FAILED runs are retried unless --no-retry). collect.py then picks
+the runs of each experiment of analysis.yaml out of the store.
 
 By default (--workers 1) runs execute one after another: a run finishes and its row is
 in the store before the next one starts, so schedule_latency is measured with nothing else
@@ -14,8 +14,8 @@ of the suite running. --workers N runs N at once: faster, and the simulated outc
 the same, but the wall-clock timings are inflated by the shared CPU.
 
     python experiments/run/run_experiments.py --suite smoke
-    python experiments/run/run_experiments.py --suite local --workers 4
-    python experiments/run/run_experiments.py --suite full --workers 32 --experiment rq3_scaling
+    python experiments/run/run_experiments.py --suite check --workers 4
+    python experiments/run/run_experiments.py --suite full --workers 32 --sweep scaling
     python experiments/run/run_experiments.py --suite full --dry-run
     python experiments/run/collect.py --suite full
 """
@@ -44,8 +44,8 @@ import yaml
 from run_store import RunStore, run_key, succeeded, unique_runs
 
 from qsched.cli.batch import build_result_row
-from qsched.matrix import load_matrix, matrix_algorithms, parse_seeds, qubit_bounds, workload_config
-from qsched.paths import EXPERIMENTS_DIR, MATRIX_PATH, PROJECT_ROOT, RUN_STORE_DIR
+from qsched.matrix import load_matrix, parse_seeds, qubit_bounds, suite_sweeps, workload_config
+from qsched.paths import EXPERIMENTS_DIR, PROJECT_ROOT, RUN_STORE_DIR
 from qsched.utils.provenance import git_commit
 
 
@@ -61,66 +61,38 @@ def _slug(value: Any) -> str:
     return re.sub(r"[^A-Za-z0-9.]+", "-", str(value)).strip("-")
 
 
-def _scenarios(experiment: dict, matrix: dict) -> list[tuple[str, dict]]:
-    if "grid" in experiment:
-        grid = experiment["grid"]
+def _scenarios(sweep: dict, matrix: dict) -> list[tuple[str, dict]]:
+    if "grid" in sweep:
+        grid = sweep["grid"]
         return [
             (f"n{n}_{m}", {"num_jobs": n, "machines": m, "qubits": grid["qubits"]})
             for n, m in itertools.product(grid["num_jobs"], grid["machines"])
         ]
-    return [(name, matrix["scenarios"][name]) for name in experiment["scenarios"]]
+    return [(name, matrix["scenarios"][name]) for name in sweep["scenarios"]]
 
 
-def check_groups(matrix: dict) -> None:
-    """Each algorithm in one algorithm_group only (summarize.py ranks by group).
+def expand(matrix: dict, suite: str, sweeps: list[dict] | None = None) -> list[dict]:
+    """Every run of `sweeps` (default: the suite's), as {run_id, run_key, config, algorithm, coordinates}.
 
-    The groups together are the matrix's algorithms. analysis.extra_groups may overlap
-    them, but needs new names and known members.
+    collect.py passes analysis.yaml's experiments, which are written like sweeps. The run_id
+    names the run within its sweep or experiment; runs that compute the same thing share a
+    run_key.
     """
-    groups = matrix.get("algorithm_groups") or {}
-    if not groups:
-        raise ValueError("the matrix needs algorithm_groups: together they list the algorithms to run")
-    listed = matrix_algorithms(matrix)
-    duplicates = sorted({a for a in listed if listed.count(a) > 1})
-    if duplicates:
-        raise ValueError(f"an algorithm may be in one algorithm_group only: in several groups {duplicates}")
-    extra_groups = (matrix.get("analysis") or {}).get("extra_groups") or {}
-    clashes = sorted(set(extra_groups) & (set(groups) | {"all"}))
-    unknown = sorted({
-        m for members in extra_groups.values() for m in members
-        if m not in groups and m not in listed
-    })
-    if clashes or unknown:
-        raise ValueError(
-            f"analysis.extra_groups: names already used {clashes}, "
-            f"members that are neither a group nor an algorithm {unknown}"
-        )
-
-
-def expand(matrix: dict, suite: str, only: set[str] | None = None) -> list[dict]:
-    """Every run of a suite, as {run_id, run_key, config, algorithm, coordinates}.
-
-    The run_id names the run within its experiment; runs of different experiments that
-    compute the same thing share a run_key.
-    """
-    defaults = matrix["defaults"]
     runs = []
-    for experiment in matrix["suites"][suite]:
-        if only and experiment["name"] not in only:
-            continue
-        algorithms = experiment.get("algorithms", matrix_algorithms(matrix))
-        vary = experiment.get("vary", {})
+    for sweep in suite_sweeps(matrix, suite) if sweeps is None else sweeps:
+        algorithms = sweep.get("algorithms", matrix["algorithms"])
+        vary = sweep.get("vary", {})
         factor_names = list(vary)
-        for scenario_name, scenario in _scenarios(experiment, matrix):
+        for scenario_name, scenario in _scenarios(sweep, matrix):
             machine_set = scenario["machines"]
             machines = matrix["machine_sets"][machine_set]
-            for benchmark in experiment["benchmarks"]:
+            for benchmark in sweep["benchmarks"]:
                 low, high = qubit_bounds(scenario, benchmark, matrix)
                 for values in itertools.product(*(vary[name] for name in factor_names)) or [()]:
                     factors = dict(zip(factor_names, values, strict=True))
-                    for seed in parse_seeds(experiment["seeds"]):
+                    for seed in parse_seeds(sweep["seeds"]):
                         config = workload_config(scenario, benchmark, seed, matrix)
-                        config["execution"]["timeout"] = defaults["timeout"]
+                        config["execution"]["timeout"] = matrix["defaults"]["timeout"]
                         for path, value in factors.items():
                             _set_path(config, path, value)
                         factor_tag = "_".join(f"{p.split('.')[-1]}-{_slug(v)}" for p, v in factors.items()) or "base"
@@ -128,7 +100,7 @@ def expand(matrix: dict, suite: str, only: set[str] | None = None) -> list[dict]
                             run_config = copy.deepcopy(config)
                             run_config["batch"]["algorithms"] = [algorithm]
                             run_id = "__".join([
-                                experiment["name"], scenario_name, benchmark, factor_tag, f"s{seed}", algorithm,
+                                sweep["name"], scenario_name, benchmark, factor_tag, f"s{seed}", algorithm,
                             ])
                             runs.append({
                                 "run_id": run_id,
@@ -137,7 +109,7 @@ def expand(matrix: dict, suite: str, only: set[str] | None = None) -> list[dict]
                                 "config": run_config,
                                 "coordinates": {
                                     "suite": suite,
-                                    "experiment": experiment["name"],
+                                    "experiment": sweep["name"],
                                     "scenario": scenario_name,
                                     "benchmark": benchmark,
                                     "num_jobs": scenario["num_jobs"],
@@ -258,10 +230,10 @@ def _outcome(row: dict) -> str:
 class Progress:
     """Console progress of a suite: a line per finished run, a periodic heartbeat, a final summary.
 
-    A run that several experiments share counts for the first of them.
+    A run that several sweeps share counts for the first of them.
 
     Worker threads call `run_started`; the main thread calls `run_finished`; the heartbeat
-    thread prints every `heartbeat` seconds, so a long stretch without finished runs (S4 DJ
+    thread prints every `heartbeat` seconds, so a long stretch without finished runs (mixed_cut dj
     runs can take minutes each) still shows that the suite is alive and what it is running.
     """
 
@@ -275,10 +247,10 @@ class Progress:
         self.finished_at: deque[float] = deque()
         self.done = 0
         self.failed = 0
-        self.experiment_total = Counter(run["coordinates"]["experiment"] for run in pending)
-        self.experiment_done: Counter[str] = Counter()
-        self.experiment_failed: Counter[str] = Counter()
-        self.experiment_began: dict[str, float] = {}
+        self.sweep_total = Counter(run["coordinates"]["experiment"] for run in pending)
+        self.sweep_done: Counter[str] = Counter()
+        self.sweep_failed: Counter[str] = Counter()
+        self.sweep_began: dict[str, float] = {}
         self.failure_reasons: Counter[tuple[str, str]] = Counter()
         self.slowest: list[tuple[float, str]] = []
         self._stop = threading.Event()
@@ -294,23 +266,23 @@ class Progress:
             self._thread.join()
 
     def run_started(self, run: dict) -> None:
-        experiment = run["coordinates"]["experiment"]
+        sweep = run["coordinates"]["experiment"]
         with self.lock:
             now = time.monotonic()
             self.running[run["run_id"]] = now
-            self.experiment_began.setdefault(experiment, now)
+            self.sweep_began.setdefault(sweep, now)
 
     def run_finished(self, run: dict, row: dict) -> None:
-        experiment = run["coordinates"]["experiment"]
+        sweep = run["coordinates"]["experiment"]
         ok = row["process_status"] == "SUCCESS"
         with self.lock:
             self.running.pop(run["run_id"], None)
             self.finished_at.append(time.monotonic())
             self.done += 1
-            self.experiment_done[experiment] += 1
+            self.sweep_done[sweep] += 1
             if not ok:
                 self.failed += 1
-                self.experiment_failed[experiment] += 1
+                self.sweep_failed[sweep] += 1
                 self.failure_reasons[(run["algorithm"], str(row["error_message"]).split(";")[0])] += 1
             self.slowest = sorted([*self.slowest, (row["wall_time_s"], run["run_id"])], reverse=True)[:5]
             print(
@@ -319,15 +291,15 @@ class Progress:
                 f"{run['run_id']}  | {_outcome(row)}",
                 flush=True,
             )
-            if self.experiment_done[experiment] == self.experiment_total[experiment]:
-                self._print_experiment_done(experiment)
+            if self.sweep_done[sweep] == self.sweep_total[sweep]:
+                self._print_sweep_done(sweep)
 
-    def _print_experiment_done(self, experiment: str) -> None:
-        wall = time.monotonic() - self.experiment_began.get(experiment, self.began)
-        failed = self.experiment_failed[experiment]
+    def _print_sweep_done(self, sweep: str) -> None:
+        wall = time.monotonic() - self.sweep_began.get(sweep, self.began)
+        failed = self.sweep_failed[sweep]
         print(
-            f"==== {datetime.now():%F %T} experiment {experiment} finished: "
-            f"{self.experiment_total[experiment] - failed} succeeded, {failed} failed, wall {_clock(wall)}",
+            f"==== {datetime.now():%F %T} sweep {sweep} finished: "
+            f"{self.sweep_total[sweep] - failed} succeeded, {failed} failed, wall {_clock(wall)}",
             flush=True,
         )
 
@@ -362,15 +334,15 @@ class Progress:
         """Print one heartbeat block."""
         with self.lock:
             now = time.monotonic()
-            per_experiment = " | ".join(
-                f"{name} {self.experiment_done[name]}/{count}" for name, count in self.experiment_total.items()
+            per_sweep = " | ".join(
+                f"{name} {self.sweep_done[name]}/{count}" for name, count in self.sweep_total.items()
             )
             lines = [
                 f"---- {datetime.now():%F %T} heartbeat: {self.done}/{self.total} done "
                 f"({100 * self.done / max(self.total, 1):.1f}%), {self.failed} failed, "
                 f"{len(self.running)} in progress, elapsed {_clock(now - self.began)}",
                 f"     {self._eta(now)}",
-                f"     experiments: {per_experiment}",
+                f"     sweeps: {per_sweep}",
                 f"     longest in progress: {self._longest_running(now)}",
                 f"     host: {_host_status()}",
             ]
@@ -437,23 +409,26 @@ def _compute(pending: list[dict], store: RunStore, timeout: int, args: argparse.
 # ----------------------------------------------------------------------
 
 def add_selection_arguments(parser: argparse.ArgumentParser) -> None:
-    """The arguments that name a suite's runs and the store (shared with collect.py)."""
-    parser.add_argument("--suite", required=True, help="smoke | local | full (suites in matrix.yaml)")
-    parser.add_argument("--experiment", action="append", help="only this experiment (repeatable)")
-    parser.add_argument("--matrix", type=Path, default=MATRIX_PATH)
+    """The arguments that name a suite and the store (shared with collect.py)."""
+    parser.add_argument("--suite", required=True, help="smoke | check | full | latency (suites in generate.yaml)")
     parser.add_argument("--store", type=Path, default=RUN_STORE_DIR, help="default: experiments/results/store")
 
 
-def selected_runs(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[dict, list[dict]]:
-    """(matrix, the runs `add_selection_arguments`'s arguments name); exits on a bad matrix or suite."""
-    matrix = load_matrix(args.matrix)
-    try:
-        check_groups(matrix)
-    except ValueError as error:
-        parser.error(str(error))
+def load_suite(parser: argparse.ArgumentParser, args: argparse.Namespace) -> dict:
+    """The experiment matrix; exits if it has no `--suite`."""
+    matrix = load_matrix()
     if args.suite not in matrix["suites"]:
         parser.error(f"unknown suite {args.suite!r}; choose from {sorted(matrix['suites'])}")
-    return matrix, expand(matrix, args.suite, set(args.experiment) if args.experiment else None)
+    return matrix
+
+
+def choose(parser: argparse.ArgumentParser, sweeps: list[dict], names: list[str] | None) -> list[dict]:
+    """The sweeps (or experiments) with these names, all if None; exits on an unknown name."""
+    known = [sweep["name"] for sweep in sweeps]
+    unknown = sorted(set(names or []) - set(known))
+    if unknown:
+        parser.error(f"unknown {', '.join(unknown)}; choose from {', '.join(known)}")
+    return [sweep for sweep in sweeps if names is None or sweep["name"] in names]
 
 
 def pending_runs(
@@ -484,9 +459,9 @@ def pending_runs(
 
 
 def _print_plan(args: argparse.Namespace, runs: list[dict], pending: list[dict], timeout: int, commit: str) -> None:
-    by_experiment = Counter(run["coordinates"]["experiment"] for run in runs)
+    by_sweep = Counter(run["coordinates"]["experiment"] for run in runs)
     unique = len(unique_runs(runs))
-    print(f"Suite {args.suite}: {len(runs)} runs ({', '.join(f'{k}: {v}' for k, v in by_experiment.items())})")
+    print(f"Suite {args.suite}: {len(runs)} runs ({', '.join(f'{k}: {v}' for k, v in by_sweep.items())})")
     print(f"Different runs: {unique}; in the store: {unique - len(pending)}; to run: {len(pending)}; "
           f"workers: {args.workers}; timeout: {timeout}s")
     print(f"Store: {args.store}")
@@ -502,12 +477,13 @@ def _print_plan(args: argparse.Namespace, runs: list[dict], pending: list[dict],
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_selection_arguments(parser)
+    parser.add_argument("--sweep", action="append", help="only this sweep of the suite (repeatable)")
     parser.add_argument(
         "--workers", type=int, default=1,
         help="runs in parallel, one process each (default 1: one run at a time, each written to the store "
              "before the next starts; needed for comparable schedule_latency)",
     )
-    parser.add_argument("--timeout", type=int, default=None, help="seconds per run (default from matrix)")
+    parser.add_argument("--timeout", type=int, default=None, help="seconds per run (default from generate.yaml)")
     parser.add_argument("--gantt", action="store_true", help="keep a Gantt chart per run")
     parser.add_argument("--no-retry", action="store_true", help="do not retry runs that FAILED before")
     parser.add_argument(
@@ -521,7 +497,8 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    matrix, runs = selected_runs(parser, args)
+    matrix = load_suite(parser, args)
+    runs = expand(matrix, args.suite, choose(parser, suite_sweeps(matrix, args.suite), args.sweep))
     store = RunStore(args.store)
     timeout = args.timeout or int(matrix["defaults"]["timeout"])
     commit = git_commit()

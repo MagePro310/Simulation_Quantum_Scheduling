@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 from analysis_stats import (
     SCALING_METRICS,
+    by_size,
     cliques,
     compute_scaling_stats,
     group_of,
@@ -363,7 +364,7 @@ def run_scaling(rows: list[dict], order: list[str], out: Path, figures: bool = T
         return records, slopes
 
     cmap = LinearSegmentedColormap.from_list("sequential", SEQUENTIAL)
-    machine_sets = sorted({r["machine_set"] for r in records}, key=lambda m: (len(m), m))
+    machine_sets = by_size(records)
     sizes = sorted({r["num_jobs"] for r in records})
     algorithms = [a for a in order if any(r["algorithm"] == a for r in records)]
     lookup = {(r["machine_set"], r["num_jobs"], r["algorithm"]): r for r in records}

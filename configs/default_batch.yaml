@@ -43,6 +43,6 @@ execution:
 batch:
   # algorithms: [FFD, LPT, QGroup]   # which algorithms qsched-batch runs; left out, the 18
   #                                   # core ones of simulation_config.py's DEFAULT_ALGORITHMS
-  #                                   # (all 32: `qsched-run --list`, experiments/matrix.yaml)
+  #                                   # (all 32: `qsched-run --list`)
   auto_compare: true        # Automatically generate Markdown report and comparison charts
   output_dir: "results"     # Output directory for results CSV, charts, and report

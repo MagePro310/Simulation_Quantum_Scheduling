@@ -5,19 +5,18 @@ Writes next to the CSV:
 - summary.csv: per experiment x scenario x benchmark x factors x algorithm, the number
   of seeds and mean, standard deviation and 95% confidence half-width of each metric,
   plus the success rate (succeeded jobs / submitted jobs).
-- ranks.csv: per algorithm group (matrix.yaml's algorithm_groups and analysis.extra_groups,
-  plus "all"), block
+- ranks.csv: per algorithm group (analysis.yaml's algorithm_groups and extra_groups, plus
+  "all"), block
   (experiment x scenario x benchmark x factors) and metric, the Friedman test across the
   group's algorithms over the seeds every one of them completed, and each algorithm's
   average rank (1 = best), as used for critical-difference diagrams.
 - group_ranks.csv: per group and metric, each algorithm's rank averaged over the blocks
   (the combined table), with the number of blocks.
 
-Groups come from the matrix.yaml collect.py copied next to the CSV, or from
-experiments/matrix.yaml if that copy has none (--matrix overrides both).
+Groups come from the study.yaml collect.py wrote next to the CSV.
 
 Runs that rank last. No ranking may favour an algorithm for not finishing:
-- Timed out: the run outlasted the matrix's timeout, so it has no metric at all.
+- Timed out: the run outlasted its suite's timeout, so it has no metric at all.
   load() keeps it (other failed runs are left out: a crash is a bug to fix and rerun,
   not a property of the algorithm) and the rankings place it last on every metric.
 - Incomplete: the run finished but its schedule lost a job (failed or blocked; rejected
@@ -47,7 +46,7 @@ import numpy as np
 import yaml
 from scipy import stats
 
-from qsched.paths import MATRIX_PATH
+csv.field_size_limit(sys.maxsize)  # batches_json can pass the default limit of 131 072 characters
 
 # metric -> True if lower is better
 METRICS = {
@@ -170,14 +169,19 @@ def summarize(rows: list[dict]) -> list[dict]:
     return out
 
 
-def load_groups(path: Path | None, *, extra: bool = False) -> dict[str, list[str]]:
-    """algorithm_groups of a matrix (a partition); with extra, analysis.extra_groups after them."""
-    if path is None or not path.is_file():
-        return {}
-    matrix = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    groups = dict(matrix.get("algorithm_groups") or {})
+def load_study(csv_path: Path) -> dict:
+    """The study.yaml collect.py wrote next to runs.csv; exits if it is missing."""
+    path = csv_path.parent / "study.yaml"
+    if not path.is_file():
+        sys.exit(f"ERROR: no {path}: write runs.csv with experiments/run/collect.py")
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def groups_of(study: dict, *, extra: bool = False) -> dict[str, list[str]]:
+    """The study's algorithm_groups (a partition); with extra, its extra_groups after them."""
+    groups = dict(study["algorithm_groups"])
     if extra:
-        groups.update(expand_extra_groups(groups, (matrix.get("analysis") or {}).get("extra_groups")))
+        groups.update(expand_extra_groups(groups, study.get("extra_groups")))
     return groups
 
 
@@ -190,13 +194,6 @@ def expand_extra_groups(groups: dict[str, list[str]], extra: dict | None) -> dic
             algorithms += [a for a in groups.get(member, [member]) if a not in algorithms]
         out[name] = algorithms
     return out
-
-
-def groups_for(csv_path: Path, override: Path | None, *, extra: bool = False) -> dict[str, list[str]]:
-    """Groups of the matrix the runs used (the copy next to the CSV), else experiments/matrix.yaml."""
-    if override:
-        return load_groups(override, extra=extra)
-    return load_groups(csv_path.parent / "matrix.yaml", extra=extra) or load_groups(MATRIX_PATH, extra=extra)
 
 
 def rank(rows: list[dict], groups: dict[str, list[str]] | None = None) -> list[dict]:
@@ -274,17 +271,13 @@ def write_csv(path: Path, records: list[dict]) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("csv", type=Path)
-    parser.add_argument("--matrix", type=Path, default=None,
-                        help="matrix.yaml with algorithm_groups and analysis.extra_groups "
-                             "(default: the copy next to the CSV, else experiments/)")
     args = parser.parse_args()
 
     rows = load(args.csv)
     if not rows:
         print("No successful runs in", args.csv)
         return 1
-    # the matrix the runs used (collect.py copies it), else the current one
-    groups = groups_for(args.csv, args.matrix, extra=True)
+    groups = groups_of(load_study(args.csv), extra=True)
     summary = summarize(rows)
     ranks = rank(rows, groups)
     combined = group_ranks(ranks)

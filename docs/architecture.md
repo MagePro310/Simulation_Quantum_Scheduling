@@ -94,13 +94,13 @@ Chaudhary's notation: one group of circuits running together on one QPU.
   `checkpoints/<Name>/`, where the trained checkpoints are committed). Each directory's
   `train_config.json` says how it was made. Without a checkpoint the RL algorithms raise
   `FileNotFoundError`.
-- The configs and `experiments/matrix.yaml` run FidelityGNN with
+- The configs and `experiments/generate.yaml` run FidelityGNN with
   `algorithm_params.FidelityGNN.predictor: gnn`.
 - Training scripts live in `experiments/train/`: `qfor.py`, `drlq.py` (Rainbow learner in
   `learned/ml/rainbow.py`), `fidelity_gnn.py`, `scim_milq_rl.py`. `--smoke` checks each
   pipeline in seconds; see that directory's README.
-- They draw workloads like the matrix's from `learned/ml/workloads.py`, with seeds 10000+
-  (training) and 20000+ (validation). `check_disjoint` refuses a seed any matrix suite
+- They draw the workloads of `experiments/train/workloads.yaml` (`learned/ml/workloads.py`), with seeds 10000+
+  (training) and 20000+ (validation). `check_disjoint` refuses a seed any suite of `generate.yaml`
   evaluates on.
 
 ## Execution model
@@ -277,25 +277,23 @@ reconstruction handler, and reporter. To change one, subclass its default: `Layo
 
 | File | Role |
 | --- | --- |
-| `matrix.yaml` | 32 algorithms in `algorithm_groups` ours / baseline_policies / offline_native / online_adapted (together, the algorithms every experiment runs; one group each), plus the overlapping `analysis.extra_groups` (`ours_vs_offline`); scenarios S1-S4, machine sets, circuit families, suites `smoke` / `local` / `full` |
-| `matrix_cnot4.yaml` | `matrix.yaml` with a cut budget of 4 CNOTs (1296) instead of 3 (216) and a longer timeout, nothing else (a test checks it); a separate experiment |
-| `matrix_traits.yaml` | 16 cases that each change one characteristic of a reference case (`analysis.cases`), suites `check` / `quick` / `traits`; a separate file because the learned algorithms draw training workloads from `matrix.yaml`. Batches stay within `limits.max_batch_qubits` (18): statevector time doubles per qubit, and a timeout ranks last |
+| `generate.yaml` | what to simulate: 32 `algorithms`, scenarios, machine sets, circuit families, and the suites `smoke`, `check` (every cell of `full` once, on seed 1001), `full` and `latency`. Sweeps A-D change one characteristic at a time, E combines them, F-H vary the cut budget, the transpiler level, kappa and the queue policy on E's workloads. Batches stay within `limits.max_batch_qubits` (18): statevector time doubles per qubit, and a timeout ranks last |
+| `analysis.yaml` | what to read: the `experiments` (selections of a suite's runs, each with its question), the `cases` with their predictions, `decisions` and `algorithm_groups` (every algorithm in one of each), the overlapping `extra_groups` (`ours_vs_offline`), `planned_pairs`, `composites`, `gantt`. Committed before `full` runs |
 | `run/run_experiments.py` | computes the runs missing from the run store: one process per run with a hard timeout, parallel `--workers`, resumes; refuses to reuse runs of another commit unless told (`--other-commits`) |
-| `run/run_store.py` | the run store, shared by all suites and matrices: each run once, identified by algorithm + config with defaults filled in (`run_key`; `batch` and `execution.timeout` left out) |
-| `run/collect.py` | writes a suite's `runs.csv` from the store, without simulating: one row per experiment that uses a run, with that experiment's coordinates |
+| `run/run_store.py` | the run store, shared by all suites (`latency` has its own): each run once, identified by algorithm + config with defaults filled in (`run_key`; `batch` and `execution.timeout` left out) |
+| `run/collect.py` | writes the `runs.csv` of `analysis.yaml`'s experiments from the store, without simulating: one row per experiment that uses a run, with that experiment's coordinates; and `study.yaml`, which the analysis scripts read |
 | `run/run_one.py` | one run; draws the Gantt chart only with `--gantt` (`run_experiments.py --gantt`), so experiment runs never touch `results/charts/` |
 | `analysis/summarize.py` | means, 95% CIs, Friedman tests and average ranks overall and per group (`ranks.csv`, `group_ranks.csv`) |
-| `analysis/analyze.py` | Nemenyi CD diagrams, Wilcoxon + Holm on `analysis.planned_pairs`, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt from the store's `json/`; writes `analysis/` |
-| `analysis/strengths.py` | trait matrix: ranks per case, rank shift against the reference case, the matrix's guesses against the results; writes `strengths/` |
-| `run/estimate_time.py` | trait matrix: failures of the `check` suite, hours the longer suites will take, and the gate `run_full.sh` puts before them |
-| `run/run_full.sh` | server run end to end: checks, tests, smoke, suite with retries, collect, summarize, analyze, archive; `MATRIX` selects another matrix |
+| `analysis/analyze.py` | Nemenyi CD diagrams, Wilcoxon + Holm on `planned_pairs`, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt from the store's `json/`; writes `analysis/` |
+| `analysis/strengths.py` | the cases: ranks and mechanisms of each (`mechanisms.py`), the predictions tested, the composite scenarios against what the cases predict (`generalise.py`); writes `strengths/` |
+| `run/estimate_time.py` | failures of the `check` suite, hours the longer suites will take, and the gate `run_full.sh` puts before them |
+| `run/run_full.sh` | server run end to end: checks, tests, the suite with retries, collect, the analysis, archive; `SUITE` selects what to run |
 | `dataset/describe_dataset.py` | regenerates `dataset/DATASET.md` |
 | `tools/compare_runs.py` | checks that a refactor left JSON results unchanged |
-| `train/` | training scripts of the learned algorithms |
+| `train/` | training scripts of the learned algorithms, and `workloads.yaml`, the workloads they train on. Changing `generate.yaml` does not change them; a new machine there needs a FidelityGNN that knows it |
 
 Runs go to `experiments/results/store/`. `collect.py` and the analysis write to
-`experiments/results/<suite>/`, or `experiments/results/<matrix name>/<suite>/` for a matrix
-other than `matrix.yaml` (all gitignored by the `results/` rule).
+`experiments/results/<suite>/` (all gitignored by the `results/` rule).
 
 ## Known gotchas
 

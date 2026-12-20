@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Which algorithm is good at what: rankings per case of experiments/matrix_traits.yaml.
+"""Which algorithm is good at what, and why: the cases of analysis.yaml.
 
-A case (the matrix's analysis.cases) differs from its reference case in a single
-characteristic, so a change of rank between the two is the effect of that characteristic.
-Writes to <csv dir>/strengths/:
+A case differs from its reference case in a single characteristic, so the change between the
+two is the effect of that characteristic. Writes to <csv dir>/strengths/:
 
     strengths.csv      per metric, case and algorithm: average rank over the seeds (1 = best),
                        mean, gap to the best algorithm of each workload, rank shift against the
                        reference case (< 0: better here than there), whether it is in the
                        top group, and its timed-out and incomplete runs
-    expectations.csv   the matrix's guesses against the measured rank shifts
-    strengths.md       the leaders of each case, the decisions (pack, balance, ...) per case,
-                       the guesses, and each algorithm's strong and weak cases
+    mechanisms.csv     per case and algorithm: what the schedule did (jobs per batch, cutting
+                       overhead, ...; mechanisms.py) and its change against the reference case
+    predictions.csv    analysis.yaml's predictions, tested, with a verdict each
+    composite.csv      each algorithm's rank over the composite cells: mean, best and worst
+    validation.csv     the rankings of the composite cells against those the cases predict
+    moderators.csv     gain against RoundRobin regressed on features of the workload (exploratory)
+    strengths.md       all of it to read
     strengths.pdf|png  heatmap of average ranks, algorithms x cases
 
 Top group: the algorithm with the best average rank and every algorithm it does not beat
@@ -20,39 +23,37 @@ the case). With few seeds the test cannot separate anyone and the group is large
 ranks as trends then. A run that timed out or lost jobs ranks last (summarize.py); the
 report lists the timeouts, since they tell how slow the simulation is, not how good the schedule.
 
-    python experiments/analysis/strengths.py experiments/results/matrix_traits/traits/runs.csv
+    python experiments/analysis/strengths.py experiments/results/full/runs.csv
 """
 
 from __future__ import annotations
 
 import argparse
-import json
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
 from analysis_plots import LABELS, SEQUENTIAL, SURFACE, TEXT, _save
-from analysis_stats import algorithm_order, build_metric_table, holm, load_matrices, wilcoxon_pair
+from analysis_stats import algorithm_order, build_metric_table, holm, wilcoxon_pair
+from generalise import cross_predictions, moderators
+from mechanisms import QUANTITIES, Index, case_mechanisms, cell_of, index_rows, predictions
 from scipy import stats
-from summarize import METRICS, groups_for, load, write_csv
+from summarize import METRICS, groups_of, load, load_study, write_csv
 
 # schedule_latency is left to summarize.py: with parallel workers it is not comparable
 REPORTED = ("makespan", "average_fidelity", "average_turnaround_time", "crosstalk_exposure", "total_cutting_overhead")
 HEADLINE = ("makespan", "average_fidelity")  # the report and the heatmap
 LEADERS = 3  # algorithms named per case
 EXTREMES = 3  # strong and weak cases named per algorithm
+BEHAVIOUR_CASES = ("narrow", "large", "many_jobs", "oversized")  # where packing and cutting are possible
+RATIOS = ("makespan", "busiest_batches", "used_error", "gates_per_job", "cutting_overhead")
 MIN_SHIFT = 2.0  # rank places against the reference case worth reporting for one algorithm
-FLAT = 1.0  # a group's mean shift below this many places is no shift
 
 
-def rows_of(case: dict, rows: list[dict]) -> list[dict]:
-    """The runs of one case: its scenario, circuit family and varied settings."""
-    factors = case.get("factors") or {}
-    return [
-        r for r in rows
-        if r["scenario"] == case["scenario"] and r["benchmark"] == case["benchmark"]
-        and json.loads(r["factors"] or "{}") == factors
-    ]
+def rows_of(case: dict, index: Index, study: dict) -> list[dict]:
+    """The runs of one case, each once."""
+    return [row for by_seed in cell_of(case, index, study).values() for row in by_seed.values()]
 
 
 def top_group(block_ranks: np.ndarray, alpha: float) -> np.ndarray:
@@ -106,11 +107,11 @@ def _case_records(rows: list[dict], order: list[str], metric: str, alpha: float)
     return records
 
 
-def strengths(rows: list[dict], order: list[str], cases: list[dict], alpha: float) -> list[dict]:
+def strengths(index: Index, order: list[str], cases: list[dict], study: dict, alpha: float) -> list[dict]:
     """Every case x metric x algorithm, with the rank shift against the reference case."""
     records = []
     for case in cases:
-        members = rows_of(case, rows)
+        members = rows_of(case, index, study)
         for metric in REPORTED:
             records += [
                 {"case": case["name"], "reference": case.get("reference", ""), **r}
@@ -123,39 +124,35 @@ def strengths(rows: list[dict], order: list[str], cases: list[dict], alpha: floa
     return records
 
 
-def _members(names: list[str], decisions: dict[str, list[str]]) -> list[str]:
-    """The algorithms named, a decision standing for all of its algorithms."""
-    return [a for name in names for a in decisions.get(name, [name])]
+def composite_cells(study: dict, index: Index) -> list[dict]:
+    """The composite scenarios with every circuit family run on them, written like cases."""
+    return [
+        {"name": f"{scenario}/{benchmark}", "scenario": scenario, "benchmark": benchmark}
+        for scenario in study.get("composites") or {}
+        for benchmark in sorted({b for s, b, factors in index if s == scenario and factors == "{}"})
+    ]
 
 
-def _verdict(shift: float, side: str) -> str:
-    if abs(shift) < FLAT:
-        return "no shift"
-    return "as expected" if (shift < 0) == (side == "better") else "opposite"
+def composite_ranks(records: list[dict]) -> list[dict]:
+    """Per metric and algorithm: its rank over the composite cells, each weighted alike.
 
-
-def expectations(records: list[dict], cases: list[dict], decisions: dict[str, list[str]]) -> list[dict]:
-    """The matrix's guesses (analysis.cases[].expect) against the mean rank shift measured.
-
-    Ranks are relative: when one group moves up, others move down without changing themselves.
+    Best and worst cell tell whether the mean stands for the cells or hides a reversal.
     """
-    shifts = {
-        (r["case"], r["metric"], r["algorithm"]): r["rank_shift"] for r in records if r["rank_shift"] != ""
-    }
     out = []
-    for case in cases:
-        expect = case.get("expect") or {}
-        for side in ("better", "worse"):
-            for name in expect.get(side) or []:
-                key = [(case["name"], expect["metric"], a) for a in _members([name], decisions)]
-                values = [shifts[k] for k in key if k in shifts]
-                if values:
-                    shift = float(np.mean(values))
-                    out.append({
-                        "case": case["name"], "metric": expect["metric"], "expected": side, "who": name,
-                        "algorithms": len(values), "mean_rank_shift": shift, "verdict": _verdict(shift, side),
-                    })
-    return out
+    for metric in REPORTED:
+        for algorithm in dict.fromkeys(r["algorithm"] for r in records):
+            mine = [r for r in records if (r["metric"], r["algorithm"]) == (metric, algorithm)]
+            if mine:
+                best, worst = min(mine, key=lambda r: r["rank"]), max(mine, key=lambda r: r["rank"])
+                out.append({
+                    "metric": metric, "algorithm": algorithm, "cells": len(mine),
+                    "mean_rank": float(np.mean([r["rank"] for r in mine])),
+                    "sd_over_cells": float(np.std([r["rank"] for r in mine])),
+                    "best_rank": best["rank"], "best_cell": best["case"],
+                    "worst_rank": worst["rank"], "worst_cell": worst["case"],
+                    "cells_in_top_group": sum(r["top_group"] for r in mine),
+                })
+    return sorted(out, key=lambda r: (REPORTED.index(r["metric"]), r["mean_rank"]))
 
 
 def _leaders(records: list[dict]) -> str:
@@ -214,17 +211,72 @@ def _decision_lines(records: list[dict], cases: list[dict], decisions: dict[str,
     return lines
 
 
-def _expectation_lines(expected: list[dict]) -> list[str]:
+def _prediction_lines(tested: list[dict]) -> list[str]:
+    counts = ", ".join(f"{v} {n}" for v, n in Counter(r["verdict"] for r in tested).most_common())
     lines = [
-        "## Guesses made before the runs", "",
-        f"Mean rank shift against the reference case (< 0: up the ranking); under {FLAT:g} place is no shift.", "",
-        "| Case | Metric | Who | Expected | Measured shift | Verdict |",
-        "|---|---|---|---|---|---|",
+        "## Predictions made before the runs", "",
+        f"{len(tested)} predictions: {counts}. *Confirmed* needs the outcome and its mechanism to change as "
+        "predicted (Wilcoxon signed-rank over the seeds, Holm over all tests); `same` is a change too small to matter.", "",
+        "| Case | Against | Who | Outcome | Expected | Change | Through | Expected | Change | Verdict |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     return lines + [
-        f"| {e['case']} | {LABELS[e['metric']]} | {e['who']} | {e['expected']} | {e['mean_rank_shift']:+.1f} | {e['verdict']} |"
-        for e in expected
+        f"| {r['case']} | {r['reference']} | {r['who']} | {QUANTITIES[r['metric']].label} | {r['expected']} | "
+        f"{_change(r['change'], r['metric'])} | {QUANTITIES[r['through']].label} | {r['through_expected']} | "
+        f"{_change(r['through_change'], r['through'])} | **{r['verdict']}** |"
+        for r in tested
     ]
+
+
+def _change(value: float, quantity: str) -> str:
+    """A ratio for what is compared as a ratio, else a difference."""
+    return f"{value:+.1%}" if quantity in RATIOS else f"{value:+.3f}"
+
+
+def _behaviour_lines(behaviour: list[dict], decisions: dict[str, list[str]]) -> list[str]:
+    """What each algorithm really does where packing and cutting are possible: checks `decisions`."""
+    shown = [c for c in BEHAVIOUR_CASES if any(r["case"] == c for r in behaviour)]
+    found = {(r["case"], r["algorithm"]): r for r in behaviour}
+    lines = [
+        "## What the algorithms do", "",
+        "Jobs per batch / cutting overhead. An algorithm listed under `balance` or `select` should run one job at a time.", "",
+        "| Decision | Algorithm | " + " | ".join(shown) + " |",
+        "|---" * (len(shown) + 2) + "|",
+    ]
+    for decision, algorithms in decisions.items():
+        for a in algorithms:
+            values = [found.get((c, a)) for c in shown]
+            cells = [f"{v['jobs_per_batch']:.2f} / {v['cutting_overhead']:.0f}" if v and v["jobs_per_batch"] != "" else "-" for v in values]
+            lines.append(f"| {decision} | {a} | " + " | ".join(cells) + " |")
+    return lines
+
+
+def _composite_lines(ranks: list[dict], validation: list[dict]) -> list[str]:
+    lines = ["## The composite scenarios", ""]
+    for metric in HEADLINE:
+        lines += [
+            f"**{LABELS[metric]}**, mean rank over the cells (each weighted alike):", "",
+            "| Algorithm | Mean rank | Best cell | Worst cell | In the top group |",
+            "|---|---|---|---|---|",
+        ]
+        lines += [
+            f"| {r['algorithm']} | {r['mean_rank']:.1f} | {r['best_cell']} ({r['best_rank']:.1f}) | "
+            f"{r['worst_cell']} ({r['worst_rank']:.1f}) | {r['cells_in_top_group']} of {r['cells']} |"
+            for r in ranks if r["metric"] == metric
+        ]
+        lines.append("")
+    lines += [
+        "**Do the cases predict these rankings?** Kendall tau between the ranking of a cell and the mean "
+        "ranking of its component cases; in brackets with the first component alone.", "",
+        "| Scenario | Circuits | Components | Makespan | Fidelity |", "|---|---|---|---|---|",
+    ]
+    taus = {(v["scenario"], v["benchmark"], v["metric"]): v for v in validation}
+    for scenario, benchmark in dict.fromkeys((v["scenario"], v["benchmark"]) for v in validation):
+        pair = [taus.get((scenario, benchmark, m)) for m in HEADLINE]
+        cells = [f"{v['kendall_tau']:.2f} ({v['tau_first_only']:.2f})" if v else "-" for v in pair]
+        components = next(v["components"] for v in pair if v)
+        lines.append(f"| {scenario} | {benchmark} | {components} | " + " | ".join(cells) + " |")
+    return lines
 
 
 def _algorithm_lines(records: list[dict], order: list[str], metric: str) -> list[str]:
@@ -250,9 +302,10 @@ def _timeout_lines(records: list[dict]) -> list[str]:
 
 
 def report(
-    records: list[dict], expected: list[dict], order: list[str], cases: list[dict], decisions: dict[str, list[str]],
+    records: list[dict], tested: list[dict], behaviour: list[dict], order: list[str], cases: list[dict],
+    decisions: dict[str, list[str]], composite: tuple[list[dict], list[dict]] = ([], []),
 ) -> str:
-    """The Markdown report."""
+    """The Markdown report; `composite` is (composite.csv, validation.csv)."""
     seeds = sorted({r["seeds"] for r in records})
     workloads = f"{seeds[0]}-{seeds[-1]}" if len(seeds) > 1 else str(seeds[0])
     present = [c for c in cases if any(r["case"] == c["name"] for r in records)]
@@ -264,12 +317,14 @@ def report(
             "when it holds nearly everyone, the ranks are trends, not results.", "",
             *_timeout_lines(records),
         ],
+        _prediction_lines(tested) if tested else [],
+        _behaviour_lines(behaviour, decisions),
         _leader_lines(records, present),
         *(_decision_lines(records, present, decisions, m) for m in HEADLINE if decisions),
-        _expectation_lines(expected),
+        _composite_lines(*composite) if composite[0] else [],
         *(_algorithm_lines(records, order, m) for m in HEADLINE),
     ]
-    return "\n\n".join("\n".join(lines) for lines in sections) + "\n"
+    return "\n\n".join("\n".join(lines) for lines in sections if lines) + "\n"
 
 
 def draw_strengths(records: list[dict], order: list[str], cases: list[dict], stem: Path) -> None:
@@ -306,32 +361,44 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("csv", type=Path)
     parser.add_argument("--out", type=Path, default=None, help="default: <csv dir>/strengths")
-    parser.add_argument("--matrix", type=Path, default=None, help="default: the copy next to the CSV")
     parser.add_argument("--alpha", type=float, default=0.05)
     parser.add_argument("--no-figures", action="store_true")
     args = parser.parse_args()
 
     rows = load(args.csv)
-    matrix, _ = load_matrices(args.csv, args.matrix)
-    analysis = matrix.get("analysis") or {}
-    cases, decisions = analysis.get("cases") or [], analysis.get("decisions") or {}
-    order = algorithm_order(rows, decisions or groups_for(args.csv, args.matrix))
-    records = strengths(rows, order, cases, args.alpha)
+    study = load_study(args.csv)
+    cases, decisions = study.get("cases") or [], study.get("decisions") or {}
+    order = algorithm_order(rows, decisions or groups_of(study))
+    index = index_rows(rows, study)
+    records = strengths(index, order, cases, study, args.alpha)
     if not records:
-        print(f"No results for the matrix's analysis.cases in {args.csv}")
+        print(f"No results for the cases of analysis.yaml in {args.csv}")
         return 1
     out = args.out or args.csv.parent / "strengths"
     out.mkdir(parents=True, exist_ok=True)
-    expected = expectations(records, cases, decisions)
-    write_csv(out / "strengths.csv", records)
-    write_csv(out / "expectations.csv", expected)
-    (out / "strengths.md").write_text(report(records, expected, order, cases, decisions), encoding="utf-8")
+
+    behaviour = case_mechanisms(cases, order, index, study)
+    tested = predictions(cases, decisions, order, index, study, args.alpha)
+    cells = composite_cells(study, index)
+    cell_records = strengths(index, order, cells, study, args.alpha)
+    composite = composite_ranks(cell_records)
+    validation = cross_predictions(records + cell_records, cells, study.get("composites") or {})
+    plain = [c for c in cases if not c.get("factors") and cell_of(c, index, study)]
+    tables = {
+        "strengths.csv": records, "mechanisms.csv": behaviour, "predictions.csv": tested,
+        "composite.csv": composite, "validation.csv": validation,
+        "moderators.csv": moderators(index, plain + cells, order, study),
+    }
+    for name, table in tables.items():
+        write_csv(out / name, table)
+    text = report(records, tested, behaviour, order, cases, decisions, (composite, validation))
+    (out / "strengths.md").write_text(text, encoding="utf-8")
     if not args.no_figures:
         import matplotlib
 
         matplotlib.use("Agg")
         draw_strengths(records, order, cases, out / "strengths")
-    print(f"strengths.csv ({len(records)} rows), expectations.csv ({len(expected)} rows), strengths.md in {out}")
+    print(", ".join(f"{name} ({len(table)} rows)" for name, table in tables.items()) + f", strengths.md in {out}")
     return 0
 
 

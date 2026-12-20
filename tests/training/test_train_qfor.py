@@ -14,6 +14,7 @@ from qsched.algorithms.learned.ml.workloads import (
     check_disjoint,
     evaluation_seeds,
     load_matrix,
+    load_training_workloads,
     sample_config,
 )
 from qsched.algorithms.learned.qfor import QFOR
@@ -29,12 +30,12 @@ def test_training_and_validation_seeds_avoid_every_evaluation_seed():
         check_disjoint([TRAIN_SEEDS[0], 1], matrix)
 
 
-def test_a_seed_is_one_reproducible_matrix_workload():
-    matrix = load_matrix()
-    config = sample_config(TRAIN_SEEDS[0], matrix, max_jobs=8)
-    assert config == sample_config(TRAIN_SEEDS[0], matrix, max_jobs=8)
-    assert config["workload"]["benchmark"] in matrix["benchmarks"]
-    assert config["machines"] in [list(m) for m in matrix["machine_sets"].values()]
+def test_a_seed_is_one_reproducible_training_workload():
+    workloads = load_training_workloads()
+    config = sample_config(TRAIN_SEEDS[0], workloads, max_jobs=8)
+    assert config == sample_config(TRAIN_SEEDS[0], workloads, max_jobs=8)
+    assert config["workload"]["benchmark"] in workloads["benchmarks"]
+    assert config["machines"] in [list(m) for m in workloads["machine_sets"].values()]
     assert config["workload"]["generator"]["num_jobs"] <= 8
 
     jobs, machines = build_workload(config)
@@ -55,7 +56,7 @@ def test_smoke_training_saves_a_policy_qfor_runs(tmp_path):
     assert record["algorithm"] == "QFOR" and record["train_seeds"][0] == TRAIN_SEEDS[0]
     assert "best_validation" in record and record["dependency_versions"]
 
-    jobs, machines = build_workload(sample_config(VALIDATION_SEEDS[0], load_matrix(), max_jobs=8))
+    jobs, machines = build_workload(sample_config(VALIDATION_SEEDS[0], load_training_workloads(), max_jobs=8))
     algorithm = QFOR(model_path=str(out / "model.zip"))
     result = algorithm.execute(jobs, machines)
     assert set(result) == set(jobs)

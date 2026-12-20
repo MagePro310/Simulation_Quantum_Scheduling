@@ -1,0 +1,37 @@
+# ====================================================================
+# The workloads the learned algorithms are trained and validated on.
+#
+# Seeds 10000 and up draw one scenario (or cell of `grid`) and one circuit family each
+# (src/qsched/algorithms/learned/ml/workloads.py). Kept apart from experiments/generate.yaml, so
+# that changing an experiment does not change what a model is trained on. A change here means
+# retraining DRLQ, QFOR, SCIM_MILQ_RL and FidelityGNN (README.md, next to this file).
+# ====================================================================
+
+defaults:
+  scheduling:
+    max_subexperiments: 216
+    algorithm_params:
+      FidelityGNN: {predictor: gnn}
+
+machine_sets:
+  m2: [FakeBelemV2, FakeBogotaV2]                                     # 5 + 5 qubits
+  m3: [FakeBelemV2, FakeBogotaV2, FakeManilaV2]                       # 5 + 5 + 5
+  m4: [FakeBelemV2, FakeBogotaV2, FakeManilaV2, FakeJakartaV2]        # 5 + 5 + 5 + 7
+  m6: [FakeBelemV2, FakeBogotaV2, FakeManilaV2, FakeJakartaV2, FakeLimaV2, FakeQuitoV2]  # + 5 + 5
+
+scenarios:
+  S1: {num_jobs: 4,  machines: m2, qubits: [2, 7]}
+  S2: {num_jobs: 8,  machines: m3, qubits: [2, 7]}
+  S3: {num_jobs: 24, machines: m3, qubits: [2, 6]}
+  S4: {num_jobs: 12, machines: m4, qubits: [4, 10]}
+
+grid:     # every num_jobs x machines is one more scenario
+  num_jobs: [4, 8, 16, 32, 64]
+  machines: [m2, m3, m4, m6]
+  qubits: [2, 6]
+
+benchmarks:   # max_qubits as in experiments/generate.yaml
+  ghz: {}
+  dj: {}
+  qftentangled: {max_qubits: fit}
+  grover: {max_qubits: 5}

@@ -1,13 +1,23 @@
-"""qsched.matrix (one workload's config from the experiment matrix) and qsched.log."""
+"""qsched.matrix (one workload's config from the experiment matrix), the design in
+experiments/generate.yaml and analysis.yaml, and qsched.log."""
 
 import contextlib
-import copy
 import io
+import itertools
+import json
+import sys
 
+import pytest
+import yaml
+
+from qsched.backends import get_fake_backend
 from qsched.core.simulation_config import SimulationConfig
 from qsched.log import banner, get_logger
-from qsched.matrix import load_matrix, parse_seeds, qubit_bounds, workload_config
-from qsched.paths import EXPERIMENTS_DIR
+from qsched.matrix import load_matrix, machine_capacity, parse_seeds, qubit_bounds, suite_sweeps, workload_config
+from qsched.paths import ANALYSIS_PATH, CHECKPOINTS_DIR, EXPERIMENTS_DIR
+
+sys.path.insert(0, str(EXPERIMENTS_DIR / "analysis"))  # the analysis scripts import each other by module name
+import mechanisms
 
 MATRIX = {
     "defaults": {
@@ -46,19 +56,15 @@ def test_workload_config_is_a_valid_simulation_config():
 
 def test_the_real_matrix_loads_and_every_suite_names_its_benchmarks():
     matrix = load_matrix()
-    for suite in matrix["suites"].values():
-        for experiment in suite:
-            assert set(experiment["benchmarks"]) <= set(matrix["benchmarks"])
+    for suite in matrix["suites"]:
+        for sweep in suite_sweeps(matrix, suite):
+            assert set(sweep["benchmarks"]) <= set(matrix["benchmarks"])
 
 
-def test_the_4_cnot_matrix_differs_only_in_cut_budget_and_timeout():
-    cnot3, cnot4 = load_matrix(), load_matrix(EXPERIMENTS_DIR / "matrix_cnot4.yaml")
-    assert cnot3["defaults"]["scheduling"]["max_subexperiments"] == 6**3
-    assert cnot4["defaults"]["scheduling"]["max_subexperiments"] == 6**4
-    expected = copy.deepcopy(cnot3)
-    expected["defaults"]["scheduling"]["max_subexperiments"] = 6**4
-    expected["defaults"]["timeout"] = cnot4["defaults"]["timeout"]
-    assert cnot4 == expected
+def test_a_suite_that_extends_another_runs_its_sweeps_on_its_own_seeds():
+    matrix = {"suites": {"a": [{"name": "s", "seeds": "1-9"}], "b": {"extends": "a", "seeds": [77]}}}
+    assert suite_sweeps(matrix, "b") == [{"name": "s", "seeds": [77]}]
+    assert suite_sweeps(matrix, "a") == [{"name": "s", "seeds": "1-9"}]  # not changed by b
 
 
 def test_log_messages_follow_a_redirected_stdout():
@@ -73,10 +79,114 @@ def test_banner_is_a_title_between_two_rules():
     assert banner("Step") == "\n" + "=" * 65 + "\n  Step\n" + "=" * 65
 
 
-def test_the_matrix_algorithms_are_its_groups_each_registered_once():
+def test_the_matrix_lists_32_registered_algorithms_once():
     from qsched.algorithms import ALGORITHM_MODULES
-    from qsched.matrix import matrix_algorithms
 
-    algorithms = matrix_algorithms(load_matrix())
+    algorithms = load_matrix()["algorithms"]
     assert len(algorithms) == len(set(algorithms)) == 32
     assert set(algorithms) <= set(ALGORITHM_MODULES)
+
+
+# ---------------------------------------------------------------- the design
+
+@pytest.fixture(scope="module")
+def matrix():
+    return load_matrix()
+
+
+@pytest.fixture(scope="module")
+def analysis():
+    return yaml.safe_load(ANALYSIS_PATH.read_text(encoding="utf-8"))
+
+
+def _clusters(matrix):
+    """(scenario, its spec) of every sweep of `full`, grid cells included."""
+    for sweep in suite_sweeps(matrix, "full"):
+        if "grid" in sweep:
+            grid = sweep["grid"]
+            for n, machines in itertools.product(grid["num_jobs"], grid["machines"]):
+                yield f"n{n}_{machines}", {"num_jobs": n, "machines": machines, "qubits": grid["qubits"]}
+        else:
+            yield from ((name, matrix["scenarios"][name]) for name in sweep["scenarios"])
+
+
+def test_every_case_differs_from_its_reference_in_one_characteristic(matrix, analysis):
+    """Else a change between the two would have more than one possible cause."""
+    def characteristics(case):
+        factors = case.get("factors") or {}
+        return {**matrix["scenarios"][case["scenario"]], "benchmark": case["benchmark"], **factors}
+
+    cases = {c["name"]: c for c in analysis["cases"]}
+    assert len(cases) == len(analysis["cases"]) == 29
+    for name, case in cases.items():
+        if name == "base":
+            continue
+        mine, theirs = characteristics(case), characteristics(cases[case["reference"]])
+        changed = {k for k in mine.keys() | theirs.keys() if mine.get(k) != theirs.get(k)}
+        assert len(changed) == 1, (name, changed)
+
+
+def test_every_prediction_names_known_algorithms_a_direction_and_a_mechanism(matrix, analysis):
+    known = {*matrix["algorithms"], *analysis["decisions"], "all"}
+    for case in analysis["cases"]:
+        for expect in case.get("expect") or []:
+            assert set(expect["who"]) <= known, case["name"]
+            assert expect["metric"] in mechanisms.OUTCOMES and expect["direction"] in ("better", "worse", "same")
+            (mechanism, direction), = expect["through"].items()
+            assert mechanism in mechanisms.MECHANISMS and direction in ("up", "down", "same")
+    assert all(c.get("expect") for c in analysis["cases"] if c["name"] != "base")
+
+
+def test_the_cases_and_composites_name_what_the_experiments_run(matrix, analysis):
+    experiments = {e["name"]: e for e in analysis["experiments"]["full"]}
+    assert all(e["question"] for e in experiments.values())
+    run = {
+        (scenario, benchmark, json.dumps(dict(zip(e.get("vary", {}), values, strict=True)), sort_keys=True))
+        for e in experiments.values() if "grid" not in e
+        for scenario in e["scenarios"] for benchmark in e["benchmarks"]
+        for values in itertools.product(*e.get("vary", {}).values())
+    }
+    study = {"defaults": matrix["defaults"]}
+    run = {(s, b, mechanisms.factors_key(json.loads(f), study)) for s, b, f in run}
+    for case in analysis["cases"]:
+        assert (case["scenario"], case["benchmark"], mechanisms.factors_key(case.get("factors") or {}, study)) in run
+    assert set(analysis["composites"]) == set(experiments["composite"]["scenarios"])
+    cases = {c["name"] for c in analysis["cases"]}
+    assert all(set(components) <= cases for components in analysis["composites"].values())
+
+
+def test_every_algorithm_has_one_decision(matrix, analysis):
+    assert sorted(a for members in analysis["decisions"].values() for a in members) == sorted(matrix["algorithms"])
+
+
+def test_no_batch_can_be_too_large_to_simulate(matrix):
+    """Simulation time doubles per qubit; a timeout would rank the best packer last."""
+    for name, spec in _clusters(matrix):
+        widest = qubit_bounds(spec, "ghz", matrix)[1]
+        largest = max(machine_capacity(m) for m in matrix["machine_sets"][spec["machines"]])
+        assert min(largest, spec["num_jobs"] * widest) <= matrix["limits"]["max_batch_qubits"], name
+
+
+def test_the_scaling_grid_cuts_no_job_and_uses_one_kind_of_machine(matrix):
+    grid = next(s for s in suite_sweeps(matrix, "full") if "grid" in s)["grid"]
+    sets = [matrix["machine_sets"][name] for name in grid["machines"]]
+    assert {machine_capacity(m) for machines in sets for m in machines} == {grid["qubits"][1]}
+    assert [len(machines) for machines in sets] == [2, 3, 4, 6]
+    assert all(small == large[: len(small)] for small, large in itertools.pairwise(sets))  # nested
+
+
+def test_every_cluster_can_run_every_algorithm(matrix):
+    """The learned algorithms refuse machines (FidelityGNN) or cluster sizes (DRLQ) they were not
+    trained for, and a backend without `measure` fails every job."""
+    trained = json.loads((CHECKPOINTS_DIR / "FidelityGNN" / "train_config.json").read_text(encoding="utf-8"))
+    for name, machines in matrix["machine_sets"].items():
+        assert (CHECKPOINTS_DIR / "DRLQ" / f"machines_{len(machines)}" / "model.pt").exists(), name
+        assert set(machines) <= set(trained["device_classes"]), name
+        for machine in machines:
+            assert "measure" in get_fake_backend(machine).target.operation_names, machine
+
+
+def test_check_looks_at_every_cell_of_full_on_a_seed_full_does_not_use(matrix):
+    full, check = suite_sweeps(matrix, "full"), suite_sweeps(matrix, "check")
+    assert [{**s, "seeds": None} for s in check] == [{**s, "seeds": None} for s in full]
+    assert not {x for s in check for x in parse_seeds(s["seeds"])} & {x for s in full for x in parse_seeds(s["seeds"])}

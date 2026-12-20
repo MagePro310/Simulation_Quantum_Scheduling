@@ -23,7 +23,7 @@ VALID_OPTIMIZATION_LEVELS = {0, 1, 2, 3}
 
 DEFAULT_MACHINES = ("FakeBelemV2", "FakeBogotaV2")
 # batch.algorithms when a config gives none: a subset of 18 core algorithms for quick
-# interactive batches (all 32 registered ones: `qsched-run --list`, experiments/matrix.yaml)
+# interactive batches (all 32 registered ones: `qsched-run --list`)
 DEFAULT_ALGORITHMS = (
     "FFD", "FFD_v2", "Adaptive_FFD", "LPT", "QGroup", "QuFlex", "MILQ", "SCIM_MILQ_Meta", "SCIM_MILQ_RL",
     "QCOEM", "ResourceAware", "FidelityGNN", "Qonductor", "QOS", "Ravi", "Appel", "DRLQ", "QFOR",

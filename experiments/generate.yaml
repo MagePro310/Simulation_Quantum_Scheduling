@@ -1,0 +1,213 @@
+# ====================================================================
+# The experiments, part 1 of 2: the runs to SIMULATE.
+#
+# run_experiments.py expands a suite into one run per
+#   sweep x scenario x benchmark x varied setting x seed x algorithm
+# and adds the ones it does not have yet to the run store. Nothing here says how the runs are
+# compared: analysis.yaml, next to this file, holds the questions and the predictions.
+#
+# Design (README.md, "The design"): every sweep tests a hypothesis that follows from how the
+# simulated system works. A-D change one input at a time, so an effect has one cause; E lets
+# the causes act together and checks that the conclusions hold; F-H vary the cut budget, the
+# compiler and the settings of B and C on E's workloads.
+#
+# Workloads are generated, not listed: the seed draws each job's qubit count uniformly in
+# `qubits`, so every seed is a new workload instance and the submission order is random. All
+# jobs arrive at t = 0 (static batch scheduling) with the same shot count.
+# ====================================================================
+
+# The algorithms every sweep runs, unless it lists its own
+algorithms: [
+  FFD, FFD_v2, Adaptive_FFD, LPT,
+  Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly,
+  QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut,
+  Qonductor, QOS, Ravi, Appel, DRLQ, QFOR,
+]
+
+# Settings shared by every run where they differ from SimulationConfig's defaults
+# (src/qsched/core/simulation_config.py; configs/default_batch.yaml documents them all: kappa,
+# cut budget and type, queue and cutting policy, transpiler level, ...). A sweep's `vary`
+# changes them.
+defaults:
+  scheduling:
+    algorithm_params:             # learned algorithms load checkpoints/<Name>/ (experiments/train/)
+      FidelityGNN: {predictor: gnn}
+  timeout: 3600                   # seconds per run (one algorithm on one workload)
+
+# The engine simulates a batch as one statevector, shot by shot, so its time doubles with
+# every qubit: 2 minutes at 18 qubits, about 17 hours at 27. A run that times out ranks last,
+# so larger batches would make the algorithms that pack best look worst. In every scenario,
+# min(largest machine, jobs x widest job) stays within this bound (a test checks it).
+limits:
+  max_batch_qubits: 18
+
+# Machine clusters (IBM fake backends, calibration snapshots of real devices). A new backend
+# needs a FidelityGNN trained for it, a new cluster size a DRLQ network (tests check both).
+machine_sets:
+  # A-C: one representative per kind of machine, completed by others of the same kind
+  medium5:        [FakeVigoV2, FakeValenciaV2, FakeOurenseV2]     # 5 qubits, medium error
+  uneven_quality: [FakeSantiagoV2, FakeVigoV2, FakeQuitoV2]       # 5 qubits: low, medium, high error
+  uneven_sizes:   [FakeVigoV2, FakeNairobiV2, FakeSydneyV2]       # 5, 7, 27 qubits, medium error
+  medium27:       [FakeSydneyV2, FakeMumbaiV2, FakeParisV2]       # 27 qubits, medium error
+  good27:         [FakeAuckland, FakeAlgiers, FakeMontrealV2]     # 27 qubits, low error
+  uneven_speed:   [FakeAuckland, FakeAlgiers, FakeKolkataV2]      # low error; 250, 250, 100 us between shots
+  # D: medium5 with one machine less, one more and three more of the same kind
+  medium5_x2: [FakeVigoV2, FakeValenciaV2]
+  medium5_x4: [FakeVigoV2, FakeValenciaV2, FakeOurenseV2, FakeLimaV2]
+  medium5_x6: [FakeVigoV2, FakeValenciaV2, FakeOurenseV2, FakeLimaV2, FakeRomeV2, FakeManilaV2]
+  # E-H: machines that differ in error and topology (and size, in the second)
+  mixed3: [FakeBelemV2, FakeBogotaV2, FakeManilaV2]                    # 5 + 5 + 5 qubits
+  mixed4: [FakeBelemV2, FakeBogotaV2, FakeManilaV2, FakeJakartaV2]     # 5 + 5 + 5 + 7
+
+scenarios:
+  # A-C: each changes one characteristic of its reference case (analysis.yaml, `cases`)
+  base:           {num_jobs: 6,  machines: medium5,        qubits: [2, 5]}
+  narrow:         {num_jobs: 6,  machines: medium5,        qubits: [2, 3]}   # two jobs share a machine
+  wide:           {num_jobs: 6,  machines: medium5,        qubits: [4, 5]}   # none do
+  oversized:      {num_jobs: 6,  machines: medium5,        qubits: [6, 7]}   # every job is cut
+  few_jobs:       {num_jobs: 3,  machines: medium5,        qubits: [2, 5]}   # no queue
+  many_jobs:      {num_jobs: 24, machines: medium5,        qubits: [2, 5]}   # long queues
+  uneven_quality: {num_jobs: 6,  machines: uneven_quality, qubits: [2, 5]}
+  uneven_sizes:   {num_jobs: 6,  machines: uneven_sizes,   qubits: [2, 3]}
+  large:          {num_jobs: 6,  machines: medium27,       qubits: [2, 3]}   # all jobs fit one machine
+  large_good:     {num_jobs: 6,  machines: good27,         qubits: [2, 3]}
+  uneven_speed:   {num_jobs: 6,  machines: uneven_speed,   qubits: [2, 3]}
+  # E-H: several of these conditions at once
+  mixed:          {num_jobs: 8,  machines: mixed3, qubits: [2, 7]}    # uneven quality, a third of the jobs cut
+  mixed_queue:    {num_jobs: 24, machines: mixed3, qubits: [2, 6]}    # the same with long queues
+  mixed_cut:      {num_jobs: 12, machines: mixed4, qubits: [4, 10]}   # wide jobs, 43% cut, uneven sizes
+
+# Circuit families (MQT Bench, INDEP level). max_qubits: fit caps circuit size at the largest
+# machine of the cluster, so dense families never need a mandatory cut (they would need
+# thousands of subexperiments and be rejected).
+benchmarks:
+  ghz: {}                      # shallow, a chain, cheap to cut: 4 two-qubit gates at 5 qubits
+  dj: {}                       # shallow, a star: every gate on the ancilla, dear to cut in halves
+  vqe_real_amp: {}             # medium chain: 12 gates, a cut just fits the budget
+  qpeexact: {}                 # medium, all-to-all: 10 gates
+  randomcircuit: {}            # deep: 49 gates
+  qftentangled: {max_qubits: fit}  # QFT on a GHZ state: all-to-all like QFT, but a non-uniform
+                                   # output (plain QFT on |0..0> is exactly uniform, so its
+                                   # fidelity cannot tell algorithms apart; this one's floor
+                                   # against the uniform distribution is ~0.81)
+  grover: {max_qubits: 5}      # very deep: 171 gates; capped at 5 qubits: 6 qubits is already
+                               # depth ~800, noise-dominated and slow to simulate
+
+# --------------------------------------------------------------------
+# Suites. A suite is a list of sweeps, or {extends, seeds}: another suite's sweeps on other
+# seeds. Two sweeps may ask for the same run; it is simulated once.
+#
+# seeds: "a-b" (inclusive range) or a list; 1-30 are the evaluation seeds, 1001 and 1002 are
+# for looking before the predictions are fixed, 10000 and up train the learned algorithms.
+# vary: dotted SimulationConfig paths, every combination is run. grid: replaces scenarios
+# with a num_jobs x machines product.
+# --------------------------------------------------------------------
+suites:
+
+  smoke:   # pipeline check on a laptop: 64 runs, about 1 minute with 4 workers
+    - name: smoke
+      scenarios: [base]
+      benchmarks: [ghz]
+      seeds: [1001, 1002]
+
+  check:   # every cell of `full` once, on a seed `full` does not use: 2304 runs. Finds failures,
+    extends: full   # measures the time, and shows whether each condition acts as intended
+    seeds: [1001]
+
+  latency:   # decision time, for D: 800 runs, one at a time in a store of their own (run_full.sh),
+    - name: latency    # since runs that share the CPU are not comparable
+      grid:
+        num_jobs: [4, 8, 16, 32, 64]
+        machines: [medium5]
+        qubits: [2, 5]
+      benchmarks: [ghz]
+      seeds: "1-5"
+
+  full:    # the results: 45440 runs
+
+    # A. One mechanism at a time. A batch takes shots x (circuit + 250 us reset), and a shallow
+    # circuit takes about 10 us, so the makespan counts batches: packing pays only where jobs
+    # fit together, and costs fidelity; choosing machines pays only where they differ.
+    - name: mechanisms            # 7040 runs
+      scenarios: [base, narrow, wide, oversized, few_jobs, many_jobs, uneven_quality, uneven_sizes, large, large_good, uneven_speed]
+      benchmarks: [ghz]
+      seeds: "1-20"
+    - name: circuits              # 2560 runs: the circuit is the characteristic that changes
+      scenarios: [base]
+      benchmarks: [vqe_real_amp, qpeexact, randomcircuit, grover]
+      seeds: "1-20"
+
+    # B. The crosstalk factor kappa, the model's one assumed parameter, multiplies the error of
+    # gates that run side by side: it can only hurt algorithms that share a machine.
+    - name: crosstalk             # 3840 runs; the default, 2, is in `mechanisms`
+      scenarios: [narrow, large]
+      benchmarks: [ghz]
+      seeds: "1-20"
+      vary:
+        execution.crosstalk_factor: [1.0, 3.0, 5.0]
+
+    # C. Engine policies act only where their condition holds: backfill where jobs wait and the
+    # algorithm leaves the batches to the engine, the cut sizes and type where jobs must be cut.
+    - name: backfill              # 640 runs; strict is in `mechanisms`
+      scenarios: [many_jobs]
+      benchmarks: [ghz]
+      seeds: "1-20"
+      vary:
+        execution.queue_policy: [backfill]
+    - name: cutting               # 5120 runs, 640 of them (ghz, greedy, gate) in `mechanisms`
+      scenarios: [oversized]
+      benchmarks: [ghz, dj]       # a chain, cut by one gate anywhere, and a star
+      seeds: "1-20"
+      vary:
+        scheduling.cutting_policy: [greedy, half]
+        scheduling.cut_type: [gate, wire]
+
+    # D. Scheduling is strongly NP-hard: the optimisers' decision time grows faster than the
+    # heuristics', while the makespans get closer as jobs per machine grow (Graham). Machines of
+    # one kind and no cuts, so that only the scale changes.
+    - name: scaling               # 6400 runs
+      grid:
+        num_jobs: [4, 8, 16, 32, 64]
+        machines: [medium5_x2, medium5, medium5_x4, medium5_x6]
+        qubits: [2, 5]
+      benchmarks: [ghz]
+      seeds: "1-10"
+
+    # E. The mechanisms together, shallow to very deep circuits: the rankings, and whether A-C
+    # predict them.
+    - name: composite             # 11520 runs
+      scenarios: [mixed, mixed_queue, mixed_cut]
+      benchmarks: [ghz, dj, qftentangled, grover]
+      seeds: "1-30"
+
+    # F. A budget of 4 cut CNOTs instead of 3. grover only: no algorithm's cuts of the other
+    # families change on these machines.
+    - name: cut_budget            # 640 runs
+      scenarios: [mixed]
+      benchmarks: [grover]
+      seeds: "1-20"
+      vary:
+        scheduling.max_subexperiments: [1296]   # 6^4; the default is 6^3 = 216
+
+    # G. The transpiler level changes deep circuits (a fifth fewer gates at level 3) and not
+    # shallow ones. Level 2 gives level 3's gate counts, so it is left out.
+    - name: transpiler            # 2560 runs; the default, 1, is in `composite`
+      scenarios: [mixed]
+      benchmarks: [ghz, grover]
+      seeds: "1-20"
+      vary:
+        execution.optimization_level: [0, 3]
+
+    # H. B and C again where the mechanisms act together.
+    - name: crosstalk_mixed       # 3840 runs
+      scenarios: [mixed]
+      benchmarks: [ghz, dj]
+      seeds: "1-30"
+      vary:
+        execution.crosstalk_factor: [1.0, 5.0]
+    - name: backfill_mixed        # 1920 runs
+      scenarios: [mixed_queue]
+      benchmarks: [ghz, dj]
+      seeds: "1-30"
+      vary:
+        execution.queue_policy: [backfill]

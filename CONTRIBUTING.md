@@ -31,9 +31,9 @@ Paths are under `src/qsched/` unless they start with a top-level directory.
 
 | You want to... | Change | Also update |
 | --- | --- | --- |
-| Add a configuration parameter | the matching dataclass in `core/simulation_config.py` (`WorkloadConfig`, `SchedulingConfig`, `ExecutionConfig`, `BatchConfig`) and its `from_dict` | `configs/default_batch.yaml` (documents every parameter), `experiments/matrix.yaml` and `matrix_cnot4.yaml` if experiments vary it, docs. Never a CLI flag or a global |
+| Add a configuration parameter | the matching dataclass in `core/simulation_config.py` (`WorkloadConfig`, `SchedulingConfig`, `ExecutionConfig`, `BatchConfig`) and its `from_dict` | `configs/default_batch.yaml` (documents every parameter), `experiments/generate.yaml` if experiments vary it, docs. Never a CLI flag or a global |
 | Give an algorithm a parameter | its `__init__`; users set it in `scheduling.algorithm_params.<Name>` | the algorithm's entry in `docs/algorithms.md` |
-| Add an algorithm | a module in `algorithms/{baselines,heuristics,optimizers,learned}/` (template in `algorithms/README.md`), its name and module added to `ALGORITHM_MODULES` in `algorithms/__init__.py` | `docs/algorithms.md`; `experiments/matrix.yaml` and `matrix_cnot4.yaml` (exactly one of `algorithm_groups`), `matrix_traits.yaml` (also one `analysis.decisions` group); a test in `tests/algorithms/` |
+| Add an algorithm | a module in `algorithms/{baselines,heuristics,optimizers,learned}/` (template in `algorithms/README.md`), its name and module added to `ALGORITHM_MODULES` in `algorithms/__init__.py` | `docs/algorithms.md`; `experiments/generate.yaml` (`algorithms`) and `experiments/analysis.yaml` (exactly one of `algorithm_groups` and one of `decisions`); a test in `tests/algorithms/` |
 | Change how circuits are cut | `pipeline/schedule/cutting/`: `schedule_cutter_helper.py` (the API algorithms call), `cut_placement.py` (which qubits go where), `cutter_pipeline.py` (subexperiment generation, wire cuts) | the cutting section of `docs/algorithms.md`; `tests/unit/test_circuit_cutting.py`, `test_cut_placement.py`, `test_wire_cutting.py` |
 | Change mandatory-cut sizes (`greedy` / `half`) | `SchedulingCutterHelper.calculate_cluster_sizes` (the only sizing code) | `pipeline/schedule/pre_schedule.py` docstring |
 | Change shot distribution | `pipeline/schedule/shots/` (splitting) and `pipeline/execution/shot_merger.py` (merging) | `tests/unit/test_shot_distribution.py` |
@@ -43,11 +43,11 @@ Paths are under `src/qsched/` unless they start with a top-level directory.
 | Change the queue policy (`strict` / `backfill`) | `pipeline/execution/job_dispatcher.py::JobDispatcher._select` | `tests/unit/test_pure_core_metrics.py` |
 | Change the fidelity measure or ideal reference | `utils/fidelity.py`, `utils/ideal_distribution.py` | `tests/unit/test_fidelity.py`, `test_ideal_distribution.py` |
 | Add a metric to the results | `pipeline/execution/metrics_calculator.py` and `core/schedule_result.py::ExecutionSummary` | `utils/serialization.py::serialize_result`, `cli/batch.py` (`RESULT_HEADERS` and `build_result_row`), `analysis/metrics.py::COMPARISON_METRICS` to show it in reports |
-| Add a circuit family | `pipeline/input/benchmark_circuits.py::load_benchmark_circuit` (MQT Bench INDEP level) | `experiments/matrix.yaml` (`benchmarks`) |
-| Add a backend (QPU model) | `backends.py::get_fake_backend` | `configs/*.yaml`, `experiments/matrix.yaml` (`machine_sets`) |
+| Add a circuit family | `pipeline/input/benchmark_circuits.py::load_benchmark_circuit` (MQT Bench INDEP level) | `experiments/generate.yaml` (`benchmarks`) |
+| Add a backend (QPU model) | `backends.py::get_fake_backend` | `configs/*.yaml`, `experiments/generate.yaml` (`machine_sets`), then retrain FidelityGNN, which must know every machine |
 | Add a simulator call | use a seed from `utils/seeding.py::derive_seed(execution.seed, <new stream>)` | never pass `execution.seed` straight to a simulator |
 | Retrain a learned algorithm | `experiments/train/` (`--smoke` first; see its README) | the checkpoint in `checkpoints/<Name>/` and its `train_config.json` |
-| Change an experiment | `experiments/matrix.yaml`, and the same change in `matrix_cnot4.yaml` (a test compares them) | `experiments/README.md` |
+| Change an experiment | `experiments/generate.yaml` for what is simulated, `experiments/analysis.yaml` for what is read, predicted and compared | `experiments/README.md` |
 | Change how runs are stored or selected | `experiments/run/run_store.py` (what makes two runs the same), `run_experiments.py`, `collect.py` | `experiments/README.md`; `tests/unit/test_run_store.py` |
 
 ## Use the shared helpers

@@ -19,7 +19,7 @@ Shared infrastructure:
   - [`learned/ml/`](learned/ml/): their networks, gym environments, datasets and training helpers (imported lazily, so other algorithms never load torch). `learned/drlq.py` is the DRLQ scheduler; `learned/ml/drlq.py` is its network and environment.
 - [`__init__.py`](__init__.py): `ALGORITHM_MODULES`, each algorithm name and the module that registers it. `get_algorithm(name)` imports only that module.
 
-One module per algorithm, grouped as in `experiments/matrix.yaml` (`algorithm_groups`):
+One module per algorithm, grouped as in `experiments/analysis.yaml` (`algorithm_groups`):
 
 | Group | Module | Algorithm |
 | --- | --- | --- |

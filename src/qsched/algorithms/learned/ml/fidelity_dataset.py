@@ -2,12 +2,12 @@
 
 The paper trains on 17,056 MQT Bench circuits (35 categories, augmented), each labelled
 with Eq. 1 on each device: the product of (1 - calibrated error) over the circuit
-compiled for it. Here the devices are every backend of `experiments/matrix.yaml`, and
+compiled for it. Here the devices are every backend of `experiments/generate.yaml`, and
 the label is `estimators.success_probability` on the engine's own compilation. That is
 the same function the FidelityGNN algorithm's "exact" predictor uses.
 
 The corpus has three categories:
-- mqt/<family>: every MQT Bench family at 2-7 qubits (7 is the largest device), as the
+- mqt/<family>: every MQT Bench family at 2-7 qubits (no job or cut piece is wider), as the
   pipeline loads it (INDEP, expanded to 1- and 2-qubit gates, measured).
 - random: Qiskit random circuits of 2-7 qubits and depth 1-40, which augment the corpus
   (the paper adds variants to MQT Bench). Each is seeded by its index.
@@ -127,11 +127,11 @@ def random_circuits(count: int, seed: int = 0) -> list[tuple[str, str, QuantumCi
 def subcircuits(seeds: Iterable[int]) -> list[tuple[str, str, QuantumCircuit]]:
     """Per-shot circuits of the subcircuits the mandatory cut makes in the given workloads."""
     from qsched.algorithms.estimators import representative_circuit
-    from qsched.algorithms.learned.ml.workloads import build_workload, load_matrix, sample_config
+    from qsched.algorithms.learned.ml.workloads import build_workload, load_training_workloads, sample_config
 
-    matrix, out, seen = load_matrix(), [], set()
+    workloads, out, seen = load_training_workloads(), [], set()
     for seed in seeds:
-        config = sample_config(seed, matrix)
+        config = sample_config(seed, workloads)
         jobs, _ = build_workload(config)
         for name, job in jobs.items():
             info = job.job_info

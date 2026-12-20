@@ -9,7 +9,7 @@ Then run the algorithm with `algorithm_params.FidelityGNN.predictor: gnn`.
 Steps (the paper's Sec. IV-A/B where it says):
 1. Corpus and labels (`learned/ml/fidelity_dataset.py`): MQT Bench families at 2-7 qubits,
    random circuits, and the subcircuits the mandatory cut makes in training workloads
-   (seeds 10000+). Each is labelled with Eq. 1 on every matrix device; a device too
+   (seeds 10000+). Each is labelled with Eq. 1 on every machine of generate.yaml; a device too
    small for the circuit gets no label.
 2. Split as the paper does: stratified on circuit quality, 30% test, the remaining 70%
    80/20 into training and validation.

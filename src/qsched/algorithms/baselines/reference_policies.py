@@ -1,7 +1,7 @@
 """Baseline policies (analysis group `baseline_policies`): the simple policies the reimplemented papers compare against.
 
 None is a contribution of its own. They are here so the benchmark can check each paper's
-claim against its own baseline on the same workloads (matrix.yaml analysis.planned_pairs):
+claim against its own baseline on the same workloads (planned_pairs in experiments/analysis.yaml):
 
 - Greedy: the fitting machine that frees up first. DRLQ's "Greedy" (shortest waiting
   time), QFOR's First Available Node, Ravi's Only-WT (least queuing time), QuFlex's

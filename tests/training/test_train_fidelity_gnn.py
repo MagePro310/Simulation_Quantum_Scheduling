@@ -10,18 +10,23 @@ import numpy as np
 import pytest
 
 from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
-from qsched.algorithms.learned.ml.fidelity_dataset import device_names, label, matrix_devices, stratified_split
-from qsched.algorithms.learned.ml.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
+from qsched.algorithms.learned.ml.fidelity_dataset import label, matrix_devices, stratified_split
+from qsched.algorithms.learned.ml.workloads import (
+    VALIDATION_SEEDS,
+    build_workload,
+    load_training_workloads,
+    sample_config,
+)
+from qsched.matrix import machine_capacity
 from qsched.paths import PROJECT_ROOT
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
 
 def test_labels_are_eq1_on_devices_the_circuit_fits():
     classes = matrix_devices()
-    names = device_names(classes)
     small, wide = label(load_benchmark_circuit("ghz", 3), tuple(classes)), label(load_benchmark_circuit("ghz", 6), tuple(classes))
     assert all(0.0 < v < 1.0 for v in small)
-    assert [math.isnan(v) for v in wide] == [name != "fake_jakarta" for name in names]  # only jakarta has 7 qubits
+    assert [math.isnan(v) for v in wide] == [machine_capacity(c) < 6 for c in classes]
 
 
 def test_split_is_stratified_70_30_then_80_20():
@@ -45,7 +50,7 @@ def test_smoke_training_saves_a_model_the_gnn_predictor_runs(tmp_path):
     record = json.loads((out / "train_config.json").read_text())
     assert set(record["test_metrics"]) == {*record["device_names"], "overall"}
 
-    jobs, machines = build_workload(sample_config(VALIDATION_SEEDS[0], load_matrix(), max_jobs=8))
+    jobs, machines = build_workload(sample_config(VALIDATION_SEEDS[0], load_training_workloads(), max_jobs=8))
     algorithm = FidelityGNN(predictor="gnn", model_path=str(out / "model.pt"))
     result = algorithm.execute(jobs, machines)
     assert set(result) == set(jobs) and set(algorithm.predictions) == set(jobs)

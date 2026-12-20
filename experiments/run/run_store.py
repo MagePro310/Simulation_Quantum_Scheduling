@@ -14,12 +14,15 @@ import csv
 import fcntl
 import hashlib
 import json
+import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 from qsched.cli.batch import RESULT_HEADERS
 from qsched.core.simulation_config import SimulationConfig
+
+csv.field_size_limit(sys.maxsize)  # batches_json: 95 000 characters with 64 jobs on 6 machines, the default limit is 131 072
 
 # workers and host say how a run was timed: wall-clock timings compare only between runs
 # that share them

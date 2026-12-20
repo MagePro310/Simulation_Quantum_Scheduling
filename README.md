@@ -74,10 +74,10 @@ used. Outputs go to `results/` (CSV, comparison report, Gantt charts), which is 
 
 ### Paper experiments
 
-The full experiment matrix (scenarios S1-S4, circuit families, seeds, factor sweeps) lives in
-[`experiments/`](experiments/README.md): `smoke` and `local` suites for a laptop, and a `full`
-suite of about 41 000 runs for a compute server. Runs are computed once into a shared store;
-the analysis then reads them from there.
+The experiments live in [`experiments/`](experiments/README.md): each tests a hypothesis on how the
+system works, with its prediction written down before the runs. `smoke` checks the pipeline on a
+laptop; `check` (2 304 runs) and `full` (45 440) are for a compute server. Runs are computed once into
+a shared store; the analysis then reads them from there.
 
 ```bash
 python experiments/run/run_experiments.py --suite smoke --workers 4   # compute
@@ -110,11 +110,11 @@ The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained
 │   ├── utils/               # circuits, timing, fidelity, ideal distributions, seeding, provenance
 │   ├── backends.py          # IBM fake backend loader
 │   ├── log.py               # progress messages (logging; --quiet hides them)
-│   ├── matrix.py            # experiment matrix: loading it, one workload's config
+│   ├── matrix.py            # experiment matrix (generate.yaml): loading it, one workload's config
 │   └── paths.py             # default locations (configs, checkpoints, results)
 ├── configs/                 # simulation configs (YAML)
 ├── checkpoints/             # trained models of the learned algorithms
-├── experiments/             # matrix*.yaml (the experiment matrices), and by function:
+├── experiments/             # generate.yaml (what to simulate), analysis.yaml (what to read), and:
 │   ├── run/                 #   compute runs into the shared store, collect a suite's runs
 │   ├── analysis/            #   summary tables, statistical tests, figures
 │   ├── dataset/             #   description of the dataset

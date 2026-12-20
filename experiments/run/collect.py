@@ -1,27 +1,32 @@
 #!/usr/bin/env python3
-"""Pick a suite's runs out of the run store and write the runs.csv the analysis reads.
+"""Pick the runs of the experiments out of the run store: the runs.csv the analysis reads.
 
-No simulation: run_experiments.py has computed the runs. A run that several experiments
-use gets one row in each, with that experiment's coordinates (run_id, scenario, factors, ...).
-Run it again after the store has grown or the matrix's suites have changed.
+No simulation: run_experiments.py has computed the runs of generate.yaml. The experiments are
+analysis.yaml's; a run that several of them use gets one row in each, with that experiment's
+coordinates (run_id, scenario, factors, ...). Run it again after the store has grown or
+analysis.yaml has changed.
 
     python experiments/run/collect.py --suite full
     python experiments/analysis/summarize.py experiments/results/full/runs.csv
 
-Writes <out>/runs.csv and <out>/matrix.yaml, a copy of the matrix for the analysis.
+Writes <out>/runs.csv and <out>/study.yaml, which tells the analysis scripts what the rows are
+(experiments, default settings, clusters) and how to compare them (groups, planned pairs, ...).
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import json
 import sys
 from pathlib import Path
 
-from run_experiments import add_selection_arguments, selected_runs
+import yaml
+from run_experiments import add_selection_arguments, choose, expand, load_suite
 from run_store import HEADERS, RunStore
 
-from qsched.paths import EXPERIMENTS_DIR, MATRIX_PATH
+from qsched.matrix import base_suite, on_suite_seeds, suite_sweeps
+from qsched.paths import ANALYSIS_PATH, EXPERIMENTS_DIR
 
 COORDINATES = [
     "run_id",
@@ -48,23 +53,67 @@ def collect(runs: list[dict], stored: dict[str, dict]) -> list[dict]:
     ]
 
 
-def default_out(matrix_path: Path, suite: str) -> Path:
-    """results/<suite>, or results/<matrix name>/<suite> for a matrix other than matrix.yaml."""
-    results = EXPERIMENTS_DIR / "results"
-    if matrix_path.resolve() != MATRIX_PATH:
-        results /= matrix_path.stem
-    return results / suite
+def check_analysis(analysis: dict, matrix: dict) -> None:
+    """Raise ValueError unless every algorithm of the matrix is in exactly one algorithm_group.
+
+    summarize.py ranks by group. extra_groups may overlap the groups, but need new names and
+    known members.
+    """
+    groups = analysis["algorithm_groups"]
+    grouped = [name for members in groups.values() for name in members]
+    if sorted(grouped) != sorted(matrix["algorithms"]):
+        wrong = sorted(a for a in {*grouped, *matrix["algorithms"]} if grouped.count(a) != 1 or a not in matrix["algorithms"])
+        raise ValueError(f"each algorithm of generate.yaml must be in exactly one algorithm_group: check {wrong}")
+    extra_groups = analysis.get("extra_groups") or {}
+    clashes = sorted(set(extra_groups) & {*groups, "all"})
+    unknown = sorted({m for members in extra_groups.values() for m in members if m not in groups and m not in grouped})
+    if clashes or unknown:
+        raise ValueError(
+            f"extra_groups: names already used {clashes}, "
+            f"members that are neither a group nor an algorithm {unknown}"
+        )
+
+
+def experiments_of(analysis: dict, matrix: dict, suite: str) -> list[dict]:
+    """The experiments that read a suite: analysis.yaml's, or the suite's own sweeps if it lists none."""
+    listed = (analysis.get("experiments") or {}).get(base_suite(matrix, suite))
+    return on_suite_seeds(matrix, suite, listed) if listed else suite_sweeps(matrix, suite)
+
+
+def write_study(path: Path, suite: str, matrix: dict, analysis: dict, experiments: list[dict]) -> None:
+    """What the analysis scripts need to know about runs.csv: its experiments and analysis.yaml's settings."""
+    study = {
+        "suite": suite,
+        **{key: value for key, value in analysis.items() if key != "experiments"},
+        "experiments": experiments,
+        "defaults": matrix["defaults"],
+        "machine_sets": matrix["machine_sets"],
+    }
+    plain = json.loads(json.dumps(study))  # no YAML aliases for lists that occur twice
+    path.write_text(yaml.safe_dump(plain, sort_keys=False, width=120), encoding="utf-8")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     add_selection_arguments(parser)
+    parser.add_argument("--experiment", action="append", help="only this experiment of analysis.yaml (repeatable)")
     parser.add_argument("--out", type=Path, default=None,
-                        help="default: experiments/results/[<matrix name>/]<suite>")
+                        help="default: experiments/results/<suite>")
     parser.add_argument("--mixed-commits", action="store_true", help="accept runs of different code versions")
     args = parser.parse_args()
 
-    _, runs = selected_runs(parser, args)
+    matrix = load_suite(parser, args)
+    analysis = yaml.safe_load(ANALYSIS_PATH.read_text(encoding="utf-8"))
+    try:
+        check_analysis(analysis, matrix)
+    except ValueError as error:
+        parser.error(str(error))
+    experiments = choose(parser, experiments_of(analysis, matrix, args.suite), args.experiment)
+    runs = expand(matrix, args.suite, experiments)
+    generated = {run["run_key"] for run in expand(matrix, args.suite)}
+    never = [run["run_id"] for run in runs if run["run_key"] not in generated]
+    if never:
+        parser.error(f"no sweep of suite {args.suite} generates {len(never)} of these runs, e.g. {never[0]}")
     rows = collect(runs, RunStore(args.store).rows())
     if not rows:
         print(f"No run of suite {args.suite} in {args.store}: compute them with run_experiments.py")
@@ -76,9 +125,9 @@ def main() -> int:
               "the mix with --mixed-commits.")
         return 1
 
-    out = args.out or default_out(args.matrix, args.suite)
+    out = args.out or EXPERIMENTS_DIR / "results" / args.suite
     out.mkdir(parents=True, exist_ok=True)
-    (out / "matrix.yaml").write_text(args.matrix.read_text(encoding="utf-8"), encoding="utf-8")
+    write_study(out / "study.yaml", args.suite, matrix, analysis, experiments)
     with open(out / "runs.csv", "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=COLUMNS)
         writer.writeheader()

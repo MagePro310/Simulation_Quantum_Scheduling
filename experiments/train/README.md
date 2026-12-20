@@ -15,26 +15,26 @@ python experiments/train/<script>.py                        # full run into chec
 python experiments/train/<script>.py --help                 # every option, and the settings' sources
 ```
 
-FidelityGNN differs from the others: it learns from labelled circuits, not episodes. Its corpus is MQT Bench families at 2-7 qubits, random circuits, and the pieces the mandatory cut makes in training workloads. Each circuit is labelled with Eq. 1 on every matrix device. The corpus is split as the paper does (stratified, 30% test, then 80/20), and the run writes test MAE/MSE/RMSE/R² per device to `test_metrics.csv`. `dataset.pt` caches the labelled corpus for `--reuse-dataset`; it is not in git (35 MB), and a run without that option rebuilds it in about 2 minutes.
+FidelityGNN differs from the others: it learns from labelled circuits, not episodes. Its corpus is MQT Bench families at 2-7 qubits, random circuits, and the pieces the mandatory cut makes in training workloads. Each circuit is labelled with Eq. 1 on every machine of `experiments/generate.yaml` (19): the model knows its machines by name, so a new one there needs a retraining (a test checks it). The corpus is split as the paper does (stratified, 30% test, then 80/20), and the run writes test MAE/MSE/RMSE/R² per device to `test_metrics.csv`. `dataset.pt` caches the labelled corpus for `--reuse-dataset`; it is not in git (35 MB), and a run without that option rebuilds it in about 2 minutes.
 
 ## Workloads and seeds
 
-Training episodes use workloads drawn the way `experiments/matrix.yaml` draws its own (`src/qsched/algorithms/learned/ml/workloads.py`):
+Training episodes draw their workloads from `workloads.yaml` in this directory (`src/qsched/algorithms/learned/ml/workloads.py`), kept apart from `experiments/generate.yaml` so that a change of the experiments does not change what the models learn:
 
-- Each seed picks a scenario (S1-S4 or a cell of the rq3 grid) and a circuit family uniformly.
-- It then generates the jobs with the matrix's bounds, shots and cut budget, and applies the mandatory cut, as the pipeline does.
+- Each seed picks a scenario (`S1`-`S4` or a cell of `grid`) and a circuit family uniformly. `mixed`, `mixed_queue` and `mixed_cut` of the experiments are `S2`, `S3` and `S4`; the other scenarios of the experiments are outside this distribution.
+- It then generates the jobs with the scenario's bounds, 1024 shots and the default cut budget, and applies the mandatory cut, as the pipeline does.
 
 Seeds are split into three ranges:
 
 - training: 10000 and up;
 - validation: 20000 and up;
-- evaluation: the matrix's own seeds (1-30).
+- evaluation: the seeds of `experiments/generate.yaml` (1-30, and 1001-1002 for its check suites).
 
 `check_disjoint` stops a run that would train or validate on an evaluation seed.
 
-The committed checkpoints were trained on the matrix's current circuit families. The one
+The committed checkpoints were trained on the circuit families of `workloads.yaml`. The one
 exception is `SCIM_MILQ_RL/paper_reward/`, kept for comparison, whose workloads had `qft` where
-the matrix now has `qftentangled`.
+`workloads.yaml` has `qftentangled`.
 
 ## What a model directory holds
 

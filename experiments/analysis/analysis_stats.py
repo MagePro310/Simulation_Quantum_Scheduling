@@ -5,72 +5,36 @@ from __future__ import annotations
 import itertools
 import json
 import math
-import re
 from collections import defaultdict
-from pathlib import Path
 
 import numpy as np
-import yaml
 from scipy import stats
 from summarize import METRICS, _float, rank_value, ranks_last
 
-from qsched.paths import MATRIX_PATH
-
 INSTANCE = ("experiment", "scenario", "benchmark", "factors", "seed")
-GRID_SCENARIO = re.compile(r"^n(\d+)_(\w+)$")
-
-DEFAULT_PAIRS = [
-    ["Adaptive_FFD", "FFD"],
-    ["FFD_v2", "FFD"],
-    ["LPT", "FFD"],
-    ["QuFlex", "QGroup"],
-    ["SCIM_MILQ_RL", "SCIM_MILQ_Meta"],
-    ["QFOR", "DRLQ"],
-]
 # Every summarize.METRICS metric but the setup costs and the success rate
 TEST_METRICS = [m for m in METRICS if m not in ("cutting_time", "setup_time", "success_rate")]
 CORRELATES = ["cluster_qubit_utilization", "crosstalk_exposure", "total_cutting_overhead", "makespan"]
 SCALING_METRICS = ["schedule_latency", "makespan", "cluster_qubit_utilization"]
 
 
-def load_matrices(csv_path: Path, override: Path | None) -> tuple[dict, dict]:
-    """Return (matrix the runs used, matrix to take analysis settings from)."""
-    def read(path: Path) -> dict:
-        return yaml.safe_load(path.read_text(encoding="utf-8")) if path.is_file() else {}
-
-    used = read(override) if override else (read(csv_path.parent / "matrix.yaml") or read(MATRIX_PATH))
-    current = read(MATRIX_PATH)
-    settings = used if used.get("analysis") else current
-    return used, settings
-
-
-def _suite_experiments(rows: list[dict], matrix: dict) -> list[dict]:
-    suites = matrix.get("suites") or {}
-    names = {r["suite"] for r in rows}
-    return [e for s in names for e in suites.get(s, [])]
-
-
-def main_experiments(rows: list[dict], matrix: dict, chosen: list[str] | None) -> list[str]:
+def main_experiments(rows: list[dict], study: dict, chosen: list[str] | None) -> list[str]:
+    """The experiments to rank and test: those chosen, else the first one without `grid` or `vary`."""
     present = {r["experiment"] for r in rows}
     if chosen:
         return [e for e in chosen if e in present]
-    for experiment in _suite_experiments(rows, matrix):
-        if experiment["name"] in present and "grid" not in experiment and not experiment.get("vary"):
-            return [experiment["name"]]
-    return sorted({
-        r["experiment"] for r in rows if r["factors"] in ("", "{}") and not GRID_SCENARIO.match(r["scenario"])
-    })
+    plain = [e["name"] for e in study["experiments"] if "grid" not in e and not e.get("vary")]
+    return [name for name in plain if name in present][:1]
 
 
-def grid_experiments(rows: list[dict], matrix: dict) -> list[str]:
+def grid_experiments(rows: list[dict], study: dict) -> list[str]:
     present = {r["experiment"] for r in rows}
-    from_matrix = [e["name"] for e in _suite_experiments(rows, matrix) if "grid" in e and e["name"] in present]
-    return from_matrix or sorted({r["experiment"] for r in rows if GRID_SCENARIO.match(r["scenario"])})
+    return [e["name"] for e in study["experiments"] if "grid" in e and e["name"] in present]
 
 
-def vary_experiments(rows: list[dict], matrix: dict) -> list[str]:
+def vary_experiments(rows: list[dict], study: dict) -> list[str]:
     present = {r["experiment"] for r in rows}
-    return [e["name"] for e in _suite_experiments(rows, matrix) if e.get("vary") and e["name"] in present]
+    return [e["name"] for e in study["experiments"] if e.get("vary") and e["name"] in present]
 
 
 def algorithm_order(rows: list[dict], groups: dict[str, list[str]]) -> list[str]:
@@ -320,11 +284,11 @@ def _lookup(node, dotted: str):
     return node
 
 
-def _default_of(matrix: dict, dotted: str):
-    """A setting's default: the matrix's defaults if they set it, else SimulationConfig's."""
+def _default_of(study: dict, dotted: str):
+    """A setting's default: the study's defaults if they set it, else SimulationConfig's."""
     from qsched.core.simulation_config import SimulationConfig
 
-    value = _lookup(matrix.get("defaults", {}), dotted)
+    value = _lookup(study["defaults"], dotted)
     return value if value is not None else _lookup(SimulationConfig().to_dict(), dotted)
 
 
@@ -332,7 +296,7 @@ def run_factor_effects(
     all_rows: list[dict],
     experiments: list[str],
     main: list[str],
-    matrix: dict,
+    study: dict,
     alpha: float,
 ) -> tuple[list[dict], list[dict]]:
     """Compare each vary-experiment setting against the default setting, paired by instance."""
@@ -340,7 +304,7 @@ def run_factor_effects(
     for experiment in experiments:
         rows = [r for r in all_rows if r["experiment"] == experiment]
         names = sorted({k for r in rows for k in json.loads(r["factors"] or "{}")})
-        default = {n: _default_of(matrix, n) for n in names}
+        default = {n: _default_of(study, n) for n in names}
         settings = sorted({r["factors"] for r in rows})
         default_rows = [r for r in rows if json.loads(r["factors"]) == default]
         if not default_rows:
@@ -475,6 +439,25 @@ def factor_sensitivity(effects: list[dict], alpha: float) -> list[dict]:
     return records
 
 
+def runs_at_solver_limit(rows: list[dict]) -> int:
+    """MILQ runs whose solver used its whole time limit.
+
+    Their schedule is the best found so far, so it depends on how fast the machine was.
+    """
+    from qsched.algorithms.optimizers.milq import MILQ
+
+    limit = MILQ().time_limit
+    return len({
+        r["run_key"] for r in rows
+        if r["algorithm"] == "MILQ" and (_float(r["schedule_latency"]) or 0.0) >= limit
+    })
+
+
+def by_size(records: list[dict]) -> list[str]:
+    """The machine sets of scaling records, smallest cluster first."""
+    return [name for _, name in sorted({(r["machines"], r["machine_set"]) for r in records})]
+
+
 def compute_scaling_stats(rows: list[dict], order: list[str]) -> tuple[list[dict], list[dict]]:
     """Aggregate scaling cells and log-log latency growth slopes."""
     cells: dict[tuple, list[dict]] = defaultdict(list)
@@ -483,7 +466,8 @@ def compute_scaling_stats(rows: list[dict], order: list[str]) -> tuple[list[dict
 
     records = []
     for (machine_set, n, algorithm), members in sorted(cells.items()):
-        record = {"machine_set": machine_set, "num_jobs": n, "algorithm": algorithm, "seeds": len(members)}
+        machines = int(members[0]["num_machines"])
+        record = {"machine_set": machine_set, "machines": machines, "num_jobs": n, "algorithm": algorithm, "seeds": len(members)}
         for metric in SCALING_METRICS:
             values = [v for v in (_float(m[metric]) for m in members) if v is not None]
             record[f"{metric}_mean"] = float(np.mean(values)) if values else float("nan")
@@ -491,8 +475,7 @@ def compute_scaling_stats(rows: list[dict], order: list[str]) -> tuple[list[dict
         records.append(record)
 
     slopes = []
-    machine_sets = sorted({r["machine_set"] for r in records}, key=lambda m: (len(m), m))
-    for machine_set, algorithm in itertools.product(machine_sets, order):
+    for machine_set, algorithm in itertools.product(by_size(records), order):
         points = [
             (r["num_jobs"], r["schedule_latency_median"])
             for r in records

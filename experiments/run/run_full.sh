@@ -1,44 +1,44 @@
 #!/usr/bin/env bash
 # =====================================================================
-# Run the paper's full experiment suite on a compute server, end to end:
-# environment check -> tests -> smoke suite -> full suite (with retries)
-# -> collect.py -> summarize.py -> analyze.py -> one archive to copy back.
+# Run a suite of experiments/generate.yaml on a compute server, end to end:
+# environment check -> tests -> the suite (with retries) -> collect.py -> summarize.py
+# -> analyze.py and strengths.py -> one archive to copy back.
 #
-# Usage (from anywhere; the script finds the repository root):
+# Usage (from anywhere; the script finds the repository root), in this order:
 #
-#   bash experiments/run/run_full.sh                      # everything, default settings
+#   SETUP=1 SUITE=check bash experiments/run/run_full.sh  # every cell once, on a seed of its own;
+#                                                         # SETUP=1 also creates the conda env
+#   # read results/check/estimate.txt and strengths/strengths.md, fix the predictions in
+#   # analysis.yaml, commit them; only then:
+#   bash experiments/run/run_full.sh                      # SUITE=full, the results
+#   SUITE=latency bash experiments/run/run_full.sh        # decision times, one run at a time
+#
 #   WORKERS=30 bash experiments/run/run_full.sh           # set the parallelism
-#   EXPERIMENTS="rq3_scaling rq5_policies" bash experiments/run/run_full.sh   # a subset
-#   SETUP=1 bash experiments/run/run_full.sh              # also create the conda env first
-#
-# Another matrix, e.g. the trait matrix (README.md): first its check suite, which finds
-# failures and measures the time, then, once you have read its report, a longer suite:
-#
-#   MATRIX=experiments/matrix_traits.yaml SUITE=check bash experiments/run/run_full.sh
-#   MATRIX=experiments/matrix_traits.yaml SUITE=traits bash experiments/run/run_full.sh
+#   SWEEPS="scaling cutting" bash experiments/run/run_full.sh   # simulate a subset
 #
 # Run it detached so a dropped SSH session does not stop it:
 #
 #   nohup bash experiments/run/run_full.sh > run_full.out 2>&1 &
 #   tail -f run_full.out
 #
-# or inside tmux/screen. Every run is kept in one store, shared by all suites and
-# matrices. It is safe to re-run: run_experiments.py skips runs already SUCCESS in
+# or inside tmux/screen. Every run is kept in one store, shared by all suites but
+# latency. It is safe to re-run: run_experiments.py skips runs already SUCCESS in
 # the store and retries FAILED ones, so an interrupted run resumes where it stopped.
 #
 # Settings (environment variables):
 #   WORKERS        parallel runs (default: physical cores - 2, or one per 2 GiB of available
-#                  RAM if that is fewer; at least 1)
-#   MATRIX         experiment matrix (default: experiments/matrix.yaml)
+#                  RAM if that is fewer; at least 1). SUITE=latency always uses 1
 #   CONDA_ENV      conda environment (default: scquan)
-#   SUITE          suite of the matrix (default: full)
-#   STORE          run store (default: experiments/results/store); one per server and
-#                  WORKERS setting if you compare wall-clock timings
+#   SUITE          suite of generate.yaml (default: full)
+#   STORE          run store (default: experiments/results/store, or store_latency next to it
+#                  for SUITE=latency, whose timings must not mix with parallel runs)
+#   CHECK_STORE    store with the check suite's runs (default: STORE; experiments/results/store
+#                  for SUITE=latency)
 #   OTHER_COMMITS  stored runs computed by another commit: refuse (default), rerun or reuse
-#   OUT            where the suite's tables go (default: experiments/results/<SUITE>, or
-#                  experiments/results/<matrix name>/<SUITE> for another matrix)
-#   EXPERIMENTS    space-separated experiment names (default: all of the suite)
-#   TIMEOUT        seconds per run (default: matrix.yaml's defaults.timeout)
+#   OUT            where the suite's tables go (default: experiments/results/<SUITE>)
+#   SWEEPS         space-separated names of the sweeps to simulate (default: all of the suite);
+#                  the analysis reads every run the store has
+#   TIMEOUT        seconds per run (default: the suite's, in generate.yaml)
 #   RETRIES        extra passes over FAILED runs (default: 1)
 #   HEARTBEAT      seconds between progress reports of run_experiments.py (default: 60;
 #                  0 = off): done/total, throughput, ETA, longest runs in progress, load, RAM
@@ -48,9 +48,9 @@
 #                  results are identical either way (seeded).
 #   SETUP=1        create the conda env and install requirements before running
 #   SKIP_TESTS=1   skip pytest
-#   SKIP_SMOKE=1   skip the smoke suite (another matrix never runs it: its check suite does that job)
-#   FORCE=1        run a longer suite although the matrix's check suite is not clean
-#   MIN_DISK_GB    free disk space required (default: 20 for another matrix, 0 = no check otherwise)
+#   SKIP_SMOKE=1   skip the smoke suite (only check runs it first: the others need a clean check)
+#   FORCE=1        run full or latency although the check suite is not clean
+#   MIN_DISK_GB    free disk space required (default: 20 for full, else 0 = no check)
 #   ALLOW_DIRTY=1  run with uncommitted source changes (rows get git_commit "-dirty")
 #   PACK_JSON=1    include json/ (per-batch records, needed for Gantt redraws) in the archive
 # =====================================================================
@@ -62,22 +62,25 @@ cd "$ROOT"
 
 CONDA_ENV="${CONDA_ENV:-scquan}"
 SUITE="${SUITE:-full}"
-DEFAULT_MATRIX="experiments/matrix.yaml"
-MATRIX="${MATRIX:-$DEFAULT_MATRIX}"
-[[ -f "$MATRIX" ]] || { echo "ERROR: no matrix $MATRIX (path from the repository root)"; exit 1; }
-if [[ "$MATRIX" -ef "$DEFAULT_MATRIX" ]]; then
-    RESULTS="experiments/results"
-    MIN_DISK_GB="${MIN_DISK_GB:-0}"
-else
-    RESULTS="experiments/results/$(basename "$MATRIX" .yaml)"
-    MIN_DISK_GB="${MIN_DISK_GB:-20}"
+for old in STUDY MATRIX; do
+    [[ -z "${!old:-}" ]] || { echo "ERROR: $old is no longer a setting: there is one experiments/generate.yaml (SUITE selects)"; exit 1; }
+done
+GENERATE="experiments/generate.yaml"
+PREDICTIONS="experiments/analysis.yaml"
+RESULTS="experiments/results"
+[[ "$SUITE" == "full" ]] && MIN_DISK_GB="${MIN_DISK_GB:-20}"
+MIN_DISK_GB="${MIN_DISK_GB:-0}"
+if [[ "$SUITE" == "latency" ]]; then
+    [[ "${WORKERS:-1}" == "1" ]] || { echo "ERROR: SUITE=latency measures time and runs one at a time (WORKERS=1)"; exit 1; }
+    WORKERS=1
+    CHECK_STORE="${CHECK_STORE:-$RESULTS/store}"
+    STORE="${STORE:-$RESULTS/store_latency}"
 fi
 OUT="${OUT:-$RESULTS/$SUITE}"
-STORE="${STORE:-experiments/results/store}"
+STORE="${STORE:-$RESULTS/store}"
+CHECK_STORE="${CHECK_STORE:-$STORE}"
 OTHER_COMMITS="${OTHER_COMMITS:-refuse}"
-# A matrix with a check suite runs its other suites only after a clean check
-HAS_CHECK=0; grep -q '^  check:' "$MATRIX" && HAS_CHECK=1
-EXPERIMENTS="${EXPERIMENTS:-}"
+SWEEPS="${SWEEPS:-}"
 TIMEOUT="${TIMEOUT:-}"
 RETRIES="${RETRIES:-1}"
 HEARTBEAT="${HEARTBEAT:-60}"
@@ -148,9 +151,11 @@ fi
 step "Repository state"
 COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 echo "commit $COMMIT"
-if [[ -n "$(git status --porcelain -- src experiments/{run,analysis,dataset,tools}/*.py "$MATRIX" checkpoints configs requirements.txt 2>/dev/null)" ]]; then
-    git status --short -- src experiments/{run,analysis,dataset,tools}/*.py "$MATRIX" checkpoints configs requirements.txt
-    [[ "${ALLOW_DIRTY:-0}" == "1" ]] || die "uncommitted changes in code, matrix or models: commit them (or ALLOW_DIRTY=1)"
+SOURCES=(src experiments/{run,analysis,dataset,tools}/*.py "$GENERATE" checkpoints configs requirements.txt)
+[[ "$SUITE" == "full" ]] && SOURCES+=("$PREDICTIONS")   # fixed before the results exist
+if [[ -n "$(git status --porcelain -- "${SOURCES[@]}" 2>/dev/null)" ]]; then
+    git status --short -- "${SOURCES[@]}"
+    [[ "${ALLOW_DIRTY:-0}" == "1" ]] || die "uncommitted changes in code, matrix, predictions or models: commit them (or ALLOW_DIRTY=1)"
     echo "WARNING: running with uncommitted changes (ALLOW_DIRTY=1)"
 fi
 for model in checkpoints/FidelityGNN/model.pt checkpoints/SCIM_MILQ_RL/model.zip checkpoints/QFOR/model.zip; do
@@ -161,10 +166,9 @@ ls -d checkpoints/DRLQ/machines_*/ >/dev/null 2>&1 || die "missing DRLQ models i
 FREE_GB=$(df -Pk "$STORE" | awk 'NR == 2 {print int($4 / 1048576)}')
 (( FREE_GB >= MIN_DISK_GB )) || die "${FREE_GB} GiB free in $STORE, ${MIN_DISK_GB} needed (MIN_DISK_GB to change)"
 
-if [[ "$HAS_CHECK" == "1" && "$SUITE" != "check" ]]; then
-    step "Check suite of $MATRIX"
-    if python experiments/run/estimate_time.py --store "$STORE" --matrix "$MATRIX" \
-        --gate "$(python -c 'from qsched.utils.provenance import git_commit; print(git_commit())')"; then
+if [[ "$SUITE" == "full" || "$SUITE" == "latency" ]]; then
+    step "Check suite"
+    if python experiments/run/estimate_time.py --store "$CHECK_STORE" --gate; then
         echo "clean"
     elif [[ "${FORCE:-0}" == "1" ]]; then
         echo "WARNING: running $SUITE although the check suite is not clean (FORCE=1)"
@@ -182,8 +186,8 @@ fi
     echo "cpu: $(lscpu 2>/dev/null | sed -n 's/^Model name:[[:space:]]*//p' | head -1)"
     echo "sockets: $(lscpu 2>/dev/null | sed -n 's/^Socket(s):[[:space:]]*//p') | physical cores: $(physical_cores) | logical CPUs: $(nproc)"
     echo "memory: $(free -g 2>/dev/null | awk '/^Mem:/ {print $2 " GiB"}')"
-    echo "matrix: $MATRIX | suite: $SUITE"
-    echo "workers: $WORKERS | threads per run: ${THREADS:-library default} | timeout: ${TIMEOUT:-matrix default}"
+    echo "suite: $SUITE"
+    echo "workers: $WORKERS | threads per run: ${THREADS:-library default} | timeout: ${TIMEOUT:-suite default}"
     python -c "import sys; print('python:', sys.version.split()[0])"
     pip freeze 2>/dev/null | grep -iE '^(qiskit|qiskit-aer|qiskit-ibm-runtime|qiskit-addon-cutting|mqt.bench|numpy|scipy|torch|torch.geometric|torch_geometric|stable.baselines3|gymnasium|highspy|pymoo)=='
 } > "$OUT/environment.txt"
@@ -201,16 +205,16 @@ if [[ "${SKIP_TESTS:-0}" != "1" ]]; then
     python -m pytest tests -q -x || die "tests failed; fix them before a long run"
 fi
 
-if [[ "${SKIP_SMOKE:-0}" != "1" && "$SUITE" != "smoke" && "$MATRIX" -ef "$DEFAULT_MATRIX" ]]; then
+if [[ "${SKIP_SMOKE:-0}" != "1" && "$SUITE" == "check" ]]; then
     step "Smoke suite (pipeline check)"
     python experiments/run/run_experiments.py --suite smoke --workers "$WORKERS" --store "$STORE" \
         --other-commits "$OTHER_COMMITS" || die "smoke suite failed; see above and $STORE/logs/"
 fi
 
 # ---------------------------------------------------------------------
-SELECTION=(--matrix "$MATRIX" --suite "$SUITE" --store "$STORE")
-for experiment in $EXPERIMENTS; do SELECTION+=(--experiment "$experiment"); done
+SELECTION=(--suite "$SUITE" --store "$STORE")
 ARGS=("${SELECTION[@]}" --workers "$WORKERS" --heartbeat "$HEARTBEAT" --other-commits "$OTHER_COMMITS")
+for sweep in $SWEEPS; do ARGS+=(--sweep "$sweep"); done
 [[ -n "$TIMEOUT" ]] && ARGS+=(--timeout "$TIMEOUT")
 
 step "Plan"
@@ -232,18 +236,18 @@ COLLECT=("${SELECTION[@]}" --out "$OUT")
 python experiments/run/collect.py "${COLLECT[@]}" || die "collect.py failed"
 python experiments/analysis/summarize.py "$OUT/runs.csv" > "$OUT/summarize_stdout.txt" || die "summarize.py failed"
 head -5 "$OUT/summarize_stdout.txt"
-if [[ "$HAS_CHECK" == "1" && "$SUITE" == "check" ]]; then
-    python experiments/run/estimate_time.py --store "$STORE" --matrix "$MATRIX" --workers "$WORKERS" \
-        | tee "$OUT/estimate.txt"
+if [[ "$SUITE" == "check" ]]; then
+    python experiments/run/estimate_time.py --store "$STORE" --workers "$WORKERS" | tee "$OUT/estimate.txt"
     [[ "${PIPESTATUS[0]}" == "0" ]] || die "estimate_time.py failed"
-elif grep -q '^  cases:' "$MATRIX"; then
+fi
+python experiments/analysis/analyze.py "$OUT/runs.csv" --store "$STORE" || die "analyze.py failed"
+if [[ "$SUITE" == "check" || "$SUITE" == "full" ]]; then
     python experiments/analysis/strengths.py "$OUT/runs.csv" || die "strengths.py failed"
-else
-    python experiments/analysis/analyze.py "$OUT/runs.csv" --store "$STORE" || die "analyze.py failed"
 fi
 
 python - "$OUT/runs.csv" <<'EOF'
 import csv, sys
+csv.field_size_limit(sys.maxsize)
 from collections import Counter
 with open(sys.argv[1], newline="", encoding="utf-8") as f:
     rows = list(csv.DictReader(f))
@@ -258,13 +262,14 @@ EOF
 # ---------------------------------------------------------------------
 step "Archive"
 ARCHIVE="$(dirname "$OUT")/$(basename "$OUT")_${STAMP}.tar.gz"
-CONTENT=(runs.csv summary.csv ranks.csv group_ranks.csv matrix.yaml environment.txt analysis strengths estimate.txt
+CONTENT=(runs.csv summary.csv ranks.csv group_ranks.csv study.yaml environment.txt analysis strengths estimate.txt
          summarize_stdout.txt "$(basename "$LOG")")
 EXISTING=()
 for item in "${CONTENT[@]}"; do [[ -e "$OUT/$item" ]] && EXISTING+=("$item"); done
 if [[ "${PACK_JSON:-0}" == "1" ]]; then    # only this suite's runs, from the shared store
     python - "$OUT/runs.csv" "$STORE" > "$OUT/json_files.txt" <<'EOF' || die "cannot list the JSON results"
 import csv, sys
+csv.field_size_limit(sys.maxsize)
 from pathlib import Path
 with open(sys.argv[1], newline="", encoding="utf-8") as f:
     names = sorted({f"json/{row['run_key']}.json" for row in csv.DictReader(f)})

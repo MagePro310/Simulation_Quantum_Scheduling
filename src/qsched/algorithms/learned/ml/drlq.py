@@ -159,10 +159,10 @@ class RainbowNetwork(nn.Module):
 
 
 def cluster_sizes() -> list[int]:
-    """Machine counts of the matrix's machine sets: one network is trained per size."""
-    from qsched.matrix import load_matrix
+    """Machine counts of the training clusters: one network is trained per size."""
+    from qsched.algorithms.learned.ml.workloads import load_training_workloads
 
-    return sorted({len(machines) for machines in load_matrix()["machine_sets"].values()})
+    return sorted({len(machines) for machines in load_training_workloads()["machine_sets"].values()})
 
 
 def workload_env(seed: int, num_machines: int, max_jobs: int | None = None, max_attempts: int = 10,

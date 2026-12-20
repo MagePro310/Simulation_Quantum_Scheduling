@@ -11,7 +11,12 @@ import torch
 
 from qsched.algorithms.learned.drlq import DRLQ
 from qsched.algorithms.learned.ml.rainbow import NStepBuffer, PrioritizedReplay, RainbowConfig, RainbowLearner
-from qsched.algorithms.learned.ml.workloads import VALIDATION_SEEDS, build_workload, load_matrix, sample_config
+from qsched.algorithms.learned.ml.workloads import (
+    VALIDATION_SEEDS,
+    build_workload,
+    load_training_workloads,
+    sample_config,
+)
 from qsched.paths import PROJECT_ROOT
 
 
@@ -74,7 +79,7 @@ def test_one_network_per_cluster_size_of_the_matrix(tmp_path):
     assert checkpoint_for(tmp_path, 3) == tmp_path / "machines_3" / "model.pt"
     assert checkpoint_for(tmp_path / "x.pt", 3) == tmp_path / "x.pt"
     with pytest.raises(FileNotFoundError, match="--machines N"):
-        DRLQ(model_path=str(tmp_path)).execute(*build_workload(sample_config(VALIDATION_SEEDS[0], load_matrix(), max_jobs=8)))
+        DRLQ(model_path=str(tmp_path)).execute(*build_workload(sample_config(VALIDATION_SEEDS[0], load_training_workloads(), max_jobs=8)))
 
 
 def test_smoke_training_saves_a_network_drlq_runs(tmp_path):
@@ -91,7 +96,7 @@ def test_smoke_training_saves_a_network_drlq_runs(tmp_path):
     assert record["algorithm"] == "DRLQ" and record["num_machines"] == 2
     assert record["rainbow"]["n_step"] == 3 and record["rainbow"]["lr"] == 1e-3
 
-    jobs, machines = build_workload(sample_config(VALIDATION_SEEDS[0], load_matrix(), max_jobs=8, num_machines=2))
+    jobs, machines = build_workload(sample_config(VALIDATION_SEEDS[0], load_training_workloads(), max_jobs=8, num_machines=2))
     assert len(machines) == 2
     result = DRLQ(model_path=str(out)).execute(jobs, machines)  # picks machines_2/model.pt
     assert set(result) == set(jobs)

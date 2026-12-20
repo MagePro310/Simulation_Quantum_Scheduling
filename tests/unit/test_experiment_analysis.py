@@ -1,6 +1,8 @@
-"""experiments/analysis/summarize.py and analysis_stats.py: a run that timed out or lost jobs never ranks well for it."""
+"""experiments/analysis/: a run that timed out or lost jobs never ranks well for it, and a
+prediction is confirmed only if the outcome and its mechanism both change as it says."""
 
 import csv
+import json
 import sys
 
 import pytest
@@ -9,6 +11,9 @@ from qsched.paths import EXPERIMENTS_DIR
 
 sys.path.insert(0, str(EXPERIMENTS_DIR / "analysis"))  # the analysis scripts import each other by module name
 import analysis_stats
+import generalise
+import mechanisms
+import strengths
 import summarize
 
 COLUMNS = [
@@ -191,3 +196,182 @@ def test_factor_sensitivity_pools_panels_and_signs_improvement_by_metric_directi
     slower = analysis_stats.factor_sensitivity([_effect("S1", "FFD", "makespan", 1, 11.0, 10.0, 1.0)], 0.05)[0]
     assert slower["improvement"] == pytest.approx(-0.1)  # longer makespan is worse
 
+
+
+# ---------------------------------------------------------------- cases and predictions
+
+KAPPA = "execution.crosstalk_factor"
+STUDY = {"defaults": {}, "machine_sets": {"pair": ["FakeVigoV2", "FakeQuitoV2"]}}  # Quito has the higher errors
+DECISIONS = {"one": ["RoundRobin", "A"], "two": ["B", "C"]}
+ORDER = ["RoundRobin", "A", "B", "C"]
+CASES = [
+    {"name": "base", "scenario": "base", "benchmark": "ghz"},
+    {"name": "more", "scenario": "more", "benchmark": "ghz", "reference": "base"},
+    {"name": "noisy", "scenario": "base", "benchmark": "ghz", "reference": "base", "factors": {KAPPA: 5.0}},
+]
+
+
+def _case_rows(scenario, makespans, seeds=12, jobs_per_batch=None, factors=None):
+    """Runs of one case; an algorithm whose makespan is None timed out in every seed."""
+    rows = []
+    for seed in range(1, seeds + 1):
+        for a, value in makespans.items():
+            jobs = (jobs_per_batch or {}).get(a, 1)
+            batches = [{
+                "machine_name": "fake_vigo", "job_ids": [f"j{i}" for i in range(jobs)], "shots": 10, "start_time": 0.0,
+                "end_time": 1.0, "logical_qubits": 2, "status": "SUCCEEDED", "qubit_time": None, "two_qubit_gates": 3,
+            }]
+            rows.append({
+                "run_key": f"{scenario}{factors}{a}{seed}", "experiment": "e", "scenario": scenario, "benchmark": "ghz",
+                "factors": json.dumps(factors or {}), "seed": str(seed), "algorithm": a, "machine_set": "pair",
+                "min_qubits": "2", "max_qubits": "5", "num_jobs": "6",
+                "timed_out": value is None, "incomplete": False,
+                **dict.fromkeys(strengths.REPORTED, "" if value is None else "1"),
+                "makespan": "" if value is None else str(value * (1 + seed / 100)),
+                "batches_json": json.dumps(batches),
+            })
+    return rows
+
+
+def _expect(who, direction, through_direction, case="more"):
+    entry = {"who": [who], "metric": "makespan", "direction": direction, "through": {"jobs_per_batch": through_direction}}
+    return [{**c, "expect": [entry]} if c["name"] == case else c for c in CASES]
+
+
+def _verdict(rows, cases):
+    tested = mechanisms.predictions(cases, DECISIONS, ORDER, mechanisms.index_rows(rows, STUDY), STUDY, alpha=0.05)
+    return tested[0]["verdict"], tested[0]["change"]
+
+
+def _ranked(rows):
+    return strengths.strengths(mechanisms.index_rows(rows, STUDY), ORDER, CASES, STUDY, alpha=0.05)
+
+
+def _makespan(records, case, algorithm):
+    return next(r for r in records if (r["case"], r["algorithm"], r["metric"]) == (case, algorithm, "makespan"))
+
+
+def test_strengths_rank_each_case_and_report_the_shift_against_the_reference():
+    records = _ranked(
+        _case_rows("base", {"A": 10, "B": 20, "C": None}) + _case_rows("base", {"A": 30, "B": 20, "C": None}, factors={KAPPA: 5.0})
+    )
+    assert _makespan(records, "base", "A")["rank"] == 1 and _makespan(records, "base", "A")["rank_shift"] == ""
+    assert _makespan(records, "noisy", "A")["rank_shift"] == 1 and _makespan(records, "noisy", "B")["rank_shift"] == -1
+    slow = _makespan(records, "base", "C")
+    assert slow["rank"] == 3 and slow["timed_out_runs"] == 12 and slow["gap_to_best"] == ""
+    assert [a for a in "ABC" if _makespan(records, "base", a)["top_group"]] == ["A"]
+
+
+@pytest.mark.parametrize("seeds", [1, 3])
+def test_with_few_seeds_nobody_leaves_the_top_group_and_nothing_is_confirmed(seeds):
+    rows = _case_rows("base", {"RoundRobin": 10, "B": 10, "C": 10}, seeds) + _case_rows("more", {"RoundRobin": 10, "B": 5, "C": 5}, seeds)
+    assert all(r["top_group"] for r in _ranked(rows) if r["metric"] == "makespan")
+    assert _verdict(rows, _expect("two", "better", "up"))[0] == "too few seeds"
+
+
+def test_a_run_that_two_experiments_use_counts_once():
+    rows = _case_rows("base", {"A": 10, "B": 20, "C": 30})
+    again = [{**r, "experiment": "f", "factors": json.dumps({KAPPA: 2.0})} for r in rows]  # 2.0 is the default
+    assert {r["seeds"] for r in _ranked(rows + again)} == {12}
+
+
+@pytest.mark.parametrize(("makespan", "jobs", "verdict"), [
+    (5, 2, "confirmed"),
+    (5, 1, "right outcome, other cause"),
+    (10, 2, "no effect shown"),
+    (20, 2, "contradicted"),
+])
+def test_a_prediction_needs_its_outcome_and_its_mechanism(makespan, jobs, verdict):
+    """B and C should halve their makespan by sharing machines."""
+    rows = _case_rows("base", {"RoundRobin": 10, "B": 10, "C": 10}) + _case_rows(
+        "more", {"RoundRobin": 10, "B": makespan, "C": makespan}, jobs_per_batch={"B": jobs, "C": jobs}
+    )
+    found, change = _verdict(rows, _expect("two", "better", "up"))
+    assert found == verdict
+    assert change == pytest.approx(makespan / 10 - 1)
+
+
+def test_another_workload_is_compared_through_round_robin_and_another_setting_directly():
+    """Four times the work takes everyone four times as long: no effect on an algorithm."""
+    base = _case_rows("base", {"RoundRobin": 10, "B": 10, "C": 10})
+    longer = {"RoundRobin": 40, "B": 40, "C": 40}
+    assert _verdict(base + _case_rows("more", longer), _expect("two", "same", "same")) == ("confirmed", pytest.approx(0.0))
+    noisy = _case_rows("base", longer, factors={KAPPA: 5.0})
+    assert _verdict(base + noisy, _expect("two", "same", "same", case="noisy")) == ("contradicted", pytest.approx(3.0))
+
+
+def test_an_algorithm_that_never_finishes_a_case_is_left_out_of_its_group():
+    rows = _case_rows("base", {"RoundRobin": 10, "B": 10, "C": 10}) + _case_rows(
+        "more", {"RoundRobin": 10, "B": 5, "C": None}, jobs_per_batch={"B": 2}
+    )
+    index = mechanisms.index_rows(rows, STUDY)
+    tested = mechanisms.predictions(_expect("two", "better", "up"), DECISIONS, ORDER, index, STUDY, alpha=0.05)[0]
+    assert (tested["algorithms"], tested["verdict"]) == (1, "confirmed")
+
+
+def test_mechanisms_of_a_run():
+    batches = [
+        {"machine_name": "fake_vigo", "job_ids": ["a", "b"], "shots": 10, "start_time": 0.0, "end_time": 1.0,
+         "logical_qubits": 4, "status": "SUCCEEDED", "two_qubit_gates": 6},
+        {"machine_name": "fake_quito", "job_ids": ["c"], "shots": 10, "start_time": 0.0, "end_time": 2.0,
+         "logical_qubits": 3, "status": "SUCCEEDED", "qubit_time": 4.0, "two_qubit_gates": 3},
+        {"machine_name": "fake_quito", "job_ids": ["d"], "shots": 10, "start_time": 2.0, "end_time": 3.0,
+         "logical_qubits": 0, "status": "FAILED", "two_qubit_gates": 9},
+    ]
+    row = {"batches_json": json.dumps(batches), "machine_set": "pair", "crosstalk_exposure": "0.5", "total_cutting_overhead": "9"}
+    found = mechanisms.mechanisms_of(row, STUDY)
+    assert found["jobs_per_batch"] == 1.5 and found["busiest_batches"] == 1
+    assert found["best_machine_share"] == 0.5  # 4 of 8 qubit-seconds on Vigo
+    assert found["gates_per_job"] == 3.0 and found["cutting_overhead"] == 9.0
+    vigo, quito = (mechanisms.machine_error(m)[1] for m in STUDY["machine_sets"]["pair"])
+    assert vigo < found["used_error"] < quito
+    assert mechanisms.mechanisms_of({**row, "timed_out": True}, STUDY) == {}
+
+
+def test_the_cases_of_a_composite_scenario_predict_its_ranking():
+    def ranked(case, order):
+        return [{"case": case, "metric": m, "algorithm": a, "rank": i} for m in mechanisms.OUTCOMES for i, a in enumerate(order)]
+
+    cells = [{"name": "both/ghz", "scenario": "both", "benchmark": "ghz"}]
+    records = ranked("one", "ABCD") + ranked("two", "BADC") + ranked("both/ghz", "BADC")
+    found = generalise.cross_predictions(records, cells, {"both": ["one", "two"]})
+    assert {r["metric"] for r in found} == set(mechanisms.OUTCOMES)
+    assert all(0 < r["tau_first_only"] < r["kendall_tau"] < 1 for r in found)
+
+
+def test_moderators_recover_the_feature_a_gain_depends_on():
+    """B gains in proportion to the load; every other feature varies without effect."""
+    rows, cells = [], []
+    for i, (jobs, high) in enumerate([(3, 3), (6, 3), (12, 3), (24, 3), (3, 5), (6, 5), (12, 5), (24, 5), (6, 7), (12, 7)]):
+        load = jobs * (2 + high) / 2 / 10
+        cells.append({"name": f"c{i}", "scenario": f"c{i}", "benchmark": "ghz"})
+        rows += [
+            {**r, "num_jobs": str(jobs), "max_qubits": str(high)}
+            for r in _case_rows(f"c{i}", {"RoundRobin": 10, "B": 10 * 2.718281828 ** (-0.1 * load)}, seeds=2)
+        ]
+    found = generalise.moderators(mechanisms.index_rows(rows, STUDY), cells, ORDER, STUDY)
+    b = next(r for r in found if (r["algorithm"], r["metric"]) == ("B", "makespan"))
+    assert b["cells"] == 10 and b["r2"] == pytest.approx(1.0)
+    assert b["b_qubit_load"] < -0.05 and abs(b["b_pair_fit_share"]) + abs(b["b_must_cut_share"]) < 1e-9
+
+
+def test_moderators_leave_out_a_feature_that_does_not_vary():
+    """No cell has a job that must be cut, as for an algorithm that lost jobs wherever one had."""
+    rows, cells = [], []
+    for i, jobs in enumerate((3, 6, 9, 12, 18, 24)):
+        cells.append({"name": f"c{i}", "scenario": f"c{i}", "benchmark": "ghz"})
+        rows += [{**r, "num_jobs": str(jobs), "max_qubits": "3"} for r in _case_rows(f"c{i}", {"RoundRobin": 10, "B": 10 - i}, seeds=1)]
+    found = generalise.moderators(mechanisms.index_rows(rows, STUDY), cells, ORDER, STUDY)
+    b = next(r for r in found if (r["algorithm"], r["metric"]) == ("B", "makespan"))
+    assert b["b_must_cut_share"] == "" and b["b_qubit_load"] < 0
+
+
+def test_the_report_names_the_leaders_the_verdicts_and_the_timeouts():
+    cases = _expect("two", "better", "up", case="noisy")
+    rows = _case_rows("base", {"A": 10, "B": 20, "C": 30}) + _case_rows("base", {"A": 30, "B": 20, "C": None}, factors={KAPPA: 5.0})
+    index = mechanisms.index_rows(rows, STUDY)
+    records = strengths.strengths(index, ORDER, cases, STUDY, 0.05)
+    tested = mechanisms.predictions(cases, DECISIONS, ORDER, index, STUDY, 0.05)
+    text = strengths.report(records, tested, mechanisms.case_mechanisms(cases, ORDER, index, STUDY), ORDER, cases, DECISIONS)
+    assert next(line for line in text.splitlines() if line.startswith("| noisy | base |") and "B (1.0)" in line)
+    assert "**no effect shown**" in text and "C in noisy (12)" in text
