@@ -11,11 +11,14 @@ cannot pass for a failed run and leave the run's metrics computed over the jobs 
 happened to survive.
 """
 
+from collections import Counter, defaultdict
 from typing import cast
 
+from qiskit import QuantumCircuit
 from qiskit.exceptions import QiskitError
 from qiskit.primitives.containers import DataBin, PrimitiveResult, PubResult
 from qiskit.utils import should_run_in_parallel
+from qiskit_aer import AerSimulator
 from qiskit_aer.primitives import SamplerV2 as AerSamplerV2
 
 from qsched.core.execution import (
@@ -30,6 +33,7 @@ from qsched.pipeline.execution.circuit_composer import (
     SubcircuitRegisters,
     UncutRegisters,
     build_pass_manager,
+    merge_identical,
 )
 from qsched.pipeline.execution.crosstalk import apply_crosstalk, noisy_simulator
 from qsched.pipeline.execution.interfaces import LayoutStrategy
@@ -38,6 +42,37 @@ from qsched.pipeline.execution.timeline_reporter import TimelineReporter
 from qsched.utils.ideal_distribution import ideal_counts
 from qsched.utils.seeding import derive_seed
 from qsched.utils.timing import shots_duration
+
+
+def _sample_runs(
+    simulator: AerSimulator, circuits: list[QuantumCircuit], index: list[int], shots: int, seed: int
+) -> PrimitiveResult:
+    """`shots` fresh shots for every run i of circuits[index[i]], simulating each circuit once.
+
+    A circuit run n times is simulated with n x shots shots and each run takes its own part,
+    so the runs are as independent as if each had been simulated separately.
+    """
+    members: defaultdict[int, list[int]] = defaultdict(list)
+    for circuit, runs in sorted(Counter(index).items()):
+        members[runs].append(circuit)
+
+    sampled: dict[int, PubResult] = {}
+    for runs, group in sorted(members.items()):
+        # Aer's sampler, not qiskit-ibm-runtime's: the runtime one rejects the crosstalk
+        # noise channels as non-ISA instructions. One call per shot count, each with its own
+        # seed: the sampler reuses its seed for every shot count within a call.
+        sampler = AerSamplerV2.from_backend(simulator, seed=seed if runs == 1 else derive_seed(seed, runs))
+        result = sampler.run([circuits[i] for i in group], shots=runs * shots).result()
+        sampled.update(zip(group, result, strict=True))
+
+    used: Counter[int] = Counter()
+    pubs = []
+    for circuit in index:
+        part = range(used[circuit] * shots, (used[circuit] + 1) * shots)
+        used[circuit] += 1
+        data = sampled[circuit].data
+        pubs.append(PubResult(DataBin(**{name: bits.slice_shots(part) for name, bits in data.items()})))
+    return PrimitiveResult(pubs)
 
 
 class BatchExecutor:
@@ -145,15 +180,15 @@ class BatchExecutor:
             initial_layout = self.layout_strategy.get_initial_layout(machine.quantum_machine, jobs_dict)
             pass_manager = build_pass_manager(machine, seed=seed, initial_layout=initial_layout)
             batch_seed = derive_seed(seed, batch_id)
-            # Aer's sampler, not qiskit-ibm-runtime's: the runtime one rejects the
-            # crosstalk noise channels as non-ISA instructions
-            sampler = AerSamplerV2.from_backend(noisy_simulator(machine.quantum_machine), seed=batch_seed)
 
             joint_circuits, reg_meta = self.circuit_composer.compose_joint_cutting_batch(jobs_dict)
-            isa_composed = pass_manager.run(joint_circuits)
+            # Identical joint circuits are compiled and simulated once. The machine still
+            # runs every one of them: time, qubit-time and gate counts below are per run.
+            unique_circuits, unique_index = merge_identical(joint_circuits)
+            isa_composed = pass_manager.run(unique_circuits)
 
             # Joint circuits run one after another; each keeps only its own qubits busy
-            durations = [
+            unique_durations = [
                 shots_duration(
                     c.estimate_duration(machine.quantum_machine.target, unit="s"),
                     batch_record.shots,
@@ -161,19 +196,23 @@ class BatchExecutor:
                 )
                 for c in isa_composed
             ]
+            durations = [unique_durations[i] for i in unique_index]
             total_duration = sum(durations)
             qubit_time = sum(qc.num_qubits * d for qc, d in zip(joint_circuits, durations, strict=True))
 
             noisy_circuits = []
-            for circuit in isa_composed:
+            runs = Counter(unique_index)
+            for i, circuit in enumerate(isa_composed):
                 noisy, exposed, two_qubit = apply_crosstalk(
                     circuit, machine.quantum_machine, machine.crosstalk_factor
                 )
                 noisy_circuits.append(noisy)
-                batch_record.crosstalk_exposed_gates += exposed
-                batch_record.two_qubit_gates += two_qubit
+                batch_record.crosstalk_exposed_gates += exposed * runs[i]
+                batch_record.two_qubit_gates += two_qubit * runs[i]
 
-            raw_res = sampler.run(noisy_circuits, shots=batch_record.shots).result()
+            raw_res = _sample_runs(
+                noisy_simulator(machine.quantum_machine), noisy_circuits, unique_index, batch_record.shots, batch_seed
+            )
 
             # Demultiplex results for each active job
             job_counts: dict[str, BatchCounts] = {}

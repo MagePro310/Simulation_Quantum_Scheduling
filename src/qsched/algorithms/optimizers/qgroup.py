@@ -44,9 +44,16 @@ from scipy.optimize import Bounds, LinearConstraint, OptimizeResult, milp
 from scipy.sparse import coo_matrix
 
 from qsched.algorithms.common import merge_dependencies
-from qsched.algorithms.estimators import compile_jobs, per_job_success_probability, representative_circuit
+from qsched.algorithms.estimators import (
+    UNCALIBRATED_LAYER_TIME,
+    compile_alone,
+    fits,
+    is_calibrated,
+    per_job_success_probability,
+    representative_circuit,
+    representative_job,
+)
 from qsched.algorithms.registry import register_algorithm
-from qsched.core.execution import PreparedBatch
 from qsched.core.job import DEFAULT_SHOTS, JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 
@@ -655,8 +662,6 @@ def qgroup(
 
 # Compilations for runtimes and EPST use estimators.ESTIMATE_SEED; the execution phase
 # compiles every batch again with the run's own seed.
-# Per-shot runtime proxy (seconds per layer) for a machine without calibration data
-_UNCALIBRATED_LAYER_TIME = 1e-7
 
 
 def _workload_segments(schedule: QGroupSchedule) -> list[tuple[list[int], int]]:
@@ -786,30 +791,19 @@ class QGroup:
     # Runtime (Sec. V-A) and EPST (Sec. IV-D)
     # ------------------------------------------------------------------
 
-    @staticmethod
-    def _compiled(machine: MachineCharacteristic, jobs: dict[str, JobInfo]) -> PreparedBatch:
-        """Compile jobs together exactly as the execution phase composes a batch."""
-        return compile_jobs(machine, jobs)
-
     def _runtime_callback(self, job: QGroupJob, machine: QGroupMachine) -> float:
         """Per-shot runtime T in seconds: calibrated gate times added up (paper Sec. V-A)."""
         key = (job.id, machine.id)
         if key not in self._runtime_cache:
             info = self._jobs[job.id].job_info
             framework_machine = self._machines[machine.id]
-            backend = framework_machine.quantum_machine
-            circuit = representative_circuit(info)
-            too_wide = circuit.num_qubits > min(
-                framework_machine.capacity, getattr(backend, "num_qubits", framework_machine.capacity)
-            )
-            if backend is None or getattr(backend, "target", None) is None or too_wide:
+            if not is_calibrated(framework_machine) or not fits(info, framework_machine):
                 # Algorithm 4 asks for every job on every machine type; a job wider than
                 # the machine is never eligible there, so a proxy is enough
-                seconds = max(circuit.depth(), 1) * _UNCALIBRATED_LAYER_TIME
+                seconds = max(representative_circuit(info).depth(), 1) * UNCALIBRATED_LAYER_TIME
             else:
-                compiled = self._compiled(framework_machine, {job.id: info.__class__(
-                    job_name=job.id, circuit=circuit, num_qubits=circuit.num_qubits
-                )}).transpiled_circuit
+                compiled = compile_alone(info, framework_machine)
+                target = framework_machine.quantum_machine.target
                 seconds = 0.0
                 for instruction in compiled.data:
                     name = instruction.operation.name
@@ -817,10 +811,10 @@ class QGroup:
                         continue
                     qargs = tuple(compiled.find_bit(q).index for q in instruction.qubits)
                     try:
-                        seconds += backend.target[name][qargs].duration or 0.0
+                        seconds += target[name][qargs].duration or 0.0
                     except (KeyError, TypeError):
                         continue
-                seconds = max(seconds, _UNCALIBRATED_LAYER_TIME)
+                seconds = max(seconds, UNCALIBRATED_LAYER_TIME)
             from qsched.utils.timing import num_circuit_runs
             self._runtime_cache[key] = seconds * num_circuit_runs(info)
         return self._runtime_cache[key]
@@ -831,11 +825,9 @@ class QGroup:
         if key in self._epst_cache:
             return self._epst_cache[key]
 
-        jobs = {}
-        for job_id in (job_id for job_id in self._jobs if job_id in job_ids):
-            info = self._jobs[job_id].job_info
-            circuit = representative_circuit(info)
-            jobs[job_id] = info.__class__(job_name=job_id, circuit=circuit, num_qubits=circuit.num_qubits)
+        jobs = {
+            job_id: representative_job(job.job_info) for job_id, job in self._jobs.items() if job_id in job_ids
+        }
         self._epst_cache[key] = per_job_success_probability(self._machines[machine_id], jobs)
         return self._epst_cache[key]
 

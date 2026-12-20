@@ -71,8 +71,7 @@ from qsched.core.machine import MachineCharacteristic
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded
 from qsched.pipeline.schedule.cutting.cutter_pipeline import cut_wires
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
-
-_NOT_GATES = {"barrier", "measure", "delay", "reset"}
+from qsched.utils.circuits import NON_GATES
 
 # adjacency[a][b]: wires gates a and b share (gate_graph)
 Adjacency = dict[int, dict[int, int]]
@@ -90,7 +89,7 @@ def gate_graph(circuit: QuantumCircuit) -> tuple[list[tuple[int, int]], dict[int
     adjacency: dict[int, dict[int, int]] = defaultdict(dict)
     last_on_wire: dict[int, int] = {}
     for instruction in circuit.data:
-        if instruction.operation.name in _NOT_GATES or len(instruction.qubits) != 2:
+        if instruction.operation.name in NON_GATES or len(instruction.qubits) != 2:
             continue
         first, second = (circuit.find_bit(q).index for q in instruction.qubits)
         qubits = (first, second)
@@ -304,7 +303,7 @@ def mark_wire_cuts(circuit: QuantumCircuit, gate_partition: list[int]) -> tuple[
     index = 0
     for instruction in circuit.data:
         operation = instruction.operation
-        if operation.name not in _NOT_GATES and len(instruction.qubits) == 2:
+        if operation.name not in NON_GATES and len(instruction.qubits) == 2:
             part = gate_partition[index]
             index += 1
             for qubit in instruction.qubits:
@@ -365,7 +364,7 @@ def _gates_within_subcircuits(expanded: QuantumCircuit, labels: list[int]) -> bo
     """Whether every two-qubit gate (QPD gates aside) joins qubits of one subcircuit."""
     for instruction in expanded.data:
         name = instruction.operation.name
-        if name.startswith("qpd") or name in _NOT_GATES or len(instruction.qubits) < 2:
+        if name.startswith("qpd") or name in NON_GATES or len(instruction.qubits) < 2:
             continue
         if len({labels[expanded.find_bit(q).index] for q in instruction.qubits}) != 1:
             return False

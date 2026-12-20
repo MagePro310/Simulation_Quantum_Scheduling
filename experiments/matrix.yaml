@@ -10,6 +10,10 @@
 # uniformly in [min_qubits, max_qubits], so every seed is a new workload
 # instance and the submission order is random. All jobs arrive at t = 0
 # (static batch scheduling) with the same shot count.
+#
+# Cut budget: 3 CNOTs (6^3 = 216 subexperiments). matrix_cnot4.yaml is the same matrix at
+# 4 CNOTs, a separate experiment with its own results: apply any change here there too
+# (a test checks it).
 # ====================================================================
 
 # Algorithm groups for the analysis (summarize.py ranks each group and all together).
@@ -85,6 +89,7 @@ analysis:
 # experiment's `vary` changes them; analyze.py compares each setting against the default.
 defaults:
   scheduling:
+    max_subexperiments: 216       # 3 cut CNOTs, 6 subexperiments each (docs/algorithms.md, Budget)
     algorithm_params:             # learned algorithms load checkpoints/<Name>/ (experiments/train/)
       FidelityGNN: {predictor: gnn}
   timeout: 1800                   # seconds per run (one algorithm on one workload)
@@ -150,7 +155,7 @@ suites:
         scheduling.cutting_policy: [greedy, half]
         scheduling.cut_type: [gate, wire]
 
-  full:    # paper results on a compute server: 44800 runs
+  full:    # paper results on a compute server: 44800 runs, 40960 of them different
     - name: rq1_rq2_rq4           # every scenario x every family: 15360 runs
       scenarios: [S1, S2, S3, S4]
       benchmarks: [ghz, dj, qftentangled, grover]

@@ -68,7 +68,7 @@ Chaudhary's notation: one group of circuits running together on one QPU.
 
 `SimulationConfig` (`core/simulation_config.py`) is the single source of truth.
 
-- New parameters belong there and in `configs/*.yaml`, not in CLI flags or globals.
+- New parameters belong there and in `configs/default_batch.yaml`, not in CLI flags or globals.
 - An algorithm's own constructor arguments go in `scheduling.algorithm_params.<Name>`;
   `run_pipeline` passes them when the algorithm is given by name.
 - Without an explicit config, `configs/default_batch.yaml` is used.
@@ -77,7 +77,14 @@ Chaudhary's notation: one group of circuits running together on one QPU.
 
 - Schedulers live in `algorithms/{baselines,heuristics,optimizers,learned}/`.
 - Paper algorithms that need calibration-based estimates share `algorithms/estimators.py`,
-  which compiles exactly as the engine does.
+  which compiles exactly as the engine does. It also says which machines a job fits
+  (`fits`, `fitting_machines`, from `MachineCharacteristic.usable_qubits`).
+- Job order and queueing (`arrival_order`, `round_robin`, `queue_one_at_a_time`,
+  `queue_batches`) are in `algorithms/common.py`. `queue_batches` gives the jobs of a batch
+  one shared dispatch order; FFD and ParallelRoundRobin number their jobs one by one
+  instead, which fixes the order a batch is composed in, so switching them to
+  `queue_batches` would change their results.
+- `utils/circuits.py::NON_GATES` is the one list of operations that are not gates.
 - The learned algorithms' networks, gym environments, datasets and training helpers live in
   `algorithms/learned/ml/`, imported lazily so other algorithms don't load torch.
 
@@ -107,6 +114,13 @@ Chaudhary's notation: one group of circuits running together on one QPU.
   circuit) unless `execution.rep_delay` overrides it. Set it to 0 only to reproduce
   gate-time-only results. A joint cutting batch pays it for every shot of every
   subexperiment circuit.
+- Identical subexperiments are charged but not simulated again. Several QPD terms give a
+  subcircuit the same circuit (a cut CNOT has 6 terms, 5 different circuits per side), so
+  `batch_executor.py` compiles and simulates each different joint circuit once, with n x
+  shots shots if it stands for n runs, and gives every run its own shots. Virtual time,
+  qubit-time, crosstalk exposure and the sampling variance are those of running all of them
+  (6^k per subcircuit): only the simulator's wall time drops. Two subcircuits in one batch
+  rarely repeat a joint circuit, so little is saved there.
 - `utils/timing.py::estimate_job_duration` (used by FFD and LPT) is different on purpose:
   depth × shots × `num_circuit_runs` (a cut subcircuit's subexperiment count, 6^k) on the
   untranspiled circuit, a relative value with no gate times or `rep_delay`. Schedulers see
@@ -264,20 +278,24 @@ reconstruction handler, and reporter. To change one, subclass its default: `Layo
 | File | Role |
 | --- | --- |
 | `matrix.yaml` | 32 algorithms in `algorithm_groups` ours / baseline_policies / offline_native / online_adapted (together, the algorithms every experiment runs; one group each), plus the overlapping `analysis.extra_groups` (`ours_vs_offline`); scenarios S1-S4, machine sets, circuit families, suites `smoke` / `local` / `full` |
+| `matrix_cnot4.yaml` | `matrix.yaml` with a cut budget of 4 CNOTs (1296) instead of 3 (216) and a longer timeout, nothing else (a test checks it); a separate experiment |
 | `matrix_traits.yaml` | 16 cases that each change one characteristic of a reference case (`analysis.cases`), suites `check` / `quick` / `traits`; a separate file because the learned algorithms draw training workloads from `matrix.yaml`. Batches stay within `limits.max_batch_qubits` (18): statevector time doubles per qubit, and a timeout ranks last |
-| `run/run_experiments.py` | one process per run with a hard timeout, parallel `--workers`, resumes from `runs.csv` |
+| `run/run_experiments.py` | computes the runs missing from the run store: one process per run with a hard timeout, parallel `--workers`, resumes; refuses to reuse runs of another commit unless told (`--other-commits`) |
+| `run/run_store.py` | the run store, shared by all suites and matrices: each run once, identified by algorithm + config with defaults filled in (`run_key`; `batch` and `execution.timeout` left out) |
+| `run/collect.py` | writes a suite's `runs.csv` from the store, without simulating: one row per experiment that uses a run, with that experiment's coordinates |
 | `run/run_one.py` | one run; draws the Gantt chart only with `--gantt` (`run_experiments.py --gantt`), so experiment runs never touch `results/charts/` |
 | `analysis/summarize.py` | means, 95% CIs, Friedman tests and average ranks overall and per group (`ranks.csv`, `group_ranks.csv`) |
-| `analysis/analyze.py` | Nemenyi CD diagrams, Wilcoxon + Holm on `analysis.planned_pairs`, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt from `json/`; writes `analysis/` |
+| `analysis/analyze.py` | Nemenyi CD diagrams, Wilcoxon + Holm on `analysis.planned_pairs`, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt from the store's `json/`; writes `analysis/` |
 | `analysis/strengths.py` | trait matrix: ranks per case, rank shift against the reference case, the matrix's guesses against the results; writes `strengths/` |
 | `run/estimate_time.py` | trait matrix: failures of the `check` suite, hours the longer suites will take, and the gate `run_full.sh` puts before them |
-| `run/run_full.sh` | server run end to end: checks, tests, smoke, suite with retries, summarize, analyze, archive; `MATRIX` selects another matrix |
+| `run/run_full.sh` | server run end to end: checks, tests, smoke, suite with retries, collect, summarize, analyze, archive; `MATRIX` selects another matrix |
 | `dataset/describe_dataset.py` | regenerates `dataset/DATASET.md` |
 | `tools/compare_runs.py` | checks that a refactor left JSON results unchanged |
 | `train/` | training scripts of the learned algorithms |
 
-Outputs go to `experiments/results/<suite>/`, and `run_full.sh` puts another matrix's in
-`experiments/results/<matrix name>/<suite>/` (gitignored by the `results/` rule).
+Runs go to `experiments/results/store/`. `collect.py` and the analysis write to
+`experiments/results/<suite>/`, or `experiments/results/<matrix name>/<suite>/` for a matrix
+other than `matrix.yaml` (all gitignored by the `results/` rule).
 
 ## Known gotchas
 
@@ -312,8 +330,8 @@ Outputs go to `experiments/results/<suite>/`, and `run_full.sh` puts another mat
   `QuFlex` (two possible outcomes each); the other algorithms and configs were stable
   over repeated 96-run comparisons.
   Compare such cases by their set of outcomes, not by a single run.
-- **Reconstruction is O(4ⁿ)** in the parent's qubit count (a direct inverse Walsh-Hadamard
-  sum, not a fast transform), which limits how large a cut circuit can be.
+- **Reconstruction needs all 2ⁿ Z strings** of the parent's n qubits (fast Walsh-Hadamard
+  transforms, `circuit_reconstructor.py`), which limits how large a cut circuit can be.
 - **Dependencies:** `requirements.txt` is a verified clean install (Qiskit 2.3.1:
   `pip check` clean, tests pass). The CSV's `dependency_versions` shows what any given
   result actually ran on.

@@ -7,6 +7,7 @@ from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
 from helpers import assert_one_at_a_time, belem_jakarta, scheduler_job
 from qsched.algorithms.baselines.reference_policies import Greedy, Random
+from qsched.algorithms.estimators import estimated_fidelity
 from qsched.algorithms.optimizers.notads import NoTaDS, area, level_time
 from qsched.core.machine import MachineCharacteristic
 
@@ -66,7 +67,7 @@ def test_without_a_time_bound_every_job_takes_its_lowest_noise_device():
     jobs = _jobs(3)
     algorithm = NoTaDS(cut=False, tau=1e9)
     result = algorithm.execute(jobs, _twins())
-    scores = {m: NoTaDS._score(jobs["j0"], machine) for m, machine in _twins().items()}
+    scores = {m: 1.0 - estimated_fidelity(jobs["j0"].job_info, machine) for m, machine in _twins().items()}
     best = min(scores, key=scores.get)
     assert {j.assigned_machine for j in result.values()} == {best}
     assert_one_at_a_time(result)

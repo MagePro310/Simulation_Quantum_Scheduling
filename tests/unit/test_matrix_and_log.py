@@ -1,11 +1,13 @@
 """qsched.matrix (one workload's config from the experiment matrix) and qsched.log."""
 
 import contextlib
+import copy
 import io
 
 from qsched.core.simulation_config import SimulationConfig
 from qsched.log import banner, get_logger
 from qsched.matrix import load_matrix, parse_seeds, qubit_bounds, workload_config
+from qsched.paths import EXPERIMENTS_DIR
 
 MATRIX = {
     "defaults": {
@@ -47,6 +49,16 @@ def test_the_real_matrix_loads_and_every_suite_names_its_benchmarks():
     for suite in matrix["suites"].values():
         for experiment in suite:
             assert set(experiment["benchmarks"]) <= set(matrix["benchmarks"])
+
+
+def test_the_4_cnot_matrix_differs_only_in_cut_budget_and_timeout():
+    cnot3, cnot4 = load_matrix(), load_matrix(EXPERIMENTS_DIR / "matrix_cnot4.yaml")
+    assert cnot3["defaults"]["scheduling"]["max_subexperiments"] == 6**3
+    assert cnot4["defaults"]["scheduling"]["max_subexperiments"] == 6**4
+    expected = copy.deepcopy(cnot3)
+    expected["defaults"]["scheduling"]["max_subexperiments"] = 6**4
+    expected["defaults"]["timeout"] = cnot4["defaults"]["timeout"]
+    assert cnot4 == expected
 
 
 def test_log_messages_follow_a_redirected_stdout():

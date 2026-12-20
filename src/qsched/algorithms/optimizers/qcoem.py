@@ -87,7 +87,7 @@ from qsched.algorithms.estimators import (
     UNCALIBRATED_LAYER_TIME,
     compile_alone,
     critical_path_gate_time,
-    fits,
+    fitting_machines,
     is_calibrated,
     representative_circuit,
     success_probability,
@@ -220,9 +220,6 @@ class QCOEM:
         qubits = np.array([representative_circuit(scheduler_job[n].job_info).num_qubits for n in names])
         capacity = np.array([machines[m].capacity for m in machine_names])
         choices = [np.flatnonzero(np.isfinite(exec_time[i])) for i in range(len(names))]
-        for name, options in zip(names, choices, strict=True):
-            if options.size == 0:
-                raise ValueError(f"QCOEM: task '{name}' fits no QNode.")
 
         problem = _AssignmentProblem(np.where(np.isfinite(exec_time), exec_time, 0.0), error, qubits, capacity)
         assignment, front = self._optimise(problem, choices)
@@ -252,10 +249,8 @@ class QCOEM:
             info: JobInfo = scheduler_job[name].job_info
             shots = info.shots or DEFAULT_SHOTS
             runs = num_circuit_runs(info)
-            for j, machine_name in enumerate(machine_names):
-                machine = machines[machine_name]
-                if not fits(info, machine):
-                    continue
+            for machine_name in fitting_machines(name, scheduler_job[name], machines, "QCOEM"):
+                j, machine = machine_names.index(machine_name), machines[machine_name]
                 if is_calibrated(machine):
                     compiled = compile_alone(info, machine)
                     target = machine.quantum_machine.target

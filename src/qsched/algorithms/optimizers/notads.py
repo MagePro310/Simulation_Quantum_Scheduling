@@ -70,14 +70,13 @@ from qiskit import QuantumCircuit
 from scipy.optimize import Bounds, LinearConstraint, milp
 
 from qsched.algorithms.common import arrival_order, queue_one_at_a_time
-from qsched.algorithms.estimators import compile_alone, fits, is_calibrated, representative_circuit, success_probability
+from qsched.algorithms.estimators import estimated_fidelity, fits, representative_circuit
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper
+from qsched.utils.circuits import NON_GATES
 from qsched.utils.timing import num_circuit_runs
-
-_NOT_GATES = {"measure", "barrier", "delay", "reset"}
 
 
 def level_time(circuit: QuantumCircuit, t1: float = 1.0, t2: float = 10.0) -> float:
@@ -86,7 +85,7 @@ def level_time(circuit: QuantumCircuit, t1: float = 1.0, t2: float = 10.0) -> fl
 
     total = 0.0
     for layer in circuit_to_dag(circuit).layers():
-        gates = [node for node in layer["graph"].op_nodes() if node.op.name not in _NOT_GATES]
+        gates = [node for node in layer["graph"].op_nodes() if node.op.name not in NON_GATES]
         if gates:
             total += t2 if any(len(node.qargs) >= 2 for node in gates) else t1
     return total
@@ -95,7 +94,7 @@ def level_time(circuit: QuantumCircuit, t1: float = 1.0, t2: float = 10.0) -> fl
 def area(circuit: QuantumCircuit) -> float:
     """Qubits x two-qubit depth (at least 1)."""
     depth = circuit.depth(filter_function=lambda instruction: instruction.operation.num_qubits >= 2
-                          and instruction.operation.name not in _NOT_GATES)
+                          and instruction.operation.name not in NON_GATES)
     return float(circuit.num_qubits * max(depth, 1))
 
 
@@ -153,7 +152,7 @@ class NoTaDS:
         weight = eta * t
         areas = np.array([area(circuits[name]) for name in names])
         areas = areas / areas.max()
-        score = np.array([self._score(jobs[names[i]], machines[machine_names[k]]) for i, k in pairs])
+        score = np.array([1.0 - estimated_fidelity(jobs[names[i]].job_info, machines[machine_names[k]]) for i, k in pairs])
 
         if self.tau is not None:
             tau = self.tau
@@ -172,13 +171,6 @@ class NoTaDS:
                                             "eta": float(eta[i]), "t": float(t[i]), "area": float(areas[i])}
         queue_one_at_a_time(jobs, {name: assignment[name] for name in names})
         return jobs
-
-    @staticmethod
-    def _score(job: SchedulerJobInfo, machine: MachineCharacteristic) -> float:
-        if not is_calibrated(machine):
-            return 0.0
-        compiled = compile_alone(job.job_info, machine)
-        return 1.0 - success_probability(compiled, machine.quantum_machine.target)
 
     @staticmethod
     def _assignment_rows(

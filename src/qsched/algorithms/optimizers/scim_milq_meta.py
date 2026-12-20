@@ -92,7 +92,7 @@ import numpy as np
 from qiskit import QuantumCircuit
 
 from qsched.algorithms.common import queue_batches
-from qsched.algorithms.estimators import fits, processing_time
+from qsched.algorithms.estimators import fits, fitting_machines, processing_time
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
@@ -218,19 +218,14 @@ class SCIM_MILQ_Meta:
     def _setup(self, machines: dict[str, MachineCharacteristic]) -> None:
         self._rng = np.random.default_rng(self.seed)
         self._machine_names = list(machines)
-        self._capacity = [self._width_limit(machines[m]) for m in self._machine_names]
+        self._capacity = [machines[m].usable_qubits for m in self._machine_names]
         self.proxies: list[_Proxy] = []
         self._proxy_ids: dict[tuple, int] = {}
         self._variants: list[tuple[str, dict[str, list[int]]]] = []
         self._plans: dict[tuple[str, tuple[int, ...]], list[int] | None] = {}
 
-    @staticmethod
-    def _width_limit(machine: MachineCharacteristic) -> int:
-        backend_width = getattr(machine.quantum_machine, "num_qubits", machine.capacity)
-        return min(machine.capacity, backend_width)
-
     def _initialise(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> list[_Schedule]:
-        whole = {name: self._whole_proxy(name, job.job_info, machines) for name, job in scheduler_job.items()}
+        whole = {name: self._whole_proxy(name, job, machines) for name, job in scheduler_job.items()}
         population = []
         self.initial_costs = {}
         for scheme in self.schemes:
@@ -259,12 +254,11 @@ class SCIM_MILQ_Meta:
             self.proxies.append(proxy)
         return self._proxy_ids[key]
 
-    def _whole_proxy(self, name: str, info: JobInfo, machines: dict[str, MachineCharacteristic]) -> int:
-        times = tuple(processing_time(info, machines[m]) if fits(info, machines[m]) else None for m in self._machine_names)
-        if all(t is None for t in times):
-            raise ValueError(f"SCIM_MILQ_Meta: job '{name}' fits no machine.")
-        width = info.width
-        return self._register((name,), _Proxy(name, width, times, float(info.priority or 1), name))
+    def _whole_proxy(self, name: str, job: SchedulerJobInfo, machines: dict[str, MachineCharacteristic]) -> int:
+        info = job.job_info
+        fitting = fitting_machines(name, job, machines, "SCIM_MILQ_Meta")
+        times = tuple(processing_time(info, machines[m]) if m in fitting else None for m in self._machine_names)
+        return self._register((name,), _Proxy(name, info.width, times, float(info.priority or 1), name))
 
     def _sizes(self, scheme: str, job: SchedulerJobInfo) -> list[int] | None:
         """Piece sizes the scheme gives the job (the prototype's partitioning), None for whole."""

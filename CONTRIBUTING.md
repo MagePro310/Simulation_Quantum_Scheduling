@@ -21,7 +21,7 @@ most of this guide is about knowing where a change belongs and checking its effe
 
    ```bash
    ruff check src tests experiments
-   mypy                    # type-checks the packages listed in pyproject.toml
+   mypy                    # type-checks the whole src/qsched package
    pytest tests            # about 2 minutes; pytest tests/unit for the engine only
    ```
 
@@ -31,9 +31,9 @@ Paths are under `src/qsched/` unless they start with a top-level directory.
 
 | You want to... | Change | Also update |
 | --- | --- | --- |
-| Add a configuration parameter | the matching dataclass in `core/simulation_config.py` (`WorkloadConfig`, `SchedulingConfig`, `ExecutionConfig`, `BatchConfig`) and its `from_dict` | `configs/*.yaml`, `experiments/matrix.yaml` if experiments vary it, docs. Never a CLI flag or a global |
+| Add a configuration parameter | the matching dataclass in `core/simulation_config.py` (`WorkloadConfig`, `SchedulingConfig`, `ExecutionConfig`, `BatchConfig`) and its `from_dict` | `configs/default_batch.yaml` (documents every parameter), `experiments/matrix.yaml` and `matrix_cnot4.yaml` if experiments vary it, docs. Never a CLI flag or a global |
 | Give an algorithm a parameter | its `__init__`; users set it in `scheduling.algorithm_params.<Name>` | the algorithm's entry in `docs/algorithms.md` |
-| Add an algorithm | a module in `algorithms/{baselines,heuristics,optimizers,learned}/` (template in `algorithms/README.md`), imported in `algorithms/__init__.py` | `docs/algorithms.md`; `experiments/matrix.yaml` (`defaults.algorithms` and exactly one of `algorithm_groups`); a test in `tests/algorithms/` |
+| Add an algorithm | a module in `algorithms/{baselines,heuristics,optimizers,learned}/` (template in `algorithms/README.md`), its name and module added to `ALGORITHM_MODULES` in `algorithms/__init__.py` | `docs/algorithms.md`; `experiments/matrix.yaml` and `matrix_cnot4.yaml` (exactly one of `algorithm_groups`), `matrix_traits.yaml` (also one `analysis.decisions` group); a test in `tests/algorithms/` |
 | Change how circuits are cut | `pipeline/schedule/cutting/`: `schedule_cutter_helper.py` (the API algorithms call), `cut_placement.py` (which qubits go where), `cutter_pipeline.py` (subexperiment generation, wire cuts) | the cutting section of `docs/algorithms.md`; `tests/unit/test_circuit_cutting.py`, `test_cut_placement.py`, `test_wire_cutting.py` |
 | Change mandatory-cut sizes (`greedy` / `half`) | `SchedulingCutterHelper.calculate_cluster_sizes` (the only sizing code) | `pipeline/schedule/pre_schedule.py` docstring |
 | Change shot distribution | `pipeline/schedule/shots/` (splitting) and `pipeline/execution/shot_merger.py` (merging) | `tests/unit/test_shot_distribution.py` |
@@ -47,7 +47,8 @@ Paths are under `src/qsched/` unless they start with a top-level directory.
 | Add a backend (QPU model) | `backends.py::get_fake_backend` | `configs/*.yaml`, `experiments/matrix.yaml` (`machine_sets`) |
 | Add a simulator call | use a seed from `utils/seeding.py::derive_seed(execution.seed, <new stream>)` | never pass `execution.seed` straight to a simulator |
 | Retrain a learned algorithm | `experiments/train/` (`--smoke` first; see its README) | the checkpoint in `checkpoints/<Name>/` and its `train_config.json` |
-| Change an experiment | `experiments/matrix.yaml`, `experiments/run/run_experiments.py` | `experiments/README.md` |
+| Change an experiment | `experiments/matrix.yaml`, and the same change in `matrix_cnot4.yaml` (a test compares them) | `experiments/README.md` |
+| Change how runs are stored or selected | `experiments/run/run_store.py` (what makes two runs the same), `run_experiments.py`, `collect.py` | `experiments/README.md`; `tests/unit/test_run_store.py` |
 
 ## Use the shared helpers
 
@@ -108,8 +109,8 @@ mixed. `qsched-compare` refuses CSV rows whose setup differs.
   1. the paper (authors, venue, arXiv or DOI, reference code if any);
   2. the idea in a few lines;
   3. the paper's notation mapped to the names in the code (QGroup's `X[i, b]`: job `i`
-     runs in bin `b`; MILQ's `p_jm`: processing time of job `j` on machine `m`; ...). Paper symbols are fine as variable names when this
-     table explains them;
+     runs in bin `b`; MILQ's `p_jm`: processing time of job `j` on machine `m`; ...). Paper
+     symbols are fine as variable names when this table explains them;
   4. every place the implementation departs from the paper, and why.
 - **One source of truth:** parameters live in `SimulationConfig`; documentation of the
   engine in `docs/architecture.md`, of the algorithms in `docs/algorithms.md`. Update
@@ -123,9 +124,8 @@ mixed. `qsched-compare` refuses CSV rows whose setup differs.
   imports, Python 3.12 syntax, likely bugs (`zip` needs `strict=`), cyclomatic complexity
   <= 10, no `print` in library code, a docstring on every public class, method and function.
   Line length 120.
-- **Types:** `core/`, `pipeline/`, `utils/` and the top-level modules are fully annotated and
-  checked by `mypy` (configuration in `pyproject.toml`); keep new code there annotated, and add
-  a package to mypy's `files` once it is annotated too.
+- **Types:** the whole `src/qsched` package is fully annotated and checked by `mypy`
+  (configuration in `pyproject.toml`); an unannotated function there is an error.
 
 ## Commits
 

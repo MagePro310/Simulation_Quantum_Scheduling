@@ -1,12 +1,12 @@
 """Rebuild a cut circuit's output distribution from its subcircuits and score it.
 
-    subcircuit QPD results --(qiskit-addon-cutting)--> <Z...Z> expectation values
+    subcircuit QPD results --(QPD coefficients)--> <Z...Z> expectation values
         --(inverse Walsh-Hadamard)--> probabilities P(x) over every qubit
         --(project onto the parent's measured clbits)--> reconstructed expected counts
         --(compare with the exact ideal counts)--> fidelity, TVD, overlap
 
-The inverse transform is a direct O(4^n) sum over the parent's n qubits, which bounds
-how large a cut circuit can be.
+Both steps use the fast Walsh-Hadamard transform. The 2^n Z strings of the parent's n qubits
+still bound how large a cut circuit can be.
 """
 
 from __future__ import annotations
@@ -14,7 +14,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import numpy as np
-from qiskit_addon_cutting import reconstruct_expectation_values
+from qiskit.primitives.containers import DataBin, PrimitiveResult
+from qiskit.quantum_info import PauliList
+from qiskit_addon_cutting.utils.observable_grouping import ObservableCollection
 
 from qsched.core.job import Counts
 from qsched.utils.fidelity import compute_hellinger_fidelity
@@ -58,13 +60,7 @@ class CircuitReconstructor:
             - statistical_overlap: Statistical overlap sum_x min(p_u(x), p_r(x)) = 1 - TVD.
         """
         # 1. Expectation values of every Pauli Z string, from the subcircuit results
-        expvals = np.array(
-            reconstruct_expectation_values(
-                cutting_context.sub_results,
-                cutting_context.coefficients,
-                cutting_context.subobservables,
-            )
-        )
+        expvals = _reconstruct_z_expectations(cutting_context)
 
         # 2. Probabilities of every bitstring over all of the parent's qubits
         num_qubits = cutting_context.clean_circuit.num_qubits
@@ -91,6 +87,52 @@ class CircuitReconstructor:
         return uncut_counts, reconstructed_counts, h_fidelity, tvd, statistical_overlap
 
 
+def _walsh_hadamard(values: np.ndarray) -> np.ndarray:
+    """out[s] = sum_x (-1)^popcount(x & s) values[x], for a length that is a power of 2."""
+    out = np.asarray(values, dtype=float)
+    step = 1
+    while step < len(out):
+        pairs = out.reshape(-1, 2, step)
+        out = np.stack((pairs[:, 0] + pairs[:, 1], pairs[:, 0] - pairs[:, 1]), axis=1).reshape(-1)
+        step *= 2
+    return out
+
+
+def _reconstruct_z_expectations(cutting_context: CuttingContext) -> np.ndarray:
+    """<Z^s> of the parent for every Z string: sum over QPD terms of coefficient x product over subcircuits.
+
+    The same values as qiskit-addon-cutting's reconstruct_expectation_values, which loops in
+    Python over every shot and observable of every term (seconds to minutes per cut job).
+    """
+    coefficients = np.array([weight for weight, _ in cutting_context.coefficients])
+    product = np.ones((len(coefficients), len(cutting_context.all_z_strings)))
+    for label, observables in cutting_context.subobservables.items():
+        result = cutting_context.sub_results[label]
+        if len(result) != len(coefficients):
+            raise ValueError(f"Subcircuit {label} has {len(result)} results for {len(coefficients)} QPD terms.")
+        product *= _term_expectations(result, observables)
+    return coefficients @ product
+
+
+def _term_expectations(result: PrimitiveResult, observables: PauliList) -> np.ndarray:
+    """[term, observable] -> mean over the term's shots of (QPD sign) x (observable's outcome)."""
+    collection = ObservableCollection(observables)
+    (group,) = collection.groups  # strings of Z and I all commute, so one circuit measures them all
+    masks = [group.pauli_bitmasks[collection.lookup[observable][0][1]] for observable in observables]
+    return np.array([_signed_z_means(pub.data)[masks] for pub in result])
+
+
+def _signed_z_means(data: DataBin) -> np.ndarray:
+    """mask -> mean of (-1)^(parity of the QPD bits + parity of the observable bits in mask)."""
+    measured = data.observable_measurements
+    outcomes = np.zeros(measured.num_shots, dtype=np.int64)
+    for byte in np.moveaxis(measured.array, -1, 0):  # most significant byte first
+        outcomes = (outcomes << 8) | byte
+    signs = 1 - 2 * (data.qpd_measurements.bitcount() % 2).astype(float)
+    histogram = np.bincount(outcomes, weights=signs, minlength=2**measured.num_bits)
+    return _walsh_hadamard(histogram) / measured.num_shots
+
+
 def _probabilities_from_z_expectations(
     expvals: np.ndarray, all_z_strings: list[str], num_qubits: int
 ) -> dict[str, float]:
@@ -102,17 +144,9 @@ def _probabilities_from_z_expectations(
     """
     bitstrings = [bin(i)[2:].zfill(num_qubits) for i in range(2**num_qubits)]
 
-    probs = []
-    for x_int in range(2**num_qubits):
-        x_bits = [(x_int >> ((num_qubits - 1) - i)) & 1 for i in range(num_qubits)]
-        prob_x = 0
-        for idx, s in enumerate(all_z_strings):
-            s_bits = [1 if c == "Z" else 0 for c in s]
-            parity = sum(xb * sb for xb, sb in zip(x_bits, s_bits, strict=True)) % 2
-            prob_x += (-1) ** parity * expvals[idx]
-        probs.append(prob_x / float(2**num_qubits))
-
-    clipped = np.clip(np.array(probs), 0, None)
+    by_mask = np.zeros(2**num_qubits)
+    by_mask[[int(s.replace("I", "0").replace("Z", "1"), 2) for s in all_z_strings]] = expvals
+    clipped = np.clip(_walsh_hadamard(by_mask) / 2**num_qubits, 0, None)
     total = np.sum(clipped)
     normalised = clipped / total if total > 0 else np.ones(len(bitstrings)) / len(bitstrings)
     return {bs: float(normalised[i]) for i, bs in enumerate(bitstrings)}

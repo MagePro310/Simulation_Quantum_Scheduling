@@ -1,28 +1,63 @@
 # Experiments
 
 Everything needed to produce the paper's results (`paper/main.tex`, Sections 6-7): the
-experiment matrix, a runner that executes it with process isolation and resume, a
-summarizer for the result tables, and a description of the dataset.
+experiment matrix, a runner that computes its runs into one shared store, the analysis that
+reads them, and a description of the dataset.
+
+The work has two separate steps ([The run store](#the-run-store)):
+
+1. **Compute** (hours): `run/run_experiments.py` simulates the runs a suite needs and the
+   store does not have yet.
+2. **Analyse** (minutes, no simulation): `run/collect.py` picks each experiment's runs out of
+   the store, then the scripts in `analysis/` make the tables, tests and figures.
 
 Files are grouped by what they do; `matrix.yaml` stays at the top because every folder uses it.
 
 | File | Purpose |
 |---|---|
 | `matrix.yaml` | Algorithms and their groups, scenarios, machine clusters, circuit families and suites (`smoke`, `local`, `full`) |
-| `matrix_traits.yaml` | A second matrix: cases that each change one characteristic, to see which algorithm is good at what ([The trait matrix](#the-trait-matrix-which-algorithm-is-good-at-what)) |
-| `run/run_experiments.py` | Expands a suite into runs and executes them in parallel, one process per run |
+| `matrix_cnot4.yaml` | The same matrix with a cut budget of 4 CNOTs instead of 3 ([Two cut budgets](#two-cut-budgets-3-and-4-cnots)) |
+| `matrix_traits.yaml` | Another matrix: cases that each change one characteristic, to see which algorithm is good at what ([The trait matrix](#the-trait-matrix-which-algorithm-is-good-at-what)) |
+| `run/run_experiments.py` | Expands a suite into runs and computes the ones missing from the run store, one process per run |
+| `run/run_store.py` | The run store: what identifies a run, reading and adding results (not run directly) |
+| `run/collect.py` | Writes a suite's `runs.csv` from the store, one row per experiment that uses a run |
 | `run/run_one.py` | Runs one algorithm on one config (started by `run_experiments.py`) |
 | `analysis/summarize.py` | Means, 95% confidence intervals, Friedman tests and average ranks, overall and per algorithm group |
 | `analysis/analyze.py` | Statistical tests and figures for the paper: Nemenyi critical differences, Wilcoxon + Holm, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt charts |
 | `analysis/analysis_stats.py`, `analysis/analysis_plots.py` | The tests and the figures `analyze.py` calls (not run directly) |
-| `run/run_full.sh` | Runs a suite end to end on a server: environment check, tests, smoke, the suite with retries, summarize, analyze, archive |
+| `run/run_full.sh` | Runs a suite end to end on a server: environment check, tests, smoke, the suite with retries, collect, summarize, analyze, archive |
 | `run/estimate_time.py` | Reads a finished `check` suite of the trait matrix: failures, time per case, hours the longer suites will take; `run_full.sh` uses it to refuse a longer suite without a clean check |
 | `analysis/strengths.py` | Rankings per case of the trait matrix, the effect of each characteristic, and the guesses made beforehand against the results |
 | `train/` | Training scripts for the four learned algorithms (see `train/README.md`) |
 | `dataset/describe_dataset.py` | Regenerates `dataset/DATASET.md`: machines, circuit families, scenarios |
 | `dataset/DATASET.md` | Generated description of the dataset (do not edit by hand) |
 | `tools/compare_runs.py` | Checks that a refactor left the JSON results of two directories unchanged (see `CONTRIBUTING.md`) |
-| `results/` | Output of the runs, one folder per suite (gitignored) |
+| `results/` | The run store (`store/`) and one folder of tables per suite (gitignored) |
+
+## The run store
+
+`results/store/` keeps every simulated run once. A run is identified by what it computes: its
+algorithm and its whole `SimulationConfig`, defaults filled in (`run_store.py::run_key`), not
+the experiment that asked for it. An experiment is a selection of runs, and a run may be in
+several. For example S2 GHZ with every setting at its default is in `rq1_rq2_rq4`, is the
+kappa = 2 level of `rq2_crosstalk` and is the strict/greedy/gate cell of `rq5_policies`: it is
+simulated once and `collect.py` gives each of them a row with its own `run_id` and `factors`.
+
+All suites and all matrices share the store, so a run computed for `smoke`, `check` or
+`optimization` is not computed again for `full`, `traits`, ... After changing only the
+`analysis` settings or the selection of a suite, run `collect.py` and the analysis again.
+
+Two rules keep the results comparable:
+
+- **One code version.** `run_experiments.py` refuses to reuse runs computed by another commit;
+  `--other-commits rerun` computes them again, `--other-commits reuse` accepts them (the change
+  does not affect results, such as a documentation commit). `collect.py` refuses to mix commits
+  unless given `--mixed-commits`.
+- **One machine and one `--workers` value** where wall-clock timings (`schedule_latency`,
+  `cutting_time`, `setup_time`) matter: they depend on both. Each row records `host` and
+  `workers`, and `collect.py` warns if they differ. Use another `--store` to keep timings apart.
+
+Only one `run_experiments.py` can write to a store at a time.
 
 ## The algorithms
 
@@ -81,9 +116,11 @@ CX counts and cut costs, and per-backend calibration figures.
 
 ## Suites
 
+"Runs" counts a run once for each experiment that uses it.
+
 | Suite | Experiments | Runs | Where |
 |---|---|---|---|
-| `smoke` | S1, GHZ, 2 seeds | 64 | Laptop, about 3 minutes with 4 workers |
+| `smoke` | S1, GHZ, 2 seeds | 64 | Laptop, about 1 minute with 4 workers |
 | `local` | S1-S2 x GHZ, DJ x 5 seeds; kappa and policy samples on S1 | 1216 | Laptop |
 | `full` | `rq1_rq2_rq4`, `rq2_crosstalk`, `rq3_scaling`, `rq5_policies` | 44800 | Compute server |
 | `optimization` | `opt_levels`: S1-S2 x {ghz, dj, qftentangled, grover} x Qiskit level {0, 1, 2, 3} x 5 seeds | 5120 | Laptop (a few hours) or server |
@@ -97,7 +134,29 @@ CX counts and cut costs, and per-backend calibration figures.
 | `rq3_scaling` | RQ3 | n {4, 8, 16, 32, 64} x clusters {m2, m3, m4, m6} x GHZ x 10 seeds | 6400 |
 | `rq5_policies` | RQ5 | S2 x {ghz, dj} x {strict, backfill} x {greedy, half} x {gate, wire} cuts x 30 seeds | 15360 |
 
-Each design is run for all 32 algorithms.
+Each design is run for all 32 algorithms. `full` simulates 40960 different runs: 1920 of them
+are in three of its experiments.
+
+### Two cut budgets: 3 and 4 CNOTs
+
+The cut budget (`scheduling.max_subexperiments`) is 6 subexperiments per cut CNOT;
+`docs/algorithms.md` (Budget) explains both values. Each is a complete, separate experiment
+without a run in common: run either one first, or only one.
+
+| Budget | Matrix | Tables of `full` |
+|---|---|---|
+| 3 CNOTs, 216 | `matrix.yaml` | `results/full/` |
+| 4 CNOTs, 1296 | `matrix_cnot4.yaml` | `results/matrix_cnot4/full/` |
+
+```bash
+bash experiments/run/run_full.sh                                        # 3 CNOTs
+MATRIX=experiments/matrix_cnot4.yaml bash experiments/run/run_full.sh   # 4 CNOTs
+```
+
+Both run the same workload and algorithm pairs. At 4 CNOTs a cut job runs up to 1296
+circuits, so the timeout is 3600 s instead of 1800 s. `run_full.sh` skips the smoke suite for
+`matrix_cnot4.yaml` and asks for 20 GiB of free disk (`MIN_DISK_GB` changes it). With
+`run_experiments.py` and `collect.py` directly, pass `--matrix` to both.
 
 ### Sensitivity to the transpiler level
 
@@ -116,18 +175,20 @@ answer two questions:
 
 ```bash
 python experiments/run/run_experiments.py --suite optimization     # one run at a time (default --workers 1)
+python experiments/run/collect.py --suite optimization
 python experiments/analysis/summarize.py experiments/results/optimization/runs.csv
 python experiments/analysis/analyze.py experiments/results/optimization/runs.csv
 ```
 
 Runs execute one after another by default: each run (one algorithm on one workload)
-finishes and is written to `runs.csv` before the next starts. Keep it that way when
+finishes and is written to the store before the next starts. Keep it that way when
 `schedule_latency` matters: higher levels compile longer, and the algorithms that compile
 to estimate (Greedy, BestFidelity, QGroup, QuFlex, ...) pay for it in latency. With
 `--workers N` the outcomes (makespan, fidelity, ...) are identical, but the timings are
 taken while N runs share the CPU: on the laptop with 6 workers they came out about twice
 the sequential ones, and QuFlex came out faster at level 3 than at level 2 (sequentially
-it rises with the level). One at a time, an S1 GHZ run takes about 2 s on the laptop; S2
+it rises with the level). If `full` was computed with several workers, give this suite its
+own `--store`, or its level 1 reuses `full`'s timings. One at a time, an S1 GHZ run takes about 2 s on the laptop; S2
 and grover take longer, so the suite needs several hours. It resumes where it stopped if
 interrupted.
 
@@ -141,6 +202,7 @@ Levels 1-3 run `VF2PostLayout`, whose ties can flip between processes (Known got
 conda activate scquan
 python experiments/run/run_experiments.py --suite smoke --workers 4    # check the pipeline
 python experiments/run/run_experiments.py --suite local --workers 4
+python experiments/run/collect.py --suite local
 python experiments/analysis/summarize.py experiments/results/local/runs.csv
 ```
 
@@ -159,10 +221,10 @@ nohup bash experiments/run/run_full.sh > run_full.out 2>&1 &           # later r
 
 It checks the environment and the trained models, runs `pytest` and the smoke suite, records
 the hardware in `environment.txt` (Section 6 needs CPU, RAM and OS), runs the suite with one
-retry pass over failed runs, then `summarize.py` and `analyze.py`, and packs the results into
+retry pass over failed runs, then `collect.py`, `summarize.py` and `analyze.py`, and packs the results into
 `experiments/results/full_<timestamp>.tar.gz`. By default it uses the physical cores minus two, or
 one worker per 2 GiB of available RAM if that is fewer. Settings are environment variables (`WORKERS`,
-`MATRIX`, `EXPERIMENTS`, `TIMEOUT`, `THREADS`, `HEARTBEAT`, `PACK_JSON`, ...; see the script's header). Each run is
+`MATRIX`, `STORE`, `OTHER_COMMITS`, `EXPERIMENTS`, `TIMEOUT`, `THREADS`, `HEARTBEAT`, `PACK_JSON`, ...; see the script's header). Each run is
 limited to one OpenMP/BLAS/Rayon thread by default, so parallel runs do not oversubscribe the
 CPU and `schedule_latency` stays comparable; the simulated results are the same either way.
 
@@ -197,40 +259,38 @@ Sizing:
 - **Workers.** Each run is one process using one core most of the time (Aer and the
   transpiler use a few threads in bursts). Use `--workers` about equal to the number of
   physical cores, minus one or two.
-- **Memory.** Most runs need under 1 GB. The heaviest are S4 (cut parents up to 10 qubits:
-  reconstruction is O(4^n)) and `rq3_scaling` with 64 jobs (QGroup's MILP). Budget 2-3 GB
-  per worker.
-- **Time.** Wall time per run, measured on the development laptop (Ryzen 5 5600H, 4
-  runs in parallel, seed 1) for the first 19 algorithms:
+- **Memory.** Measured peaks are 0.3-0.5 GB per run (64 jobs with QGroup or MILQ, S4 DJ with
+  CutAndShoot) and about 1 GB for the learned algorithms, which load torch. Budget 2 GB per
+  worker. The 4-CNOT budget of `matrix_cnot4.yaml` was not measured.
+- **Time.** Wall time per run, measured on the development laptop (Ryzen 5 5600H, 4 runs in
+  parallel, one thread each, seed 1) for FFD, LPT, FFD_v2, CutAndShoot, ResourceAware, MILQ,
+  FidelityGNN and NoTaDS:
 
-  | Case | Typical run | Slowest runs |
+  | Case | FFD | Slowest runs |
   |---|---|---|
-  | S1 GHZ | 5-12 s | CutAndShoot 12 s, FidelityGNN 11 s |
-  | S3 Grover | 20-45 s | CutAndShoot 76 s |
-  | S4 GHZ | 23-38 s | CutAndShoot 113 s |
-  | S4 DJ | 290-335 s | CutAndShoot 576 s, FFD_v2 470 s, ResourceAware 450 s |
-  | 64 jobs, m6, GHZ | 22-35 s | CutAndShoot 323 s, MILQ 198 s, FFD_v2 97 s, ResourceAware 74 s |
+  | S1 GHZ | 2 s | FidelityGNN 7 s, NoTaDS 3 s |
+  | S3 Grover | 18 s | MILQ 39 s, CutAndShoot 36 s |
+  | S4 GHZ | 9 s | CutAndShoot 19 s, FidelityGNN 15 s |
+  | S4 DJ | 196 s | CutAndShoot 351 s, ResourceAware 293 s, FFD_v2 289 s |
+  | 64 jobs, m6, GHZ | 8 s | MILQ 156 s, CutAndShoot 60 s, NoTaDS 42 s |
 
   - S4 DJ is slow for every algorithm, so the cost lies in execution, not in the
-    scheduling decision. Its cut parents reach 10 qubits; the likely causes are their
-    reconstruction (O(4^n)) and the joint execution of the subexperiments (not profiled).
-  - Algorithms that cut more often (CutAndShoot, FFD_v2, ResourceAware, Adaptive_FFD)
-    add to that.
-  - The learned algorithms cost 1.5-4.6 s of model loading per run (`setup_time`).
-  - MILQ uses most of its MILP time limit at 64 jobs (180 s of latency), and can hit the
-    full 300 s limit on 8 `qftentangled` jobs (S2, seed 1: 300 s; seed 2: 3.5 s).
+    scheduling decision. It depends strongly on the drawn widths: FFD takes 13-265 s over
+    seeds 1-9 (114 s on average).
+  - Algorithms that cut or split more (CutAndShoot, NoTaDS, CutOnly, FFD_v2, ShotwiseOnly,
+    ResourceAware) take longer to execute. The others run about as fast as FFD, plus their
+    own latency.
+  - The learned algorithms cost 1-4 s of model loading per run (`setup_time`).
+  - MILQ uses about half of its MILP time limit at 64 jobs (147 s of latency), and can hit the
+    full 300 s limit on 8 `qftentangled` jobs (S2, seed 1).
+  - Wire cuts (half of `rq5_policies`) make the algorithms that cut every circuit 1.5-2.5x
+    slower on S2 GHZ (8 subexperiments and overhead 16 per wire against 6 and 9 per CNOT).
+    On S2 DJ they are not slower.
 
-  - Greedy and Random run as fast as FFD. NoTaDS cuts every circuit and runs the pieces
-    one at a time, so its runs take 2-3x FFD's (S2 GHZ about 40 s; 64 jobs on m6 187 s,
-    7 s of it ILP latency); it was measured after the table above.
-
-  - Wire cuts (half of `rq5_policies`) make the algorithms that cut every circuit about
-    5x slower to execute (8 subexperiments and overhead 16 per wire against 6 and 9 per
-    CNOT).
-
-  Extrapolated from these runs, the whole `full` suite takes roughly 400-470 core-hours,
-  about 14-16 hours on 30 workers (most baseline policies run about as fast as FFD; CutOnly
-  cuts every circuit, like CutAndShoot). About a third of that is `rq1_rq2_rq4`'s S4 DJ block.
+  Extrapolated from these runs, from FFD and CutAndShoot on every cell of `full` (seed 1) and
+  from all 32 algorithms on four cells, the whole `full` suite takes roughly 135-160
+  core-hours, about 5 hours on 30 workers as fast as the laptop's. S4 DJ is 25-35% of
+  that.
 - **Timeout.** 1800 s per run (`--timeout` overrides). A run that times out is recorded
   as FAILED with reason `timeout` and is retried on the next invocation; if it still times
   out, the analysis ranks it last on every metric (see step 5).
@@ -268,35 +328,52 @@ python experiments/run/run_experiments.py --suite full --workers 30
 status, wall time, `run_id` and its key results (or the error):
 
 ```
-14:05:12 [ 1234/44800   2.8%] OK        12.3s  rq1_rq2_rq4__S1__ghz__base__s3__FFD  | makespan 0.5253s  fidelity 0.898  jobs ok 4/4  latency 0.0496s
+14:05:12 [ 1234/40960   3.0%] OK         1.8s  rq1_rq2_rq4__S1__ghz__base__s3__FFD  | makespan 0.5253s  fidelity 0.898  jobs ok 4/4  latency 0.0496s
 ```
 
 Every `--heartbeat` seconds (default 60, `0` turns it off) a block shows that the suite
-is alive even when no run finishes for minutes (S4 DJ runs take 5-10 min each): runs done
+is alive even when no run finishes for minutes (S4 DJ runs can take several minutes each): runs done
 and failed, runs in progress, throughput and ETA over the last 10 minutes, progress per
 experiment, the longest runs in progress (flagged past half the timeout), CPU load and
 available RAM (with a warning below 10%). A line marks the end of each experiment, and the
 end of the suite prints the failures grouped by algorithm and reason and the slowest runs.
 
-**Resuming.** Re-run the same command. Runs already in `runs.csv` with status SUCCESS are
-skipped; FAILED ones are retried (`--no-retry` to skip them too). The summarizer keeps the
-last attempt of each run.
+A run that several experiments share is shown, and counted, under the first of them.
+
+**Resuming.** Re-run the same command. Runs already in the store with status SUCCESS are
+skipped; FAILED ones are retried (`--no-retry` to skip them too). The last attempt of each
+run counts.
 
 ### 4. Output
 
-`experiments/results/<suite>/` (gitignored; pass `--out DIR` to change it):
+The run store, `experiments/results/store/` (gitignored; `--store DIR` changes it). A
+`<run_key>` is `<algorithm>__<hash of the config>`:
 
 | Path | Content |
 |---|---|
-| `runs.csv` | One row per run: experiment coordinates (`run_id`, `experiment`, `scenario`, `benchmark`, `factors`, ...) followed by every column of `qsched-batch`'s CSV |
-| `configs/<run_id>.yaml` | The exact SimulationConfig of the run; rerun one with `qsched-run -a <algo> -c <file>` |
-| `json/<run_id>.json` | Full serialized result, including per-batch records |
-| `logs/<run_id>.log` | Console output; read it for a FAILED run |
-| `gantt/<run_id>.png` | Only with `--gantt` |
-| `matrix.yaml` | Copy of the matrix the suite ran with |
+| `runs.csv` | One row per attempt of a run: `run_key`, every column of `qsched-batch`'s CSV, `wall_time_s`, `workers` and `host` |
+| `configs/<run_key>.yaml` | The exact SimulationConfig of the run; rerun one with `qsched-run -a <algo> -c <file>` |
+| `json/<run_key>.json` | Full serialized result, including per-batch records |
+| `logs/<run_key>.log` | Console output; read it for a FAILED run |
+| `gantt/<run_key>.png` | Only with `--gantt` |
 
-Copy back `runs.csv` (and `json/` if per-batch detail is needed). The folder can be large
-for `full`: `logs/` and `json/` grow to a few GB.
+`logs/` and `json/` grow to a few GB for `full`.
+
+```bash
+python experiments/run/collect.py --suite full
+```
+
+writes the suite's part to `experiments/results/<suite>/`, or
+`experiments/results/<matrix name>/<suite>/` for a matrix other than `matrix.yaml`
+(`--out DIR` changes it):
+
+| Path | Content |
+|---|---|
+| `runs.csv` | One row per run of each experiment: its coordinates (`run_id`, `experiment`, `scenario`, `benchmark`, `factors`, ...), the `run_key` that finds its files in the store, and the store's columns |
+| `matrix.yaml` | Copy of the matrix, for the analysis |
+
+It warns about runs not computed yet, so it also works on a suite in progress. Copy this
+folder back; `run_full.sh` with `PACK_JSON=1` adds the JSON results of its runs.
 
 ### 5. Summarize
 
@@ -354,7 +431,7 @@ instances (scenario x benchmark x seed).
 | `factor_effects.csv`, `rank_stability.csv` | RQ2 (kappa), RQ5, transpiler level | Paired change against the default setting (kappa = 2, strict/greedy, optimization level 1) with Wilcoxon p; Kendall tau of the ranking against the default one |
 | `factor_sensitivity.csv`, `factor_sensitivity_<experiment>.pdf` | same | `factor_effects` pooled over scenario x benchmark: per algorithm and setting, the relative change of the pooled means, signed `improvement` (> 0 better) and how many panels had p < alpha (uncorrected); heatmap of algorithms x settings per metric, blue better and red worse |
 | `scaling.csv`, `scaling_slopes.csv`, `scaling_<metric>.pdf` | RQ3 | Means per n x cluster, log-log slope of latency in n, heatmaps |
-| `gantt.pdf` | RQ1 | One workload (`analysis.gantt` in `matrix.yaml`) for a few algorithms, redrawn from `json/` |
+| `gantt.pdf` | RQ1 | One workload (`analysis.gantt` in `matrix.yaml`) for a few algorithms, redrawn from the store's `json/` (or a `json/` next to `runs.csv`) |
 
 Every figure is written as PDF (for LaTeX) and PNG.
 
@@ -419,6 +496,8 @@ case; `tests/unit/test_traits_matrix.py` checks it.
 | `quick` | 1-5 | 2560 | Trends; too few seeds for the tests to separate 32 algorithms |
 | `traits` | 1-20 | 10240 | The result |
 
+The seeds overlap, so a longer suite only computes what the shorter ones have not.
+
 Commit and push first, then on the server:
 
 ```bash
@@ -443,13 +522,14 @@ commit (`FORCE=1` overrides). The script also refuses to start with less than 20
 
 ## Changing the matrix
 
-Edit `matrix.yaml`; every key maps onto `SimulationConfig` (see `configs/default_batch.yaml`):
+Edit `matrix.yaml`, and make the same change in `matrix_cnot4.yaml` (a test checks they match); every key maps onto `SimulationConfig` (see `configs/default_batch.yaml`):
 
 - `algorithm_groups`: the algorithms to run, split into the analysis groups (one group each);
 - `analysis.extra_groups`: further analysis groups, which may overlap (members are group or
   algorithm names);
 - `defaults`: only the settings that differ from `SimulationConfig`'s defaults (now
-  `algorithm_params` and the timeout); every other setting, and the reference level that
+  `algorithm_params` and the timeout), plus the cut budget, written out because it defines the
+  experiment; every other setting, and the reference level that
   `analyze.py` compares a `vary` against, is `SimulationConfig`'s default;
 - `machine_sets`, `scenarios`, `benchmarks` (`max_qubits: fit` caps jobs at the largest
   machine of the cluster);
@@ -460,6 +540,6 @@ Edit `matrix.yaml`; every key maps onto `SimulationConfig` (see `configs/default
   `benchmarks`, `seeds` (`"1-30"` or a list), optional `vary` (dotted config paths, all
   combinations) and optional `algorithms`.
 
-Changing the matrix changes `run_id`s only where coordinates change, so finished runs are
-reused. After editing, regenerate the dataset description with
+A run is identified by its config, so finished runs are reused wherever the change leaves
+their config the same; run `collect.py` again. After editing, regenerate the dataset description with
 `python experiments/dataset/describe_dataset.py`.

@@ -8,6 +8,7 @@ import pytest
 from qiskit_ibm_runtime.fake_provider import FakeBelemV2
 
 from helpers import cluster, scheduler_job
+from qsched.algorithms.estimators import compile_alone
 from qsched.algorithms.optimizers.qgroup import QGroup, QGroupJob, QGroupMachine, QGroupSchedule, _workload_segments
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
@@ -55,7 +56,7 @@ def test_epst_is_the_product_of_operation_success_probabilities():
     epst = algorithm._workload_epst("belem", frozenset({"a"}))["a"]
 
     backend = machines["belem"].quantum_machine
-    compiled = algorithm._compiled(machines["belem"], {"a": jobs["a"].job_info}).transpiled_circuit
+    compiled = compile_alone(jobs["a"].job_info, machines["belem"])
     expected = prod(
         1 - (backend.target[i.operation.name][tuple(compiled.find_bit(q).index for q in i.qubits)].error or 0)
         for i in compiled.data

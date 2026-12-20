@@ -40,7 +40,7 @@ from qsched.algorithms.estimators import (
     DEFAULT_SHOTS,
     UNCALIBRATED_LAYER_TIME,
     compile_alone,
-    fits,
+    fitting_machines,
     is_calibrated,
     mean_durations,
     representative_circuit,
@@ -109,16 +109,15 @@ class DRLQ:
         for name in self._names:
             info = scheduler_job[name].job_info
             shots, runs = info.shots or DEFAULT_SHOTS, num_circuit_runs(info)
+            fitting = fitting_machines(name, scheduler_job[name], machines, "DRLQ")
             exec_time: list[float | None] = []
             for m, speed in zip(self._machine_names, speeds, strict=True):
                 machine = machines[m]
-                if not fits(info, machine):
+                if m not in fitting:
                     exec_time.append(None)
                     continue
                 circuit = compile_alone(info, machine) if is_calibrated(machine) else representative_circuit(info)
                 exec_time.append(max(circuit.depth(), 1) * shots / speed * runs)
-            if all(t is None for t in exec_time):
-                raise ValueError(f"DRLQ: job '{name}' fits no machine.")
             data = {"qubits": representative_circuit(info).num_qubits, "layers": representative_circuit(info).depth()}
             tasks.append(PlacementTask(name, exec_time, data))
         nodes = [(machines[m].capacity, s) for m, s in zip(self._machine_names, speeds, strict=True)]

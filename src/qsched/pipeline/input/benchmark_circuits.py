@@ -17,8 +17,9 @@ from mqt.bench import BenchmarkLevel, get_benchmark
 from qiskit import QuantumCircuit
 from qiskit.circuit.library.standard_gates import get_standard_gate_name_mapping
 
+from qsched.utils.circuits import NON_GATES
+
 BENCHMARK_LEVEL = BenchmarkLevel.INDEP
-_DIRECTIVES = {"measure", "barrier", "reset", "delay"}
 _STANDARD_GATES = set(get_standard_gate_name_mapping())
 _MAX_DECOMPOSE_ROUNDS = 10
 
@@ -28,7 +29,7 @@ def _gates_to_expand(circuit: QuantumCircuit) -> set[str]:
     return {
         instruction.operation.name
         for instruction in circuit.data
-        if instruction.operation.name not in _DIRECTIVES
+        if instruction.operation.name not in NON_GATES
         and (
             instruction.operation.name not in _STANDARD_GATES
             or instruction.operation.num_qubits > 2

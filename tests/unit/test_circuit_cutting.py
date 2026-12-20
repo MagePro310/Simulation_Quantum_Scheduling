@@ -8,6 +8,7 @@ from qsched.algorithms.baselines.ffd_v2 import FFD_v2
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.core.schedule_result import ResultOfSchedule
+from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 from qsched.pipeline.schedule.cutting import CircuitCutter, SchedulingCutterHelper
 from qsched.pipeline.schedule.pre_schedule import PreSchedulePhase
 from qsched.pipeline.schedule.schedule_phase import SchedulePhase
@@ -457,6 +458,53 @@ def test_adaptive_ffd_no_unnecessary_cuts():
     assert "j1" in scheduled
     assert "j2" in scheduled
     assert capture.optional_cutting is False
+
+
+def test_identical_subexperiments_are_merged_for_simulation_only():
+    from qsched.pipeline.execution.circuit_composer import merge_identical
+
+    big = JobInfo(job_name="big", circuit=load_benchmark_circuit("ghz", 7), num_qubits=7, shots=64)
+    for child in SchedulingCutterHelper.cut_job(big, cluster_sizes=[5, 2]).values():
+        variants = child.job_info.subexperiments
+        unique, index = merge_identical(variants)
+        assert len(variants) == len(index) == 6   # what the machine is charged for
+        assert len(unique) == 5                   # what is simulated
+        assert all(unique[i] == variant for i, variant in zip(index, variants, strict=True))
+
+
+def test_runs_of_one_circuit_get_their_own_shots():
+    import numpy as np
+    from qiskit import QuantumCircuit
+    from qiskit_aer import AerSimulator
+
+    from qsched.pipeline.execution.batch_executor import _sample_runs
+
+    circuits = [QuantumCircuit(4), QuantumCircuit(4)]
+    for circuit in circuits:
+        circuit.h(range(4))
+        circuit.measure_all()
+    index = [0, 1, 0, 0]
+    runs = [pub.data.meas.array for pub in _sample_runs(AerSimulator(), circuits, index, shots=200, seed=3)]
+    assert [len(r) for r in runs] == [200] * 4
+    assert not any(np.array_equal(runs[i], runs[j]) for i in range(4) for j in range(i))
+
+
+@pytest.mark.parametrize("cut_type", ["gate", "wire"])
+def test_fast_reconstruction_matches_the_library(cut_type):
+    from qiskit_addon_cutting import reconstruct_expectation_values
+    from qiskit_aer.primitives import SamplerV2
+
+    from qsched.pipeline.execution.circuit_reconstructor import _reconstruct_z_expectations
+
+    job = JobInfo(job_name="j", circuit=load_benchmark_circuit("dj", 5), num_qubits=5, shots=64)
+    with SchedulingCutterHelper.session(cut_type=cut_type):
+        children = SchedulingCutterHelper.cut_to_fit(job, 3, cluster_sizes=[3, 2])
+    context = job.cutting_context
+    for child in children.values():
+        info = child.job_info
+        context.sub_results[info.partition_label] = SamplerV2(seed=1).run(info.subexperiments, shots=64).result()
+    expected = reconstruct_expectation_values(context.sub_results, context.coefficients, context.subobservables)
+    assert _reconstruct_z_expectations(context) == pytest.approx(expected)
 
 
 def test_joint_batch_runs_uncut_circuit_once():

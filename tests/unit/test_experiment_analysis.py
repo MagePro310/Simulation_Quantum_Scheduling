@@ -53,11 +53,11 @@ def rows(tmp_path):
 
 
 def _failed(algorithm, seed, error):
-    """A run without a result, as run_experiments.py writes it: no metrics, seed 0 (before the seed coordinate)."""
+    """A run without a result, as collect.py writes it: its coordinates, no metrics."""
     row = dict.fromkeys(COLUMNS, "")
     row.update({
         "run_id": _run_id(algorithm, seed), "process_status": "FAILED", "error_message": error,
-        "experiment": "e", "scenario": "S1", "benchmark": "ghz", "factors": "{}", "seed": "0", "algorithm": algorithm,
+        "experiment": "e", "scenario": "S1", "benchmark": "ghz", "factors": "{}", "seed": str(seed), "algorithm": algorithm,
     })
     return row
 
@@ -138,9 +138,9 @@ def test_wilcoxon_leaves_out_and_counts_the_instances_a_side_did_not_complete(ro
 
 
 def test_a_timed_out_run_is_kept_in_its_own_block_and_a_crashed_one_is_left_out(with_timeout):
-    slow = _find(with_timeout, "Slow", 1)  # seed recovered from the run id, not runs.csv's 0
+    slow = _find(with_timeout, "Slow", 1)
     assert slow["timed_out"] and slow["makespan"] == slow["schedule_latency"] == ""
-    assert not any(r["algorithm"] == "B" and r["seed"] in ("0", "2") for r in with_timeout)
+    assert not any(r["algorithm"] == "B" and r["seed"] == "2" for r in with_timeout)
     cell = next(r for r in summarize.summarize(with_timeout) if r["algorithm"] == "Slow")
     assert (cell["timed_out_runs"], cell["incomplete_runs"]) == (1, 0)
     assert cell["schedule_latency_mean"] == pytest.approx(0.1)

@@ -12,7 +12,7 @@ pytest tests --cov                 # with line and branch coverage of src/qsched
 
 | Directory | What it checks |
 | --- | --- |
-| `unit/` | One part of the engine at a time: input, cutting and cut placement, shot distribution, compilation, crosstalk, the ideal reference and fidelity, metrics, seeding, provenance, the config, the CLIs, `qsched.matrix` and `qsched.log` |
+| `unit/` | One part of the engine at a time: input, cutting and cut placement, shot distribution, compilation, crosstalk, the ideal reference and fidelity, metrics, seeding, provenance, the config, the CLIs, `qsched.matrix` and `qsched.log`; also the experiment matrices, the run store and the analysis scripts of `experiments/` |
 | `algorithms/` | Each algorithm against its paper (`test_<name>_paper.py`), the registry, and properties every schedule must have (`test_schedule_validity.py`) |
 | `training/` | Each `experiments/train/*.py` script runs end to end in `--smoke` mode and never touches an evaluation seed |
 

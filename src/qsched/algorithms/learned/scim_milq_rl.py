@@ -3,9 +3,9 @@
 After Seitz, Geiger, Mendl et al., "SCIM MILQ: An HPC Quantum Scheduler" (QCE 2024,
 arXiv:2404.03512), Sec. V-B, and its prototype (github.com/qc-tum/milq, branch
 classical-scheduling, src/scheduling/learning). The environment, its actions (Cut, Move,
-Swap, Terminate) and the reward R = -(mu P_max + nu sum f) are in
+Swap, Terminate) and the reward (see below) are in
 `src/qsched/algorithms/learned/ml/scim_env.py`. This class builds the episode for the batch,
-rolls out a trained Stable-Baselines3 PPO policy deterministically (as the prototype's
+rolls out a trained PPO policy (sb3-contrib's MaskablePPO) deterministically (as the prototype's
 `run_model`) and schedules the result exactly as SCIM_MILQ_Meta does: one batch per
 timeslot, timeslots in order behind a barrier, cuts generated only for the final
 schedule.

@@ -425,7 +425,10 @@ def _short(job_id: str) -> str:
     return label.replace("_sub_", "").replace("_shot", "s")
 
 
-def run_gantt(all_rows: list[dict], main: list[str], settings: dict, csv_dir: Path, out: Path) -> str | None:
+def run_gantt(
+    all_rows: list[dict], main: list[str], settings: dict, json_dirs: list[Path], out: Path
+) -> str | None:
+    """Draw one workload for a few algorithms from their JSON results, each in the first of json_dirs that has it."""
     import matplotlib.pyplot as plt
     from matplotlib.patches import Patch
 
@@ -446,8 +449,9 @@ def run_gantt(all_rows: list[dict], main: list[str], settings: dict, csv_dir: Pa
     algorithms = [a for a in settings["algorithms"] if a in chosen]
     results = {}
     for a in algorithms:
-        path = csv_dir / "json" / f"{chosen[a]['run_id']}.json"
-        if path.is_file():
+        name = f"{chosen[a]['run_key']}.json"
+        path = next((folder / name for folder in json_dirs if (folder / name).is_file()), None)
+        if path:
             results[a] = json.loads(path.read_text(encoding="utf-8"))["execution_summary"]
     if not results:
         return None

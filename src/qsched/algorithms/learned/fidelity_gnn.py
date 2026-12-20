@@ -16,7 +16,7 @@ Fidelity f_hat comes from `predictor`:
 - "gnn": the paper's GNN (`src/qsched/algorithms/learned/ml/fidelity_gnn.py`), from a
   checkpoint at `model_path` trained on this benchmark's devices by
   `experiments/train/fidelity_gnn.py`.
-- "exact" (default until a model is trained): the GNN's label itself, Eq. 1, the
+- "exact" (the class default; the configs and the experiment matrix set "gnn"): the GNN's label itself, Eq. 1, the
   product of (1 - calibrated error) over the job compiled for the device, readout
   included (`estimators.success_probability`). This is the paper's GT-Weighted policy,
   the upper bound the GNN reaches within 0.0034 mean fidelity (Table V).
@@ -45,10 +45,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from qsched.algorithms.common import arrival_order, queue_one_at_a_time
+from qsched.algorithms.common import arrival_order, queue_one_at_a_time, round_robin
 from qsched.algorithms.estimators import (
     estimated_fidelity,
-    fits,
+    fitting_machines,
     representative_circuit,
 )
 from qsched.algorithms.registry import register_algorithm
@@ -94,18 +94,15 @@ class FidelityGNN:
     ) -> dict[str, SchedulerJobInfo]:
         """Send each job, in arrival order, to argmax_d of w f_hat - (1 - w) s_d (Eq. 3)."""
         names = arrival_order(scheduler_job)
-        candidates: dict[str, list[str]] = {}
-        for name in names:
-            info = scheduler_job[name].job_info
-            candidates[name] = [m for m in machines if fits(info, machines[m])]
-            if not candidates[name]:
-                raise ValueError(f"FidelityGNN: job '{name}' fits no machine.")
+        candidates = {
+            name: fitting_machines(name, scheduler_job[name], machines, "FidelityGNN") for name in names
+        }
 
         w = self.fidelity_weight
         assignment: dict[str, str]
         if w == 0.0:
             self.predictions = {}
-            assignment = self._round_robin(names, candidates, list(machines))
+            assignment = round_robin(names, candidates, list(machines))
             order = dict.fromkeys(names, 0.0)
         else:
             self.predictions = self._predict(scheduler_job, machines, names, candidates)
@@ -128,19 +125,6 @@ class FidelityGNN:
                 queued[name] = machine
         queue_one_at_a_time(scheduler_job, queued)
         return scheduler_job
-
-    @staticmethod
-    def _round_robin(names: list[str], candidates: dict[str, list[str]], machine_names: list[str]) -> dict[str, str]:
-        assignment: dict[str, str] = {}
-        pointer = 0
-        for name in names:
-            for step in range(len(machine_names)):
-                machine = machine_names[(pointer + step) % len(machine_names)]
-                if machine in candidates[name]:
-                    assignment[name] = machine
-                    pointer = (pointer + step + 1) % len(machine_names)
-                    break
-        return assignment
 
     def _predict(
         self,

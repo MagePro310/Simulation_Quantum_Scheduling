@@ -8,8 +8,8 @@ CNOTs (sampling overhead 9^5) while putting any other qubit alone cuts one (over
 The cost of a cut is its sampling overhead, the product of the cut gates' QPD overheads
 (gamma^2: 9 per CNOT, less for small-angle phase gates). Taking logs makes it a sum
 over the edges of the weighted qubit interaction graph, so the problem is a graph
-partition with fixed part sizes. Circuits small enough to reconstruct (the
-reconstruction is O(4^n)) are solved exactly by enumeration; larger ones by a
+partition with fixed part sizes. Circuits small enough to reconstruct (it
+needs all 2^n Z strings) are solved exactly by enumeration; larger ones by a
 deterministic local search from the contiguous assignment.
 
 Ties go to the lexicographically smallest label vector, which is the contiguous
@@ -26,10 +26,11 @@ from qiskit import QuantumCircuit
 from qiskit.circuit import Instruction
 from qiskit_addon_cutting.qpd import QPDBasis
 
+from qsched.utils.circuits import NON_GATES
+
 # Above this many assignments, local search replaces enumeration
 MAX_ENUMERATED_ASSIGNMENTS = 200_000
 _TOLERANCE = 1e-9
-_NON_GATES = {"barrier", "measure", "delay", "reset"}
 
 
 class CutBudgetExceeded(ValueError):
@@ -68,7 +69,7 @@ def _two_qubit_gates(circuit: QuantumCircuit) -> list[tuple[int, int, float, int
     gates = []
     for instruction in circuit.data:
         operation = instruction.operation
-        if operation.name in _NON_GATES or len(instruction.qubits) != 2:
+        if operation.name in NON_GATES or len(instruction.qubits) != 2:
             continue
         a, b = (circuit.find_bit(q).index for q in instruction.qubits)
         overhead, terms = _gate_cost(operation)

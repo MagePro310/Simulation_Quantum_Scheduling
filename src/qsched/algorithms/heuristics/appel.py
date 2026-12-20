@@ -69,13 +69,19 @@ import numpy as np
 import rustworkx as rx
 from qiskit import QuantumCircuit, transpile
 
-from qsched.algorithms.common import queue_one_at_a_time
-from qsched.algorithms.estimators import compile_alone, fits, is_calibrated, processing_time, representative_circuit
+from qsched.algorithms.common import arrival_order, queue_one_at_a_time
+from qsched.algorithms.estimators import (
+    compile_alone,
+    fitting_machines,
+    is_calibrated,
+    processing_time,
+    representative_circuit,
+)
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.utils.circuits import NON_GATES
 
-_SKIP = ("barrier", "measure", "reset", "delay")
 _ONE_Q_PHYSICAL = ("sx", "x")
 _TWO_Q = ("cx", "ecr", "cz", "rzz", "iswap")
 # Native two-qubit gate -> (one-qubit factor, extra one-qubit gates per two-qubit gate)
@@ -157,7 +163,7 @@ def circuit_stats(circuit: QuantumCircuit) -> _CircuitStats:
     interaction: dict[tuple[int, int], int] = {}
     active: dict[int, int] = {}
     for instruction in neutral.data:
-        if instruction.operation.name in _SKIP:
+        if instruction.operation.name in NON_GATES:
             continue
         qubits = [neutral.find_bit(q).index for q in instruction.qubits]
         for q in qubits:
@@ -169,7 +175,7 @@ def circuit_stats(circuit: QuantumCircuit) -> _CircuitStats:
             low, high = sorted(active[q] for q in qubits)
             pair = (low, high)
             interaction[pair] = interaction.get(pair, 0) + 1
-    depth = neutral.depth(filter_function=lambda i: i.operation.name not in _SKIP)
+    depth = neutral.depth(filter_function=lambda i: i.operation.name not in NON_GATES)
     return _CircuitStats(n1, n2, max(len(active), 1), depth, interaction)
 
 
@@ -236,7 +242,7 @@ def compiled_esp(compiled: QuantumCircuit, num_qubits: int, machine: MachineChar
     n1 = n2 = 0
     for instruction in compiled.data:
         name = instruction.operation.name
-        if name in _SKIP or name == "rz":
+        if name in NON_GATES or name == "rz":
             continue
         n1 += len(instruction.qubits) == 1
         n2 += len(instruction.qubits) == 2
@@ -275,19 +281,14 @@ class Appel:
     ) -> dict[str, SchedulerJobInfo]:
         """Bind each job, in arrival order, to a device that passes the ESP filter (see module docstring)."""
         devices = {name: device_telemetry(m) for name, m in machines.items() if is_calibrated(m)}
-        names = sorted(
-            scheduler_job,
-            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
-        )
+        names = arrival_order(scheduler_job)
         free_at = dict.fromkeys(machines, 0.0)
         assignment: dict[str, str] = {}
         self.below_threshold, self.rejected_on_recheck, self.estimates = [], {}, {}
         for name in names:
             info = scheduler_job[name].job_info
             circuit = representative_circuit(info)
-            candidates = [m for m, machine in machines.items() if fits(info, machine)]
-            if not candidates:
-                raise ValueError(f"Appel: job '{name}' fits no QPU.")
+            candidates = fitting_machines(name, scheduler_job[name], machines, "Appel")
             predicted = {
                 m: estimate_esp(circuit, devices[m], self.alpha, self.k_swap) if m in devices else 1.0
                 for m in candidates

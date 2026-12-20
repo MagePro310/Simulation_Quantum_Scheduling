@@ -53,6 +53,7 @@ batches, and a summary:
 Created circuit jobs: [job1: 2 qubits] [job2: 2 qubits] [job3: 3 qubits] [job4: 7 qubits]
 Created quantum machines: [fake_belem: 5 qubits] [fake_bogota: 5 qubits]
 [Circuit Cutting Tool] Cutting job4 (7 qubits) into clusters [5, 2]...
+  -> Generated 2 subcircuits: [5, 2] qubits (overhead: 9)
 Executing scheduling algorithm: FFD
 ...
 │ Dispatch : fake_belem      → job4_sub_A (1024 shots (cut subcircuits))
@@ -60,7 +61,7 @@ Executing scheduling algorithm: FFD
 ...
   • Virtual Makespan        : 3.190766 s
   • Completed Jobs          : 4 succeeded, 0 failed, 0 blocked
-  • Avg Fidelity (Qubit-wt) : 0.7792
+  • Avg Fidelity (Qubit-wt) : 0.7872
   • Cluster Qubit Util      : 40.86%
 ```
 
@@ -75,10 +76,12 @@ used. Outputs go to `results/` (CSV, comparison report, Gantt charts), which is 
 
 The full experiment matrix (scenarios S1-S4, circuit families, seeds, factor sweeps) lives in
 [`experiments/`](experiments/README.md): `smoke` and `local` suites for a laptop, and a `full`
-suite of about 22 000 runs for a compute server.
+suite of about 41 000 runs for a compute server. Runs are computed once into a shared store;
+the analysis then reads them from there.
 
 ```bash
-python experiments/run/run_experiments.py --suite smoke --workers 4
+python experiments/run/run_experiments.py --suite smoke --workers 4   # compute
+python experiments/run/collect.py --suite smoke                       # pick the suite's runs, then analyse
 python experiments/analysis/summarize.py experiments/results/smoke/runs.csv
 python experiments/analysis/analyze.py experiments/results/smoke/runs.csv
 ```
@@ -104,15 +107,15 @@ The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained
 │   │   └── learned/         #   schedulers that use trained ML/RL models
 │   │       └── ml/          #     their networks, gym environments and training helpers
 │   ├── analysis/            # comparison report, charts, Gantt chart
-│   ├── utils/               # timing, fidelity, ideal distributions, seeding, provenance
+│   ├── utils/               # circuits, timing, fidelity, ideal distributions, seeding, provenance
 │   ├── backends.py          # IBM fake backend loader
 │   ├── log.py               # progress messages (logging; --quiet hides them)
 │   ├── matrix.py            # experiment matrix: loading it, one workload's config
 │   └── paths.py             # default locations (configs, checkpoints, results)
 ├── configs/                 # simulation configs (YAML)
 ├── checkpoints/             # trained models of the learned algorithms
-├── experiments/             # matrix.yaml (the experiment matrix), and by function:
-│   ├── run/                 #   run a suite (laptop or server)
+├── experiments/             # matrix*.yaml (the experiment matrices), and by function:
+│   ├── run/                 #   compute runs into the shared store, collect a suite's runs
 │   ├── analysis/            #   summary tables, statistical tests, figures
 │   ├── dataset/             #   description of the dataset
 │   ├── train/               #   training scripts of the learned algorithms
@@ -149,7 +152,6 @@ After that, [docs/architecture.md](docs/architecture.md) covers what the engine 
 - [docs/concepts.md](docs/concepts.md): the terms of quantum scheduling and circuit cutting.
 - [CONTRIBUTING.md](CONTRIBUTING.md): where each kind of change belongs, the shared helpers to use,
   and how to check that a change left results unchanged.
-
 - [docs/architecture.md](docs/architecture.md): the pipeline, the execution model, batch results
   and known pitfalls.
 - [docs/algorithms.md](docs/algorithms.md): the algorithm contract and what each of the 32
@@ -181,8 +183,8 @@ class MyAlgorithm:
         return scheduler_job
 ```
 
-Import it in `src/qsched/algorithms/__init__.py` (registration happens at import time), then run
-`qsched-run -a MyAlgorithm`. Every returned job needs an `assigned_machine`; see
+Add its name and module to `ALGORITHM_MODULES` in `src/qsched/algorithms/__init__.py` (the registry
+imports only the module of the algorithm it runs), then run `qsched-run -a MyAlgorithm`. Every returned job needs an `assigned_machine`; see
 [docs/algorithms.md](docs/algorithms.md#algorithm-contract) for the other rules.
 
 ## Development

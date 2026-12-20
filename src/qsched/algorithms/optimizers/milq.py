@@ -71,7 +71,7 @@ import numpy as np
 from scipy.sparse import coo_matrix, csr_matrix
 
 from qsched.algorithms.common import queue_batches
-from qsched.algorithms.estimators import fits, processing_time, representative_circuit
+from qsched.algorithms.estimators import fitting_machines, processing_time, representative_circuit
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
@@ -152,14 +152,8 @@ class MILQ:
         seconds: list[list[float | None]] = []
         for name in names:
             info = scheduler_job[name].job_info
-            row = [
-                processing_time(info, machines[m]) if fits(info, machines[m]) else None
-                for m in machine_names
-            ]
-            if all(value is None for value in row):
-                width = representative_circuit(info).num_qubits
-                raise ValueError(f"MILQ: job '{name}' ({width} qubits) fits no machine.")
-            seconds.append(row)
+            fitting = fitting_machines(name, scheduler_job[name], machines, "MILQ")
+            seconds.append([processing_time(info, machines[m]) if m in fitting else None for m in machine_names])
         return seconds
 
     def _discretise(self, seconds: list[list[float | None]]) -> tuple[Steps, float, int, list[list[int]]]:

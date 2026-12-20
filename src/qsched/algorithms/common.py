@@ -17,6 +17,22 @@ def arrival_order(scheduler_job: dict[str, SchedulerJobInfo]) -> list[str]:
     )
 
 
+def round_robin(
+    names: Iterable[str], candidates: dict[str, list[str]], machine_names: list[str]
+) -> dict[str, str]:
+    """Each job, in order, to the next machine in turn among its candidates (job -> machine)."""
+    assignment: dict[str, str] = {}
+    pointer = 0
+    for name in names:
+        for step in range(len(machine_names)):
+            machine = machine_names[(pointer + step) % len(machine_names)]
+            if machine in candidates[name]:
+                assignment[name] = machine
+                pointer = (pointer + step + 1) % len(machine_names)
+                break
+    return assignment
+
+
 def merge_dependencies(
     existing_dependencies: list[JobInfo | None],
     new_dependencies: list[JobInfo],
@@ -69,4 +85,11 @@ def queue_batches(
         previous = [scheduler_job[name].job_info for name in names]
 
 
-__all__ = ["arrival_order", "estimate_job_duration", "merge_dependencies", "queue_batches", "queue_one_at_a_time"]
+__all__ = [
+    "arrival_order",
+    "estimate_job_duration",
+    "merge_dependencies",
+    "queue_batches",
+    "queue_one_at_a_time",
+    "round_robin",
+]

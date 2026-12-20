@@ -2,7 +2,7 @@
 # =====================================================================
 # Run the paper's full experiment suite on a compute server, end to end:
 # environment check -> tests -> smoke suite -> full suite (with retries)
-# -> summarize.py -> analyze.py -> one archive to copy back.
+# -> collect.py -> summarize.py -> analyze.py -> one archive to copy back.
 #
 # Usage (from anywhere; the script finds the repository root):
 #
@@ -22,9 +22,9 @@
 #   nohup bash experiments/run/run_full.sh > run_full.out 2>&1 &
 #   tail -f run_full.out
 #
-# or inside tmux/screen. It is safe to re-run: run_experiments.py skips runs
-# already SUCCESS in runs.csv and retries FAILED ones, so an interrupted run
-# resumes where it stopped.
+# or inside tmux/screen. Every run is kept in one store, shared by all suites and
+# matrices. It is safe to re-run: run_experiments.py skips runs already SUCCESS in
+# the store and retries FAILED ones, so an interrupted run resumes where it stopped.
 #
 # Settings (environment variables):
 #   WORKERS        parallel runs (default: physical cores - 2, or one per 2 GiB of available
@@ -32,7 +32,10 @@
 #   MATRIX         experiment matrix (default: experiments/matrix.yaml)
 #   CONDA_ENV      conda environment (default: scquan)
 #   SUITE          suite of the matrix (default: full)
-#   OUT            output directory (default: experiments/results/<SUITE>, or
+#   STORE          run store (default: experiments/results/store); one per server and
+#                  WORKERS setting if you compare wall-clock timings
+#   OTHER_COMMITS  stored runs computed by another commit: refuse (default), rerun or reuse
+#   OUT            where the suite's tables go (default: experiments/results/<SUITE>, or
 #                  experiments/results/<matrix name>/<SUITE> for another matrix)
 #   EXPERIMENTS    space-separated experiment names (default: all of the suite)
 #   TIMEOUT        seconds per run (default: matrix.yaml's defaults.timeout)
@@ -70,6 +73,8 @@ else
     MIN_DISK_GB="${MIN_DISK_GB:-20}"
 fi
 OUT="${OUT:-$RESULTS/$SUITE}"
+STORE="${STORE:-experiments/results/store}"
+OTHER_COMMITS="${OTHER_COMMITS:-refuse}"
 # A matrix with a check suite runs its other suites only after a clean check
 HAS_CHECK=0; grep -q '^  check:' "$MATRIX" && HAS_CHECK=1
 EXPERIMENTS="${EXPERIMENTS:-}"
@@ -93,7 +98,7 @@ if [[ -z "${WORKERS:-}" ]]; then
     (( WORKERS < 1 )) && WORKERS=1
 fi
 
-mkdir -p "$OUT"
+mkdir -p "$OUT" "$STORE"
 LOG="$OUT/run_full_$STAMP.log"
 exec > >(tee -a "$LOG") 2>&1
 
@@ -153,12 +158,12 @@ for model in checkpoints/FidelityGNN/model.pt checkpoints/SCIM_MILQ_RL/model.zip
 done
 ls -d checkpoints/DRLQ/machines_*/ >/dev/null 2>&1 || die "missing DRLQ models in checkpoints/DRLQ/machines_<N>/"
 
-FREE_GB=$(df -Pk "$OUT" | awk 'NR == 2 {print int($4 / 1048576)}')
-(( FREE_GB >= MIN_DISK_GB )) || die "${FREE_GB} GiB free in $OUT, ${MIN_DISK_GB} needed (MIN_DISK_GB to change)"
+FREE_GB=$(df -Pk "$STORE" | awk 'NR == 2 {print int($4 / 1048576)}')
+(( FREE_GB >= MIN_DISK_GB )) || die "${FREE_GB} GiB free in $STORE, ${MIN_DISK_GB} needed (MIN_DISK_GB to change)"
 
 if [[ "$HAS_CHECK" == "1" && "$SUITE" != "check" ]]; then
     step "Check suite of $MATRIX"
-    if python experiments/run/estimate_time.py "$RESULTS/check/runs.csv" --matrix "$MATRIX" \
+    if python experiments/run/estimate_time.py --store "$STORE" --matrix "$MATRIX" \
         --gate "$(python -c 'from qsched.utils.provenance import git_commit; print(git_commit())')"; then
         echo "clean"
     elif [[ "${FORCE:-0}" == "1" ]]; then
@@ -184,7 +189,7 @@ fi
 } > "$OUT/environment.txt"
 cat "$OUT/environment.txt"
 
-# Memory sizing (README: budget 2-3 GB per worker for S4 and 64-job runs)
+# Memory sizing (README: budget 2 GB per worker; the learned algorithms load torch)
 MEM_GB=$(free -g 2>/dev/null | awk '/^Mem:/ {print $2}')
 if [[ -n "$MEM_GB" ]] && (( MEM_GB < WORKERS * 2 )); then
     echo "WARNING: ${MEM_GB} GiB RAM for $WORKERS workers (< 2 GiB each); consider WORKERS=$(( MEM_GB / 2 ))"
@@ -198,17 +203,18 @@ fi
 
 if [[ "${SKIP_SMOKE:-0}" != "1" && "$SUITE" != "smoke" && "$MATRIX" -ef "$DEFAULT_MATRIX" ]]; then
     step "Smoke suite (pipeline check)"
-    python experiments/run/run_experiments.py --suite smoke --workers "$WORKERS" \
-        --out "$OUT/smoke_check" || die "smoke suite failed; see $OUT/smoke_check/logs/"
+    python experiments/run/run_experiments.py --suite smoke --workers "$WORKERS" --store "$STORE" \
+        --other-commits "$OTHER_COMMITS" || die "smoke suite failed; see above and $STORE/logs/"
 fi
 
 # ---------------------------------------------------------------------
-ARGS=(--matrix "$MATRIX" --suite "$SUITE" --workers "$WORKERS" --out "$OUT" --heartbeat "$HEARTBEAT")
+SELECTION=(--matrix "$MATRIX" --suite "$SUITE" --store "$STORE")
+for experiment in $EXPERIMENTS; do SELECTION+=(--experiment "$experiment"); done
+ARGS=("${SELECTION[@]}" --workers "$WORKERS" --heartbeat "$HEARTBEAT" --other-commits "$OTHER_COMMITS")
 [[ -n "$TIMEOUT" ]] && ARGS+=(--timeout "$TIMEOUT")
-for experiment in $EXPERIMENTS; do ARGS+=(--experiment "$experiment"); done
 
 step "Plan"
-python experiments/run/run_experiments.py "${ARGS[@]}" --dry-run || die "cannot expand suite $SUITE"
+python experiments/run/run_experiments.py "${ARGS[@]}" --dry-run || die "cannot plan suite $SUITE"
 
 STATUS=1
 for (( attempt = 0; attempt <= RETRIES; attempt++ )); do
@@ -216,32 +222,34 @@ for (( attempt = 0; attempt <= RETRIES; attempt++ )); do
     python experiments/run/run_experiments.py "${ARGS[@]}"
     STATUS=$?
     (( STATUS == 0 )) && break
+    (( STATUS == 1 )) || die "run_experiments.py stopped (exit code $STATUS)"
 done
 
 # ---------------------------------------------------------------------
-step "Summarize and analyze"
+step "Collect, summarize and analyze"
+COLLECT=("${SELECTION[@]}" --out "$OUT")
+[[ "$OTHER_COMMITS" == "reuse" ]] && COLLECT+=(--mixed-commits)
+python experiments/run/collect.py "${COLLECT[@]}" || die "collect.py failed"
 python experiments/analysis/summarize.py "$OUT/runs.csv" > "$OUT/summarize_stdout.txt" || die "summarize.py failed"
 head -5 "$OUT/summarize_stdout.txt"
 if [[ "$HAS_CHECK" == "1" && "$SUITE" == "check" ]]; then
-    python experiments/run/estimate_time.py "$OUT/runs.csv" --matrix "$MATRIX" --workers "$WORKERS" \
+    python experiments/run/estimate_time.py --store "$STORE" --matrix "$MATRIX" --workers "$WORKERS" \
         | tee "$OUT/estimate.txt"
     [[ "${PIPESTATUS[0]}" == "0" ]] || die "estimate_time.py failed"
 elif grep -q '^  cases:' "$MATRIX"; then
     python experiments/analysis/strengths.py "$OUT/runs.csv" || die "strengths.py failed"
 else
-    python experiments/analysis/analyze.py "$OUT/runs.csv" || die "analyze.py failed"
+    python experiments/analysis/analyze.py "$OUT/runs.csv" --store "$STORE" || die "analyze.py failed"
 fi
 
 python - "$OUT/runs.csv" <<'EOF'
 import csv, sys
 from collections import Counter
-latest = {}
 with open(sys.argv[1], newline="", encoding="utf-8") as f:
-    for row in csv.DictReader(f):
-        latest[row["run_id"]] = row
-status = Counter(r["process_status"] for r in latest.values())
-print(f"runs: {len(latest)}  " + "  ".join(f"{k}: {v}" for k, v in sorted(status.items())))
-failed = [r for r in latest.values() if r["process_status"] != "SUCCESS"]
+    rows = list(csv.DictReader(f))
+status = Counter(r["process_status"] for r in rows)
+print(f"runs: {len(rows)}  " + "  ".join(f"{k}: {v}" for k, v in sorted(status.items())))
+failed = [r for r in rows if r["process_status"] != "SUCCESS"]
 reasons = Counter((r["algorithm"], (r["error_message"] or "")[:40]) for r in failed)
 for (algorithm, reason), count in reasons.most_common(15):
     print(f"  FAILED {count:5d}  {algorithm:15s} {reason}")
@@ -252,9 +260,18 @@ step "Archive"
 ARCHIVE="$(dirname "$OUT")/$(basename "$OUT")_${STAMP}.tar.gz"
 CONTENT=(runs.csv summary.csv ranks.csv group_ranks.csv matrix.yaml environment.txt analysis strengths estimate.txt
          summarize_stdout.txt "$(basename "$LOG")")
-[[ "${PACK_JSON:-0}" == "1" ]] && CONTENT+=(json)
 EXISTING=()
 for item in "${CONTENT[@]}"; do [[ -e "$OUT/$item" ]] && EXISTING+=("$item"); done
+if [[ "${PACK_JSON:-0}" == "1" ]]; then    # only this suite's runs, from the shared store
+    python - "$OUT/runs.csv" "$STORE" > "$OUT/json_files.txt" <<'EOF' || die "cannot list the JSON results"
+import csv, sys
+from pathlib import Path
+with open(sys.argv[1], newline="", encoding="utf-8") as f:
+    names = sorted({f"json/{row['run_key']}.json" for row in csv.DictReader(f)})
+print("\n".join(name for name in names if (Path(sys.argv[2]) / name).is_file()))
+EOF
+    EXISTING+=(-C "$(realpath "$STORE")" -T "$(realpath "$OUT/json_files.txt")")
+fi
 tar -czf "$ARCHIVE" -C "$OUT" "${EXISTING[@]}" && echo "wrote $ARCHIVE ($(du -h "$ARCHIVE" | cut -f1))"
 echo "copy back with: scp $(hostname):$(realpath "$ARCHIVE") ."
 

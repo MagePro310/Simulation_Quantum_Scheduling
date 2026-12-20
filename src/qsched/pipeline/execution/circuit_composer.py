@@ -10,6 +10,7 @@ Provides two distinct circuit composition strategies:
 
 from dataclasses import dataclass
 
+import numpy as np
 from qiskit.circuit import ClassicalRegister, QuantumCircuit, QuantumRegister, Qubit
 from qiskit.transpiler import Layout, PassManager, generate_preset_pass_manager
 
@@ -62,6 +63,45 @@ def build_pass_manager(
         scheduling_method="alap",
         initial_layout=initial_layout,
     )
+
+
+def merge_identical(circuits: list[QuantumCircuit]) -> tuple[list[QuantumCircuit], list[int]]:
+    """(the different circuits, for every input circuit the index of its copy among them).
+
+    Several QPD terms ask a subcircuit for the same circuit: cutting a CNOT has 6 terms but
+    5 different circuits on each side, since two terms measure this side and differ only on
+    the other. The engine still charges one run per term; this only saves simulation work.
+    """
+    position: dict[tuple, int] = {}
+    unique: list[QuantumCircuit] = []
+    index = []
+    for circuit in circuits:
+        key = _circuit_key(circuit)
+        if key not in position:
+            position[key] = len(unique)
+            unique.append(circuit)
+        index.append(position[key])
+    return unique, index
+
+
+def _circuit_key(circuit: QuantumCircuit) -> tuple:
+    """Equal only for identical circuits of one batch (same registers, gates and bits)."""
+    return tuple((creg.name, creg.size) for creg in circuit.cregs), tuple(
+        (
+            instruction.operation.name,
+            tuple(_param_key(p) for p in instruction.operation.params),
+            tuple(circuit.find_bit(q).index for q in instruction.qubits),
+            tuple(circuit.find_bit(c).index for c in instruction.clbits),
+        )
+        for instruction in circuit.data
+    )
+
+
+def _param_key(param: object) -> object:
+    """A hashable stand-in for a gate parameter; an unknown type only equals itself."""
+    if isinstance(param, np.ndarray):
+        return param.shape, param.tobytes()
+    return param if isinstance(param, int | float | complex | str) else id(param)
 
 
 class CircuitPreparation:

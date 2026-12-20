@@ -69,26 +69,26 @@ from itertools import pairwise
 
 from qiskit import QuantumCircuit
 
-from qsched.algorithms.common import queue_batches
+from qsched.algorithms.common import arrival_order, queue_batches
 from qsched.algorithms.estimators import (
     compile_jobs,
     estimated_fidelity,
-    fits,
+    fitting_machines,
     is_calibrated,
     processing_time,
     representative_circuit,
+    representative_job,
     success_probability,
 )
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-
-_NOT_GATES = ("barrier", "delay", "measure", "reset")
+from qsched.utils.circuits import NON_GATES
 
 
 def entanglement_ratio(circuit: QuantumCircuit) -> float:
     """Supermarq entanglement ratio: two-qubit gates over all gates."""
-    gates = [i for i in circuit.data if i.operation.name not in _NOT_GATES]
+    gates = [i for i in circuit.data if i.operation.name not in NON_GATES]
     if not gates:
         return 0.0
     return sum(len(i.qubits) == 2 for i in gates) / len(gates)
@@ -96,8 +96,8 @@ def entanglement_ratio(circuit: QuantumCircuit) -> float:
 
 def parallelism(circuit: QuantumCircuit) -> float:
     """Supermarq parallelism: ((gates / depth) - 1) / (width - 1)."""
-    gates = sum(i.operation.name not in _NOT_GATES for i in circuit.data)
-    depth = circuit.depth(filter_function=lambda i: i.operation.name not in _NOT_GATES)
+    gates = sum(i.operation.name not in NON_GATES for i in circuit.data)
+    depth = circuit.depth(filter_function=lambda i: i.operation.name not in NON_GATES)
     if circuit.num_qubits < 2 or depth == 0:
         return 0.0
     return max(0.0, (gates / depth - 1) / (circuit.num_qubits - 1))
@@ -150,10 +150,7 @@ class QOS:
         """Estimate, bundle compatible pairs, then route each unit along its matching list."""
         self._machines = machines
         self._jobs = scheduler_job
-        names = sorted(
-            scheduler_job,
-            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
-        )
+        names = arrival_order(scheduler_job)
         matching = {name: self._estimate(name) for name in names}
         units = self._multiprogram(names, matching)
         queues = self._schedule(units)
@@ -170,14 +167,10 @@ class QOS:
     def _estimate(self, name: str) -> list[tuple[str, float, float]]:
         """Matching list of one job: (QPU, fidelity, run seconds), best fidelity first."""
         info = self._info(name)
-        options = []
-        for qpu, machine in self._machines.items():
-            if not fits(info, machine):
-                continue
-            fidelity = estimated_fidelity(info, machine)
-            options.append((qpu, fidelity, processing_time(info, machine)))
-        if not options:
-            raise ValueError(f"QOS: job '{name}' fits no QPU.")
+        options = [
+            (qpu, estimated_fidelity(info, self._machines[qpu]), processing_time(info, self._machines[qpu]))
+            for qpu in fitting_machines(name, self._jobs[name], self._machines, "QOS")
+        ]
         return sorted(options, key=lambda option: -option[1])
 
     def _bundle_matching(self, pair: list[str]) -> list[tuple[str, float, float]]:
@@ -185,19 +178,15 @@ class QOS:
         width = sum(self._width(n) for n in pair) + self.buffer_qubits
         options = []
         for qpu, machine in self._machines.items():
-            if width > min(machine.capacity, getattr(machine.quantum_machine, "num_qubits", machine.capacity)):
+            if width > machine.usable_qubits:
                 continue
             seconds = max(processing_time(self._info(n), machine) for n in pair)
             fidelity = 1.0
             if is_calibrated(machine):
-                jobs = {n: self._single(n) for n in pair}
+                jobs = {n: representative_job(self._info(n)) for n in pair}
                 fidelity = success_probability(compile_jobs(machine, jobs).transpiled_circuit, machine.quantum_machine.target)
             options.append((qpu, fidelity, seconds))
         return sorted(options, key=lambda option: -option[1])
-
-    def _single(self, name: str) -> JobInfo:
-        circuit = representative_circuit(self._info(name))
-        return JobInfo(job_name=name, circuit=circuit, num_qubits=circuit.num_qubits)
 
     def _width(self, name: str) -> int:
         return representative_circuit(self._info(name)).num_qubits

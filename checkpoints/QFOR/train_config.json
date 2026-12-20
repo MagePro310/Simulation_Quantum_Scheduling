@@ -1,7 +1,7 @@
 {
   "algorithm": "QFOR",
   "args": {
-    "out": "/home/trieu/D/Quantum_Repo/Simulation_Quantum_Scheduling/models/QFOR",
+    "out": "/home/trieu/D/Quantum_Repo/Simulation_Quantum_Scheduling/checkpoints/QFOR",
     "timesteps": 500000,
     "train_workloads": 400,
     "val_workloads": 40,
@@ -73,13 +73,13 @@
       },
       {
         "seed": 10004,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 6
       },
       {
         "seed": 10005,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 3
       },
@@ -97,7 +97,7 @@
       },
       {
         "seed": 10008,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -121,13 +121,13 @@
       },
       {
         "seed": 10012,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 4
       },
       {
         "seed": 10013,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 6
       },
@@ -151,7 +151,7 @@
       },
       {
         "seed": 10017,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 6
       },
@@ -163,7 +163,7 @@
       },
       {
         "seed": 10019,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 6
       },
@@ -175,13 +175,13 @@
       },
       {
         "seed": 10021,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 4
       },
       {
         "seed": 10022,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 6
       },
@@ -211,7 +211,7 @@
       },
       {
         "seed": 10027,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 4
       },
@@ -223,7 +223,7 @@
       },
       {
         "seed": 10029,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 3
       },
@@ -241,7 +241,7 @@
       },
       {
         "seed": 10032,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -253,7 +253,7 @@
       },
       {
         "seed": 10034,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 2
       },
@@ -301,7 +301,7 @@
       },
       {
         "seed": 10042,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 6
       },
@@ -325,13 +325,13 @@
       },
       {
         "seed": 10046,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 4
       },
       {
         "seed": 10047,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 6
       },
@@ -343,7 +343,7 @@
       },
       {
         "seed": 10049,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -355,7 +355,7 @@
       },
       {
         "seed": 10051,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 6
       },
@@ -367,7 +367,7 @@
       },
       {
         "seed": 10053,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 6
       },
@@ -379,7 +379,7 @@
       },
       {
         "seed": 10055,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 6
       },
@@ -403,7 +403,7 @@
       },
       {
         "seed": 10059,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 3
       },
@@ -415,7 +415,7 @@
       },
       {
         "seed": 10061,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 2
       },
@@ -427,7 +427,7 @@
       },
       {
         "seed": 10063,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 4
       },
@@ -475,13 +475,13 @@
       },
       {
         "seed": 10071,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 4
       },
       {
         "seed": 10072,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -499,7 +499,7 @@
       },
       {
         "seed": 10075,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 6
       },
@@ -529,7 +529,7 @@
       },
       {
         "seed": 10080,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -595,7 +595,7 @@
       },
       {
         "seed": 10091,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 2
       },
@@ -607,7 +607,7 @@
       },
       {
         "seed": 10093,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 3
       },
@@ -619,7 +619,7 @@
       },
       {
         "seed": 10095,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 24,
         "machines": 3
       },
@@ -631,13 +631,13 @@
       },
       {
         "seed": 10097,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
       {
         "seed": 10098,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 6
       },
@@ -673,7 +673,7 @@
       },
       {
         "seed": 10104,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 2
       },
@@ -691,25 +691,25 @@
       },
       {
         "seed": 10107,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
       {
         "seed": 10108,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 6
       },
       {
         "seed": 10109,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 6
       },
       {
         "seed": 10110,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 2
       },
@@ -763,13 +763,13 @@
       },
       {
         "seed": 10119,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 4
       },
       {
         "seed": 10120,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 4
       },
@@ -781,7 +781,7 @@
       },
       {
         "seed": 10122,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -811,7 +811,7 @@
       },
       {
         "seed": 10127,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 6
       },
@@ -823,7 +823,7 @@
       },
       {
         "seed": 10129,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 3
       },
@@ -835,25 +835,25 @@
       },
       {
         "seed": 10131,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 2
       },
       {
         "seed": 10132,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 3
       },
       {
         "seed": 10133,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 4
       },
       {
         "seed": 10134,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 3
       },
@@ -865,7 +865,7 @@
       },
       {
         "seed": 10136,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 2
       },
@@ -877,7 +877,7 @@
       },
       {
         "seed": 10138,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 3
       },
@@ -895,7 +895,7 @@
       },
       {
         "seed": 10141,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 4
       },
@@ -907,13 +907,13 @@
       },
       {
         "seed": 10143,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
       {
         "seed": 10144,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 4
       },
@@ -943,7 +943,7 @@
       },
       {
         "seed": 10149,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 3
       },
@@ -973,7 +973,7 @@
       },
       {
         "seed": 10154,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 4
       },
@@ -985,7 +985,7 @@
       },
       {
         "seed": 10156,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 4
       },
@@ -1009,19 +1009,19 @@
       },
       {
         "seed": 10160,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 3
       },
       {
         "seed": 10161,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 2
       },
       {
         "seed": 10162,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 2
       },
@@ -1063,13 +1063,13 @@
       },
       {
         "seed": 10169,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 6
       },
       {
         "seed": 10170,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 2
       },
@@ -1153,13 +1153,13 @@
       },
       {
         "seed": 10184,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 2
       },
       {
         "seed": 10185,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 12,
         "machines": 4
       },
@@ -1195,13 +1195,13 @@
       },
       {
         "seed": 10191,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 2
       },
       {
         "seed": 10192,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 4
       },
@@ -1219,7 +1219,7 @@
       },
       {
         "seed": 10195,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 3
       },
@@ -1237,13 +1237,13 @@
       },
       {
         "seed": 10198,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 6
       },
       {
         "seed": 10199,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 6
       },
@@ -1261,7 +1261,7 @@
       },
       {
         "seed": 10202,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 4
       },
@@ -1291,19 +1291,19 @@
       },
       {
         "seed": 10207,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 4
       },
       {
         "seed": 10208,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 2
       },
       {
         "seed": 10209,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 3
       },
@@ -1315,13 +1315,13 @@
       },
       {
         "seed": 10211,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 4
       },
       {
         "seed": 10212,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 4
       },
@@ -1333,13 +1333,13 @@
       },
       {
         "seed": 10214,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 3
       },
       {
         "seed": 10215,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 3
       },
@@ -1411,7 +1411,7 @@
       },
       {
         "seed": 10227,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -1429,7 +1429,7 @@
       },
       {
         "seed": 10230,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 2
       },
@@ -1453,7 +1453,7 @@
       },
       {
         "seed": 10234,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 3
       },
@@ -1525,7 +1525,7 @@
       },
       {
         "seed": 10246,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -1537,7 +1537,7 @@
       },
       {
         "seed": 10248,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 3
       },
@@ -1573,13 +1573,13 @@
       },
       {
         "seed": 10254,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 3
       },
       {
         "seed": 10255,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 6
       },
@@ -1603,13 +1603,13 @@
       },
       {
         "seed": 10259,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 12,
         "machines": 4
       },
       {
         "seed": 10260,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 2
       },
@@ -1639,7 +1639,7 @@
       },
       {
         "seed": 10265,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 6
       },
@@ -1669,7 +1669,7 @@
       },
       {
         "seed": 10270,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 6
       },
@@ -1705,7 +1705,7 @@
       },
       {
         "seed": 10276,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -1717,7 +1717,7 @@
       },
       {
         "seed": 10278,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 6
       },
@@ -1789,7 +1789,7 @@
       },
       {
         "seed": 10290,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 2
       },
@@ -1813,13 +1813,13 @@
       },
       {
         "seed": 10294,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 4
       },
       {
         "seed": 10295,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 3
       },
@@ -1831,7 +1831,7 @@
       },
       {
         "seed": 10297,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 6
       },
@@ -1849,7 +1849,7 @@
       },
       {
         "seed": 10300,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 2
       },
@@ -1861,7 +1861,7 @@
       },
       {
         "seed": 10302,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -1873,13 +1873,13 @@
       },
       {
         "seed": 10304,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
       {
         "seed": 10305,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 2
       },
@@ -1891,7 +1891,7 @@
       },
       {
         "seed": 10307,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 24,
         "machines": 3
       },
@@ -1903,13 +1903,13 @@
       },
       {
         "seed": 10309,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 6
       },
       {
         "seed": 10310,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 4
       },
@@ -1933,7 +1933,7 @@
       },
       {
         "seed": 10314,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 4
       },
@@ -1963,7 +1963,7 @@
       },
       {
         "seed": 10319,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 3
       },
@@ -1975,7 +1975,7 @@
       },
       {
         "seed": 10321,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 6
       },
@@ -2029,7 +2029,7 @@
       },
       {
         "seed": 10330,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 6
       },
@@ -2083,7 +2083,7 @@
       },
       {
         "seed": 10339,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 2
       },
@@ -2101,7 +2101,7 @@
       },
       {
         "seed": 10342,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 2
       },
@@ -2137,7 +2137,7 @@
       },
       {
         "seed": 10348,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 6
       },
@@ -2161,7 +2161,7 @@
       },
       {
         "seed": 10352,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 4
       },
@@ -2215,7 +2215,7 @@
       },
       {
         "seed": 10361,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 6
       },
@@ -2233,7 +2233,7 @@
       },
       {
         "seed": 10364,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 2
       },
@@ -2245,13 +2245,13 @@
       },
       {
         "seed": 10366,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 4
       },
       {
         "seed": 10367,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 12,
         "machines": 4
       },
@@ -2299,7 +2299,7 @@
       },
       {
         "seed": 10375,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 4
       },
@@ -2317,13 +2317,13 @@
       },
       {
         "seed": 10378,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 4
       },
       {
         "seed": 10379,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 6
       },
@@ -2353,7 +2353,7 @@
       },
       {
         "seed": 10384,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 32,
         "machines": 2
       },
@@ -2413,19 +2413,19 @@
       },
       {
         "seed": 10394,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 6
       },
       {
         "seed": 10395,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 4
       },
       {
         "seed": 10396,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 4
       },
@@ -2463,7 +2463,7 @@
       },
       {
         "seed": 20002,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 8,
         "machines": 3
       },
@@ -2571,7 +2571,7 @@
       },
       {
         "seed": 20020,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 4
       },
@@ -2583,7 +2583,7 @@
       },
       {
         "seed": 20022,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 4,
         "machines": 6
       },
@@ -2649,7 +2649,7 @@
       },
       {
         "seed": 20033,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 2
       },
@@ -2661,7 +2661,7 @@
       },
       {
         "seed": 20035,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 64,
         "machines": 2
       },
@@ -2685,31 +2685,31 @@
       },
       {
         "seed": 20039,
-        "benchmark": "qft",
+        "benchmark": "qftentangled",
         "jobs": 16,
         "machines": 2
       }
     ]
   },
-  "build_seconds": 70.5,
+  "build_seconds": 90.1,
   "best_validation": {
-    "return": 41.745721,
-    "makespan": 0.407589,
-    "completion": 5.536836,
-    "failures": 0.025,
-    "forced": 0.0,
-    "fidelity": 0.820195,
-    "steps": 460000
-  },
-  "greedy_validation": {
-    "return": 31.743945,
-    "makespan": 0.253628,
-    "completion": 3.609134,
+    "return": 42.096497,
+    "makespan": 0.417633,
+    "completion": 4.977088,
     "failures": 0.0,
     "forced": 0.0,
-    "fidelity": 0.790454
+    "fidelity": 0.811357,
+    "steps": 420000
   },
-  "train_seconds": 624.1,
+  "greedy_validation": {
+    "return": 31.814836,
+    "makespan": 0.258951,
+    "completion": 3.750138,
+    "failures": 0.0,
+    "forced": 0.0,
+    "fidelity": 0.781532
+  },
+  "train_seconds": 712.5,
   "dependency_versions": {
     "matplotlib": "3.10.8",
     "mqt.bench": "2.1.0",
@@ -2722,11 +2722,11 @@
     "torch": "2.12.1+cu130",
     "stable-baselines3": "2.9.0"
   },
-  "git_commit": "80438dd1c96e54ad16f83398ac3f574c4cbf5010-dirty",
+  "git_commit": "29eae2a3765c87c354061bb5063e7d0c9c272d08-dirty",
   "host": {
     "platform": "Linux-7.0.0-44-generic-x86_64-with-glibc2.39",
     "processor": "x86_64",
     "gpu": "NVIDIA GeForce RTX 3050 Laptop GPU"
   },
-  "written_at": "2026-11-29T22:27:15"
+  "written_at": "2026-12-20T05:54:07"
 }

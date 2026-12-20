@@ -32,29 +32,21 @@ import math
 import random
 from typing import Any
 
-from qsched.algorithms.common import arrival_order, merge_dependencies, queue_one_at_a_time
+from qsched.algorithms.common import arrival_order, merge_dependencies, queue_one_at_a_time, round_robin
 from qsched.algorithms.estimators import (
-    compile_alone,
     estimated_fidelity,
     fits,
+    fitting_machines,
     is_calibrated,
     per_job_success_probability,
     processing_time,
     representative_circuit,
-    success_probability,
+    representative_job,
 )
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
-
-
-def fitting_machines(name: str, job: SchedulerJobInfo, machines: dict[str, MachineCharacteristic],
-                     algorithm: str) -> list[str]:
-    """Machines the job fits on, in machine order; raise if there is none."""
-    candidates = [m for m, machine in machines.items() if fits(job.job_info, machine)]
-    if not candidates:
-        raise ValueError(f"{algorithm}: job '{name}' fits no machine.")
-    return candidates
+from qsched.utils.circuits import NON_GATES
 
 
 @register_algorithm("Greedy")
@@ -113,18 +105,11 @@ class RoundRobin:
 
     def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
         """Send each job, in arrival order, to the next machine in turn that it fits."""
-        order = list(machines)
-        pointer = 0
-        assignment: dict[str, str] = {}
-        for name in arrival_order(scheduler_job):
-            fitting = set(fitting_machines(name, scheduler_job[name], machines, "RoundRobin"))
-            for step in range(len(order)):
-                candidate = order[(pointer + step) % len(order)]
-                if candidate in fitting:
-                    assignment[name] = candidate
-                    pointer = (pointer + step + 1) % len(order)
-                    break
-        queue_one_at_a_time(scheduler_job, assignment)
+        names = arrival_order(scheduler_job)
+        candidates = {
+            name: fitting_machines(name, scheduler_job[name], machines, "RoundRobin") for name in names
+        }
+        queue_one_at_a_time(scheduler_job, round_robin(names, candidates, list(machines)))
         return scheduler_job
 
 
@@ -148,9 +133,6 @@ class _DeviceRanking:
         return scheduler_job
 
 
-_NOT_GATES = {"barrier", "delay", "measure", "reset"}
-
-
 def device_gate_mean(machine: MachineCharacteristic, field: str) -> float:
     """Mean `error` or `duration` over every calibrated gate instance (measurement excluded)."""
     if not is_calibrated(machine):
@@ -158,7 +140,7 @@ def device_gate_mean(machine: MachineCharacteristic, field: str) -> float:
     target = machine.quantum_machine.target
     values = [
         getattr(properties, field)
-        for name in target.operation_names if name not in _NOT_GATES
+        for name in target.operation_names if name not in NON_GATES
         for qargs, properties in (target[name] or {}).items()
         if qargs is not None and properties is not None and getattr(properties, field)
     ]
@@ -354,17 +336,12 @@ class QuCloudPlus(ParallelRoundRobin):
             return True
         infos = {n: scheduler_job[n].job_info for n in names}
         # cut subcircuits are compiled as their first subexperiment, like QGroup's EPST
-        runnable = {
-            n: JobInfo(job_name=n, circuit=representative_circuit(info),
-                       num_qubits=representative_circuit(info).num_qubits)
-            for n, info in infos.items()
-        }
+        runnable = {n: representative_job(info) for n, info in infos.items()}
         co_located = per_job_success_probability(target, runnable)
         for name in names:
             key = (name, machine)
             if key not in self._separate:
-                self._separate[key] = success_probability(
-                    compile_alone(infos[name], target), target.quantum_machine.target)
+                self._separate[key] = estimated_fidelity(infos[name], target)
             separate = self._separate[key]
             if separate > 0 and 1 - co_located[name] / separate > self.epsilon:
                 return False

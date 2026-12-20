@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Statistical tests and figures for the paper, from a runs.csv of run_experiments.py.
+"""Statistical tests and figures for the paper, from a runs.csv of collect.py.
 
 summarize.py writes the descriptive tables (means, CIs, per-block Friedman ranks);
 this script adds what Section 6's statistical analysis promises and the figures of
@@ -44,6 +44,8 @@ from analysis_stats import (
     vary_experiments,
 )
 from summarize import METRICS, groups_for, load, write_csv
+
+from qsched.paths import RUN_STORE_DIR
 
 DEFAULT_GANTT = {
     "scenario": "S2",
@@ -127,6 +129,8 @@ def main() -> int:
         help="matrix.yaml (default: the copy next to the CSV, else experiments/)",
     )
     parser.add_argument("--experiment", action="append", help="main experiment(s) for ranks, tests and Pareto")
+    parser.add_argument("--store", type=Path, default=RUN_STORE_DIR,
+                        help="run store with the Gantt figure's json/ (default: experiments/results/store)")
     parser.add_argument("--alpha", type=float, default=0.05)
     parser.add_argument("--no-figures", action="store_true")
     args = parser.parse_args()
@@ -195,7 +199,9 @@ def main() -> int:
         print("no grid experiment (RQ3 scaling) in this CSV")
 
     if not args.no_figures:
-        gantt = run_gantt(rows, main_names, {**DEFAULT_GANTT, **(analysis.get("gantt") or {})}, args.csv.parent, out)
+        # json/ next to the CSV: an unpacked run_full.sh archive (PACK_JSON=1)
+        json_dirs = [args.csv.parent / "json", args.store / "json"]
+        gantt = run_gantt(rows, main_names, {**DEFAULT_GANTT, **(analysis.get("gantt") or {})}, json_dirs, out)
         print(f"gantt: {gantt}" if gantt else "gantt: no json results found")
     print(f"Output: {out}")
     return 0

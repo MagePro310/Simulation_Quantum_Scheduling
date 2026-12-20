@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Expand a suite of experiments/matrix.yaml into runs, execute them, collect one CSV.
+"""Compute the runs a suite of experiments/matrix.yaml needs and add them to the run store.
 
 Each run (one algorithm on one generated workload) gets its own SimulationConfig
-file and its own process, with a hard timeout. Results go to <out>/runs.csv, one
-row per run: the columns of qsched-batch's CSV plus the experiment coordinates.
-Re-running the same command resumes: runs already in runs.csv with status
-SUCCESS are skipped (FAILED ones are retried unless --no-retry).
+file and its own process, with a hard timeout. Results go to the run store (run_store.py,
+default experiments/results/store/), where a run is kept once however many experiments
+and suites use it. Only runs the store does not have are computed, so re-running the same
+command resumes (FAILED runs are retried unless --no-retry). collect.py then writes the
+suite's runs.csv for the analysis.
 
 By default (--workers 1) runs execute one after another: a run finishes and its row is
-in runs.csv before the next one starts, so schedule_latency is measured with nothing else
+in the store before the next one starts, so schedule_latency is measured with nothing else
 of the suite running. --workers N runs N at once: faster, and the simulated outcomes are
 the same, but the wall-clock timings are inflated by the shared CPU.
 
@@ -16,17 +17,18 @@ the same, but the wall-clock timings are inflated by the shared CPU.
     python experiments/run/run_experiments.py --suite local --workers 4
     python experiments/run/run_experiments.py --suite full --workers 32 --experiment rq3_scaling
     python experiments/run/run_experiments.py --suite full --dry-run
+    python experiments/run/collect.py --suite full
 """
 
 from __future__ import annotations
 
 import argparse
 import copy
-import csv
 import itertools
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -39,27 +41,12 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from run_store import RunStore, run_key, succeeded, unique_runs
 
-from qsched.cli.batch import RESULT_HEADERS, build_result_row
-from qsched.matrix import matrix_algorithms, parse_seeds, qubit_bounds, workload_config
-from qsched.paths import EXPERIMENTS_DIR, MATRIX_PATH, PROJECT_ROOT
-
-EXTRA_HEADERS = [
-    "run_id",
-    "suite",
-    "experiment",
-    "scenario",
-    "benchmark",
-    "num_jobs",
-    "num_machines",
-    "machine_set",
-    "min_qubits",
-    "max_qubits",
-    "factors",
-    "wall_time_s",
-]
-# benchmark and num_jobs are both experiment coordinates and result columns: listed once
-HEADERS = EXTRA_HEADERS + [h for h in RESULT_HEADERS if h not in EXTRA_HEADERS]
+from qsched.cli.batch import build_result_row
+from qsched.matrix import load_matrix, matrix_algorithms, parse_seeds, qubit_bounds, workload_config
+from qsched.paths import EXPERIMENTS_DIR, MATRIX_PATH, PROJECT_ROOT, RUN_STORE_DIR
+from qsched.utils.provenance import git_commit
 
 
 def _set_path(config: dict, dotted: str, value: Any) -> None:
@@ -111,7 +98,11 @@ def check_groups(matrix: dict) -> None:
 
 
 def expand(matrix: dict, suite: str, only: set[str] | None = None) -> list[dict]:
-    """Every run of a suite, as {run_id, config, algorithm, coordinates}."""
+    """Every run of a suite, as {run_id, run_key, config, algorithm, coordinates}.
+
+    The run_id names the run within its experiment; runs of different experiments that
+    compute the same thing share a run_key.
+    """
     defaults = matrix["defaults"]
     runs = []
     for experiment in matrix["suites"][suite]:
@@ -141,6 +132,7 @@ def expand(matrix: dict, suite: str, only: set[str] | None = None) -> list[dict]
                             ])
                             runs.append({
                                 "run_id": run_id,
+                                "run_key": run_key(algorithm, run_config),
                                 "algorithm": algorithm,
                                 "config": run_config,
                                 "coordinates": {
@@ -166,27 +158,13 @@ def expand(matrix: dict, suite: str, only: set[str] | None = None) -> list[dict]
 # Execution
 # ----------------------------------------------------------------------
 
-def _done(csv_path: Path, retry_failed: bool) -> set[str]:
-    if not csv_path.exists():
-        return set()
-    with open(csv_path, newline="", encoding="utf-8") as f:
-        return {
-            row["run_id"] for row in csv.DictReader(f)
-            if row["process_status"] == "SUCCESS" or not retry_failed
-        }
-
-
-def _execute(
-    run: dict, out: Path, timeout: int, keep_gantt: bool, on_start: Callable[[str], None] | None = None,
-) -> dict:
-    run_id = run["run_id"]
-    if on_start:
-        on_start(run_id)
-    config_path = out / "configs" / f"{run_id}.yaml"
-    json_path = out / "json" / f"{run_id}.json"
-    log_path = out / "logs" / f"{run_id}.log"
-    for path in (config_path, json_path, log_path):
-        path.parent.mkdir(parents=True, exist_ok=True)
+def _execute(run: dict, store: RunStore, timeout: int, keep_gantt: bool, on_start: Callable[[dict], None]) -> dict:
+    on_start(run)
+    key = run["run_key"]
+    config_path = store.file("configs", key, ".yaml")
+    json_path = store.file("json", key, ".json")
+    json_path.unlink(missing_ok=True)  # an earlier attempt's result must not pass for this one's
+    log_path = store.file("logs", key, ".log")
     config_path.write_text(yaml.safe_dump(run["config"], sort_keys=False), encoding="utf-8")
 
     command = [
@@ -194,7 +172,7 @@ def _execute(
         "--config", str(config_path), "--algorithm", run["algorithm"], "--json", str(json_path),
     ]
     if keep_gantt:
-        command += ["--gantt", str(out / "gantt" / f"{run_id}.png")]
+        command += ["--gantt", str(store.file("gantt", key, ".png"))]
 
     start = datetime.now(UTC).isoformat()
     began = time.monotonic()
@@ -209,15 +187,15 @@ def _execute(
                 data = json.loads(json_path.read_text(encoding="utf-8"))
                 status = "SUCCESS"
             else:
-                error = f"exit code {completed.returncode}; see logs/{run_id}.log"
+                error = f"exit code {completed.returncode}; see logs/{key}.log"
         except subprocess.TimeoutExpired:
             error = f"timeout ({timeout}s)"
     end = datetime.now(UTC).isoformat()
 
     row = build_result_row(0, run["algorithm"], start, end, status, error, data)
-    row.update(run["coordinates"])
-    row["run_id"] = run_id
+    row["run_key"] = key
     row["wall_time_s"] = round(time.monotonic() - began, 2)
+    row["git_commit"] = row["git_commit"] or git_commit()  # a run without a result has none
     return row
 
 
@@ -280,9 +258,11 @@ def _outcome(row: dict) -> str:
 class Progress:
     """Console progress of a suite: a line per finished run, a periodic heartbeat, a final summary.
 
+    A run that several experiments share counts for the first of them.
+
     Worker threads call `run_started`; the main thread calls `run_finished`; the heartbeat
     thread prints every `heartbeat` seconds, so a long stretch without finished runs (S4 DJ
-    runs take minutes each) still shows that the suite is alive and what it is running.
+    runs can take minutes each) still shows that the suite is alive and what it is running.
     """
 
     def __init__(self, pending: list[dict], timeout: int, heartbeat: float) -> None:
@@ -313,11 +293,11 @@ class Progress:
         if self._thread.is_alive():
             self._thread.join()
 
-    def run_started(self, run_id: str) -> None:
-        experiment = run_id.split("__", 1)[0]
+    def run_started(self, run: dict) -> None:
+        experiment = run["coordinates"]["experiment"]
         with self.lock:
             now = time.monotonic()
-            self.running[run_id] = now
+            self.running[run["run_id"]] = now
             self.experiment_began.setdefault(experiment, now)
 
     def run_finished(self, run: dict, row: dict) -> None:
@@ -400,7 +380,7 @@ class Progress:
         while not self._stop.wait(self.heartbeat):
             self.report()
 
-    def summary(self, csv_path: Path) -> None:
+    def summary(self) -> None:
         """Print the totals, the failures by algorithm and reason, and the slowest runs."""
         print(
             f"\n==== {datetime.now():%F %T} done in {_clock(time.monotonic() - self.began)}: "
@@ -413,49 +393,127 @@ class Progress:
             print(f"     ... and {len(reasons) - 15} more (algorithm, reason) pairs; see runs.csv and logs/")
         if self.slowest:
             print("     slowest runs: " + "; ".join(f"{_clock(t)} {run_id}" for t, run_id in self.slowest))
-        print(f"Results: {csv_path}")
-        print(f"Summarize: python experiments/analysis/summarize.py {csv_path}")
-
-
-def _write_row(csv_path: Path, row: dict) -> None:
-    with open(csv_path, "a", newline="", encoding="utf-8") as f:
-        csv.DictWriter(f, fieldnames=HEADERS).writerow({k: row.get(k, "") for k in HEADERS})
 
 
 def _finished_runs(
-    pending: list[dict], out: Path, timeout: int, keep_gantt: bool, progress: Progress, workers: int
+    pending: list[dict], store: RunStore, timeout: int, keep_gantt: bool, progress: Progress, workers: int
 ) -> Iterator[tuple[dict, dict]]:
     """Yield (run, row) as each run finishes.
 
     With one worker a run starts only when the caller asks for the next one, i.e. after
-    the previous row is in runs.csv: nothing else of the suite runs meanwhile, so
+    the previous row is in the store: nothing else of the suite runs meanwhile, so
     wall-clock timings (schedule_latency, cutting_time, setup_time) are measured on an
     otherwise idle CPU. With more, `workers` runs share the CPU (outcomes are unaffected).
     """
     if workers <= 1:
         for run in pending:
-            yield run, _execute(run, out, timeout, keep_gantt, progress.run_started)
+            yield run, _execute(run, store, timeout, keep_gantt, progress.run_started)
         return
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = {pool.submit(_execute, run, out, timeout, keep_gantt, progress.run_started): run for run in pending}
+        futures = {
+            pool.submit(_execute, run, store, timeout, keep_gantt, progress.run_started): run for run in pending
+        }
         for future in as_completed(futures):
             yield futures[future], future.result()
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+def _compute(pending: list[dict], store: RunStore, timeout: int, args: argparse.Namespace) -> int:
+    """Run `pending` into the store; the number of failed runs."""
+    progress = Progress(pending, timeout, args.heartbeat)
+    how = {"workers": args.workers, "host": socket.gethostname()}
+    progress.start()
+    try:
+        for run, row in _finished_runs(pending, store, timeout, args.gantt, progress, args.workers):
+            store.append({**row, **how})
+            progress.run_finished(run, row)
+    finally:
+        progress.stop()
+    progress.summary()
+    return progress.failed
+
+
+# ----------------------------------------------------------------------
+# Command line
+# ----------------------------------------------------------------------
+
+def add_selection_arguments(parser: argparse.ArgumentParser) -> None:
+    """The arguments that name a suite's runs and the store (shared with collect.py)."""
     parser.add_argument("--suite", required=True, help="smoke | local | full (suites in matrix.yaml)")
     parser.add_argument("--experiment", action="append", help="only this experiment (repeatable)")
     parser.add_argument("--matrix", type=Path, default=MATRIX_PATH)
-    parser.add_argument("--out", type=Path, default=None, help="default: experiments/results/<suite>")
+    parser.add_argument("--store", type=Path, default=RUN_STORE_DIR, help="default: experiments/results/store")
+
+
+def selected_runs(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple[dict, list[dict]]:
+    """(matrix, the runs `add_selection_arguments`'s arguments name); exits on a bad matrix or suite."""
+    matrix = load_matrix(args.matrix)
+    try:
+        check_groups(matrix)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.suite not in matrix["suites"]:
+        parser.error(f"unknown suite {args.suite!r}; choose from {sorted(matrix['suites'])}")
+    return matrix, expand(matrix, args.suite, set(args.experiment) if args.experiment else None)
+
+
+def pending_runs(
+    runs: list[dict], stored: dict[str, dict], commit: str, *, retry_failed: bool, other_commits: str
+) -> list[dict]:
+    """The runs still to compute, each once.
+
+    Raises ValueError if runs to reuse were computed by another commit than `commit`,
+    unless other_commits is "rerun" (compute them again) or "reuse".
+    """
+    unique = unique_runs(runs)
+    finished = [
+        run for run in unique
+        if succeeded(stored.get(run["run_key"])) or (run["run_key"] in stored and not retry_failed)
+    ]
+    stale = {run["run_key"] for run in finished if stored[run["run_key"]]["git_commit"] != commit}
+    if stale and other_commits == "refuse":
+        found = {stored[key]["git_commit"] for key in stale}
+        raise ValueError(
+            f"{len(stale)} of these runs are in the store from another commit ({', '.join(sorted(found))}; "
+            f"now {commit}). Choose --other-commits rerun (compute them again) or reuse (the code "
+            "that changed does not affect them), or give another --store."
+        )
+    skip = {run["run_key"] for run in finished}
+    if other_commits == "rerun":
+        skip -= stale
+    return [run for run in unique if run["run_key"] not in skip]
+
+
+def _print_plan(args: argparse.Namespace, runs: list[dict], pending: list[dict], timeout: int, commit: str) -> None:
+    by_experiment = Counter(run["coordinates"]["experiment"] for run in runs)
+    unique = len(unique_runs(runs))
+    print(f"Suite {args.suite}: {len(runs)} runs ({', '.join(f'{k}: {v}' for k, v in by_experiment.items())})")
+    print(f"Different runs: {unique}; in the store: {unique - len(pending)}; to run: {len(pending)}; "
+          f"workers: {args.workers}; timeout: {timeout}s")
+    print(f"Store: {args.store}")
+    if commit.endswith("-dirty") and len(pending) < unique:
+        print("WARNING: uncommitted changes in src/ or configs/: the stored runs may come from different code")
+    if args.workers > 1:
+        print(
+            f"NOTE: {args.workers} runs share the CPU, so wall-clock timings (schedule_latency, "
+            "cutting_time, setup_time) are inflated and noisy; use --workers 1 to compare them"
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    add_selection_arguments(parser)
     parser.add_argument(
         "--workers", type=int, default=1,
-        help="runs in parallel, one process each (default 1: one run at a time, each written to runs.csv "
+        help="runs in parallel, one process each (default 1: one run at a time, each written to the store "
              "before the next starts; needed for comparable schedule_latency)",
     )
     parser.add_argument("--timeout", type=int, default=None, help="seconds per run (default from matrix)")
     parser.add_argument("--gantt", action="store_true", help="keep a Gantt chart per run")
     parser.add_argument("--no-retry", action="store_true", help="do not retry runs that FAILED before")
+    parser.add_argument(
+        "--other-commits", choices=("refuse", "rerun", "reuse"), default="refuse",
+        help="what to do with stored runs computed by another commit (default: refuse to start)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="list the runs and exit")
     parser.add_argument(
         "--heartbeat", type=float, default=60,
@@ -463,56 +521,31 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    matrix = yaml.safe_load(args.matrix.read_text(encoding="utf-8"))
-    try:
-        check_groups(matrix)
-    except ValueError as error:
-        parser.error(str(error))
-    if args.suite not in matrix["suites"]:
-        parser.error(f"unknown suite {args.suite!r}; choose from {sorted(matrix['suites'])}")
-    runs = expand(matrix, args.suite, set(args.experiment) if args.experiment else None)
-    out = args.out or EXPERIMENTS_DIR / "results" / args.suite
-    csv_path = out / "runs.csv"
+    matrix, runs = selected_runs(parser, args)
+    store = RunStore(args.store)
     timeout = args.timeout or int(matrix["defaults"]["timeout"])
+    commit = git_commit()
 
-    done = _done(csv_path, retry_failed=not args.no_retry)
-    pending = [run for run in runs if run["run_id"] not in done]
-    by_experiment: dict[str, int] = {}
-    for run in runs:
-        by_experiment[run["coordinates"]["experiment"]] = by_experiment.get(run["coordinates"]["experiment"], 0) + 1
-    print(f"Suite {args.suite}: {len(runs)} runs ({', '.join(f'{k}: {v}' for k, v in by_experiment.items())})")
-    print(f"Already done: {len(runs) - len(pending)}; to run: {len(pending)}; workers: {args.workers}; timeout: {timeout}s")
-    print(f"Output: {out}")
-    if args.dry_run:
-        for run in pending[:20]:
-            print("  ", run["run_id"])
-        if len(pending) > 20:
-            print(f"   ... and {len(pending) - 20} more")
-        return 0
-
-    out.mkdir(parents=True, exist_ok=True)
-    (out / "matrix.yaml").write_text(args.matrix.read_text(encoding="utf-8"), encoding="utf-8")
-    if not csv_path.exists():
-        with open(csv_path, "w", newline="", encoding="utf-8") as f:
-            csv.DictWriter(f, fieldnames=HEADERS).writeheader()
-
-    if args.workers > 1:
-        print(
-            f"NOTE: {args.workers} runs share the CPU, so wall-clock timings (schedule_latency, "
-            "cutting_time, setup_time) are inflated and noisy; use --workers 1 to compare them"
+    def plan() -> list[dict]:
+        pending = pending_runs(
+            runs, store.rows(), commit, retry_failed=not args.no_retry, other_commits=args.other_commits
         )
-    progress = Progress(pending, timeout, args.heartbeat)
-    progress.start()
-    try:
-        for run, row in _finished_runs(pending, out, timeout, args.gantt, progress, args.workers):
-            _write_row(csv_path, row)
-            progress.run_finished(run, row)
-    finally:
-        progress.stop()
+        _print_plan(args, runs, pending, timeout, commit)
+        return pending
 
-    progress.summary(csv_path)
-    failures = progress.failed
-    return 1 if failures else 0
+    try:
+        if args.dry_run:
+            pending = plan()
+            for run in pending[:20]:
+                print("  ", run["run_id"])
+            if len(pending) > 20:
+                print(f"   ... and {len(pending) - 20} more")
+            return 0
+        with store.locked():
+            return 1 if _compute(plan(), store, timeout, args) else 0
+    except (ValueError, RuntimeError) as error:
+        print(f"ERROR: {error}")
+        return 2
 
 
 if __name__ == "__main__":

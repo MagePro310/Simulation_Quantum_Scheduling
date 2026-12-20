@@ -48,7 +48,7 @@ compared on identical workloads.
 | **Circuit cutting** | Splitting a circuit into smaller **subcircuits** (also *fragments* or *pieces*) that each fit a smaller QPU, running them separately and combining their results classically (**reconstruction**). |
 | **Gate cut / wire cut** | Where the circuit is cut: through a two-qubit gate (the default), or along a qubit's timeline (a wire cut, which adds one qubit to a piece). |
 | **QPD** | Quasi-probability decomposition: the maths that makes cutting exact. A cut gate is replaced by several simpler operations, each run as its own circuit and combined with positive and negative weights. |
-| **Subexperiments** | The circuit variants QPD creates for a subcircuit. Each cut CNOT gives 6, so `k` cuts give 6^k variants, each run for the full shot count. The default budget is 216 = 6^3 (`scheduling.max_subexperiments`). |
+| **Subexperiments** | The circuit variants QPD creates for a subcircuit. Each cut CNOT gives 6, so `k` cuts give 6^k variants, each run for the full shot count. The default budget is 216 = 6^3, 3 cut CNOTs (`scheduling.max_subexperiments`; [why](algorithms.md)). |
 | **Sampling overhead** | How many more shots a cut circuit needs to reach the same accuracy: 9 per cut CNOT, so 9^k. This is the "cutting overhead" in the results. |
 | **LO / LOCC** | Local operations (LO): the pieces run independently. LOCC (with classical communication between pieces) is cheaper but not supported here. |
 | **Mandatory / optional cut** | A circuit wider than every QPU must be cut before scheduling (`PreSchedulePhase`; policy `greedy` or `half`). An algorithm may also cut circuits that would fit, to fill idle qubits (optional cut). |

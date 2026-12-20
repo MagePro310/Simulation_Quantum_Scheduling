@@ -65,10 +65,10 @@ from pymoo.operators.sampling.rnd import IntegerRandomSampling
 from pymoo.optimize import minimize
 from pymoo.termination.default import DefaultMultiObjectiveTermination
 
-from qsched.algorithms.common import queue_one_at_a_time
+from qsched.algorithms.common import arrival_order, queue_one_at_a_time
 from qsched.algorithms.estimators import (
     estimated_fidelity,
-    fits,
+    fitting_machines,
     processing_time,
     representative_circuit,
 )
@@ -148,10 +148,7 @@ class Qonductor:
         """Run NSGA-II per cycle of jobs and pick one schedule by pseudo-weights."""
         qpus = list(machines)
         capacity = np.array([machines[q].capacity for q in qpus])
-        order = sorted(
-            scheduler_job,
-            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
-        )
+        order = arrival_order(scheduler_job)
         waiting = np.zeros(len(qpus))
         assignment: dict[str, str] = {}
         self.cycles = []
@@ -185,11 +182,8 @@ class Qonductor:
         error = np.ones((len(names), len(qpus)))
         for i, name in enumerate(names):
             info = scheduler_job[name].job_info
-            fitting = [j for j, q in enumerate(qpus) if fits(info, machines[q])]
-            if not fitting:
-                raise ValueError(f"Qonductor: job '{name}' fits no QPU.")
-            for j in fitting:
-                machine = machines[qpus[j]]
+            for q in fitting_machines(name, scheduler_job[name], machines, "Qonductor"):
+                j, machine = qpus.index(q), machines[q]
                 exec_time[i, j] = processing_time(info, machine)
                 error[i, j] = 1.0 - estimated_fidelity(info, machine)  # 0 without calibration
         return exec_time, error

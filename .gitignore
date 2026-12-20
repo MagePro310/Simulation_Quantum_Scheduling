@@ -20,6 +20,9 @@ htmlcov/
 results/
 experiments/results/
 
+# FidelityGNN's labelled training corpus (35 MB); experiments/train/fidelity_gnn.py rebuilds it
+checkpoints/**/dataset.pt
+
 # LaTeX build artefacts
 *.aux
 *.bbl

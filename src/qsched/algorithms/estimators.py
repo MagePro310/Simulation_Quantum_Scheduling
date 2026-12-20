@@ -17,8 +17,9 @@ from qiskit.circuit import CircuitInstruction
 from qiskit.transpiler import Target
 
 from qsched.core.execution import PreparedBatch
-from qsched.core.job import DEFAULT_SHOTS, JobInfo
+from qsched.core.job import DEFAULT_SHOTS, JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.utils.circuits import NON_GATES
 from qsched.utils.timing import num_circuit_runs, shots_duration
 
 # Transpiler seed for estimates; the engine uses execution.seed for the real run
@@ -32,6 +33,12 @@ def representative_circuit(job_info: JobInfo) -> QuantumCircuit:
     if job_info.subexperiments:
         return job_info.subexperiments[0]
     return job_info.require_circuit()
+
+
+def representative_job(job_info: JobInfo) -> JobInfo:
+    """The job's representative circuit as a job of its own, ready to compile."""
+    circuit = representative_circuit(job_info)
+    return JobInfo(job_name=job_info.job_name, circuit=circuit, num_qubits=circuit.num_qubits)
 
 
 def is_calibrated(machine: MachineCharacteristic) -> bool:
@@ -49,9 +56,22 @@ def compile_jobs(machine: MachineCharacteristic, jobs: dict[str, JobInfo]) -> Pr
 
 def fits(job_info: JobInfo, machine: MachineCharacteristic) -> bool:
     """True if the job's circuit fits the machine's capacity (and its backend's width)."""
-    circuit = representative_circuit(job_info)
-    backend_width = getattr(machine.quantum_machine, "num_qubits", machine.capacity)
-    return circuit.num_qubits <= min(machine.capacity, backend_width)
+    return representative_circuit(job_info).num_qubits <= machine.usable_qubits
+
+
+def fitting_machines(
+    name: str, job: SchedulerJobInfo, machines: dict[str, MachineCharacteristic], algorithm: str
+) -> list[str]:
+    """Machines the job fits on, in machine order; raise (naming the algorithm) if there is none."""
+    candidates = [m for m, machine in machines.items() if fits(job.job_info, machine)]
+    if not candidates:
+        raise ValueError(f"{algorithm}: job '{name}' fits no machine.")
+    return candidates
+
+
+def _prepare_alone(job_info: JobInfo, machine: MachineCharacteristic) -> PreparedBatch:
+    """The job's representative circuit compiled as a batch of its own."""
+    return compile_jobs(machine, {job_info.job_name or "job": representative_job(job_info)})
 
 
 def processing_time(job_info: JobInfo, machine: MachineCharacteristic) -> float:
@@ -61,12 +81,10 @@ def processing_time(job_info: JobInfo, machine: MachineCharacteristic) -> float:
     circuit the job runs (every QPD subexperiment of a cut subcircuit). A machine without
     calibration falls back to a depth proxy per shot.
     """
-    circuit = representative_circuit(job_info)
     if is_calibrated(machine):
-        single = JobInfo(job_name=job_info.job_name, circuit=circuit, num_qubits=circuit.num_qubits)
-        per_shot = compile_jobs(machine, {job_info.job_name or "job": single}).duration_per_shot
+        per_shot = _prepare_alone(job_info, machine).duration_per_shot
     else:
-        per_shot = max(circuit.depth(), 1) * UNCALIBRATED_LAYER_TIME
+        per_shot = max(representative_circuit(job_info).depth(), 1) * UNCALIBRATED_LAYER_TIME
     shots = job_info.shots or DEFAULT_SHOTS
     # rep_delay is always set once the machine exists (MachineCharacteristic.__post_init__)
     return shots_duration(per_shot, shots, machine.rep_delay or 0.0) * num_circuit_runs(job_info)
@@ -126,9 +144,7 @@ def success_probability(compiled: QuantumCircuit, target: Target, include_readou
 
 def compile_alone(job_info: JobInfo, machine: MachineCharacteristic) -> QuantumCircuit:
     """The job's representative circuit compiled alone for the machine, as the engine would."""
-    circuit = representative_circuit(job_info)
-    single = JobInfo(job_name=job_info.job_name, circuit=circuit, num_qubits=circuit.num_qubits)
-    return compile_jobs(machine, {job_info.job_name or "job": single}).transpiled_circuit
+    return _prepare_alone(job_info, machine).transpiled_circuit
 
 
 def estimated_fidelity(job_info: JobInfo, machine: MachineCharacteristic) -> float:
@@ -136,9 +152,6 @@ def estimated_fidelity(job_info: JobInfo, machine: MachineCharacteristic) -> flo
     if not is_calibrated(machine):
         return 1.0
     return success_probability(compile_alone(job_info, machine), machine.quantum_machine.target)
-
-
-_NOT_GATES = ("barrier", "delay", "measure", "reset")
 
 
 def _mean(values: Sequence[float]) -> float:
@@ -151,7 +164,7 @@ def mean_gate_errors(target: Target) -> tuple[float, float]:
     two: list[float] = []
     other: list[float] = []  # gates on three or more qubits: not averaged
     for name in target.operation_names:
-        if name in _NOT_GATES:
+        if name in NON_GATES:
             continue
         for qargs, properties in (target[name] or {}).items():
             if qargs is None or properties is None or properties.error is None:
@@ -166,7 +179,7 @@ def mean_durations(target: Target) -> tuple[float, float, float]:
     two: list[float] = []
     measure: list[float] = []
     for name in target.operation_names:
-        if name in _NOT_GATES and name != "measure":
+        if name in NON_GATES and name != "measure":
             continue
         for qargs, properties in (target[name] or {}).items():
             if qargs is None or properties is None or not properties.duration:
@@ -181,7 +194,7 @@ def gate_counts(compiled: QuantumCircuit) -> tuple[int, int]:
     """(one-qubit, two-qubit) gate counts of a compiled circuit, measurements excluded."""
     one = two = 0
     for instruction in compiled.data:
-        if instruction.operation.name in _NOT_GATES:
+        if instruction.operation.name in NON_GATES:
             continue
         arity = len(instruction.qubits)
         one += arity == 1

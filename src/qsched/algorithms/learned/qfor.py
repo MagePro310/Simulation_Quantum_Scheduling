@@ -36,7 +36,7 @@ from qsched.algorithms.estimators import (
     UNCALIBRATED_LAYER_TIME,
     compile_alone,
     critical_path_gate_time,
-    fits,
+    fitting_machines,
     gate_counts,
     is_calibrated,
     mean_durations,
@@ -101,12 +101,13 @@ class QFOR:
             info = scheduler_job[name].job_info
             circuit = representative_circuit(info)
             shots, runs = info.shots or DEFAULT_SHOTS, num_circuit_runs(info)
+            fitting = fitting_machines(name, scheduler_job[name], machines, "QFOR")
             exec_time: list[float | None] = []
             fidelity: list[float | None] = []
             counts: list[tuple[int, int]] = []
             for m in self._machine_names:
                 machine = machines[m]
-                if not fits(info, machine):
+                if m not in fitting:
                     exec_time.append(None)
                     fidelity.append(None)
                     counts.append((0, 0))
@@ -120,8 +121,6 @@ class QFOR:
                     exec_time.append(shots * max(circuit.depth(), 1) * UNCALIBRATED_LAYER_TIME * runs)
                     fidelity.append(1.0)
                     counts.append(gate_counts(circuit))
-            if all(t is None for t in exec_time):
-                raise ValueError(f"QFOR: job '{name}' fits no machine.")
             g1, g2 = gate_counts(circuit)
             data = {
                 "qubits": circuit.num_qubits, "depth": circuit.depth(), "g1": g1, "g2": g2,

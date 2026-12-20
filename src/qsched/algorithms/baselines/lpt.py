@@ -6,9 +6,9 @@ its jobs one at a time (each depends on the previous one), so LPT never co-locat
 
 from dataclasses import dataclass
 
-from qsched.algorithms.common import estimate_job_duration, merge_dependencies
+from qsched.algorithms.common import estimate_job_duration, queue_one_at_a_time
 from qsched.algorithms.registry import register_algorithm
-from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 
 
@@ -19,13 +19,13 @@ class LPTMachine:
     Args:
         machine_name: Name of the machine.
         num_qubits: Total qubit capacity of the machine.
-        jobs: List of SchedulerJobInfo objects assigned to this machine.
+        jobs: Names of the jobs assigned to this machine, in run order.
         completion_time: The time when this machine will finish all assigned jobs.
     """
 
     machine_name: str
     num_qubits: int
-    jobs: list[SchedulerJobInfo]
+    jobs: list[str]
     completion_time: float
 
 
@@ -54,8 +54,11 @@ class LPT:
         # 1. Assign jobs to machines using Longest Processing Time first.
         machine_assignments = self.schedule(scheduler_job, machines)
 
-        # 2. Write each job's machine and dispatch order.
-        self._assign_jobs(machine_assignments)
+        # 2. Queue each machine's jobs one at a time, in the order they were assigned.
+        assignment = {
+            job_name: machine.machine_name for machine in machine_assignments for job_name in machine.jobs
+        }
+        queue_one_at_a_time(scheduler_job, assignment)
         return scheduler_job
 
     def schedule(
@@ -120,31 +123,7 @@ class LPT:
             )
 
             # Assign the job to this machine.
-            selected_machine.jobs.append(scheduler_job[job_name])
+            selected_machine.jobs.append(job_name)
             selected_machine.completion_time += job_duration
 
         return machine_list
-
-    def _assign_jobs(self, machine_assignments: list[LPTMachine]) -> None:
-        """Update jobs with machine assignment and dispatch order.
-
-        Jobs on the same machine run sequentially in the order they were added.
-        Each job depends on the previous job on the same machine.
-        """
-        for machine in machine_assignments:
-            previous_job: JobInfo | None = None
-
-            for dispatch_order, job in enumerate(machine.jobs):
-                job.assigned_machine = machine.machine_name
-                job.dispatch_order = dispatch_order
-
-                # Each job waits for the previous job on this machine.
-                if previous_job is not None:
-                    job.depends_on = merge_dependencies(
-                        job.depends_on or [], [previous_job]
-                    )
-                else:
-                    # Initialize depends_on to existing dependencies or empty list.
-                    job.depends_on = job.depends_on or []
-
-                previous_job = job.job_info

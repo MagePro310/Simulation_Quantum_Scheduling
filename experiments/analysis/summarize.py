@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Aggregate a runs.csv from run_experiments.py into the paper's tables.
+"""Aggregate a runs.csv from collect.py into the paper's tables.
 
 Writes next to the CSV:
 - summary.csv: per experiment x scenario x benchmark x factors x algorithm, the number
@@ -13,7 +13,7 @@ Writes next to the CSV:
 - group_ranks.csv: per group and metric, each algorithm's rank averaged over the blocks
   (the combined table), with the number of blocks.
 
-Groups come from the matrix.yaml run_experiments.py copied next to the CSV, or from
+Groups come from the matrix.yaml collect.py copied next to the CSV, or from
 experiments/matrix.yaml if that copy has none (--matrix overrides both).
 
 Runs that rank last. No ranking may favour an algorithm for not finishing:
@@ -39,7 +39,6 @@ import argparse
 import csv
 import json
 import math
-import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -76,7 +75,6 @@ OUTCOME_METRICS = (
     "crosstalk_exposure",
 )
 BLOCK = ("experiment", "scenario", "benchmark", "factors")
-RUN_ID_SEED = re.compile(r"__s(\d+)__")  # run_experiments.py's run ids: ...__s<seed>__<algorithm>
 
 
 def _float(value: str) -> float | None:
@@ -107,22 +105,21 @@ def timed_out(row: dict) -> bool:
 
 
 def load(csv_path: Path) -> list[dict]:
-    """Rows of successful and timed-out runs, the last attempt of each run_id.
+    """Rows of successful and timed-out runs.
 
     Adds `timed_out`, success_rate, and `incomplete` (True if the run lost jobs, see
     lost_jobs). A timed-out run's metrics and an incomplete run's OUTCOME_METRICS are
     blanked (see the module docstring).
     """
-    latest: dict[str, dict] = {}
     with open(csv_path, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
-            latest[row["run_id"]] = row
+        collected = list(csv.DictReader(f))
     rows = []
-    for row in latest.values():
+    for row in collected:
         row["timed_out"] = timed_out(row)
         row["incomplete"] = False
         if row["timed_out"]:
-            rows.append(_timed_out_row(row))
+            row.update(dict.fromkeys(METRICS, ""))
+            rows.append(row)
             continue
         if row["process_status"] != "SUCCESS":
             continue
@@ -134,20 +131,6 @@ def load(csv_path: Path) -> list[dict]:
                 row[metric] = ""
         rows.append(row)
     return rows
-
-
-def _timed_out_row(row: dict) -> dict:
-    """A timed-out run's row: no metric, and its seed taken from the run id.
-
-    A run without a result had seed 0 in runs.csv until run_experiments.py added the
-    seed to its coordinates, so it would have been ranked in the wrong block.
-    """
-    for metric in METRICS:
-        row[metric] = ""
-    match = RUN_ID_SEED.search(row["run_id"])
-    if match:
-        row["seed"] = match.group(1)
-    return row
 
 
 def ranks_last(row: dict, metric: str) -> bool:
@@ -300,7 +283,7 @@ def main() -> int:
     if not rows:
         print("No successful runs in", args.csv)
         return 1
-    # the matrix the runs used (run_experiments.py copies it), else the current one
+    # the matrix the runs used (collect.py copies it), else the current one
     groups = groups_for(args.csv, args.matrix, extra=True)
     summary = summarize(rows)
     ranks = rank(rows, groups)

@@ -41,10 +41,10 @@ Notation in the code (`execute`, `_utility`):
 
 from __future__ import annotations
 
-from qsched.algorithms.common import queue_one_at_a_time
+from qsched.algorithms.common import arrival_order, queue_one_at_a_time
 from qsched.algorithms.estimators import (
     estimated_fidelity,
-    fits,
+    fitting_machines,
     processing_time,
 )
 from qsched.algorithms.registry import register_algorithm
@@ -84,10 +84,7 @@ class Ravi:
         machines: dict[str, MachineCharacteristic],
     ) -> dict[str, SchedulerJobInfo]:
         """Send each job, in arrival order, to the machine of highest utility U(j, m)."""
-        names = sorted(
-            scheduler_job,
-            key=lambda n: (scheduler_job[n].job_info.arrival_time or 0.0, list(scheduler_job).index(n)),
-        )
+        names = arrival_order(scheduler_job)
         estimates = {name: self._estimate(name, scheduler_job[name], machines) for name in names}
         q_max = self.max_queue_time or sum(min(e[1] for e in estimates[n].values()) for n in names) or 1.0
 
@@ -111,15 +108,10 @@ class Ravi:
     ) -> dict[str, tuple[float, float]]:
         """(predicted fidelity, run seconds) on every machine the job fits."""
         info = job.job_info
-        options: dict[str, tuple[float, float]] = {}
-        for machine_name, machine in machines.items():
-            if not fits(info, machine):
-                continue
-            fidelity = estimated_fidelity(info, machine)
-            options[machine_name] = (fidelity, processing_time(info, machine))
-        if not options:
-            raise ValueError(f"Ravi: job '{name}' fits no machine.")
-        return options
+        return {
+            m: (estimated_fidelity(info, machines[m]), processing_time(info, machines[m]))
+            for m in fitting_machines(name, job, machines, "Ravi")
+        }
 
     def _utility(self, fidelity: float, queue_time: float, q_max: float) -> float:
         if self.policy == "only_fid":

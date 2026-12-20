@@ -42,3 +42,8 @@ class MachineCharacteristic:
             raise ValueError(f"crosstalk_factor must be >= 1, got {self.crosstalk_factor}.")
         if self.optimization_level not in (0, 1, 2, 3):
             raise ValueError(f"optimization_level must be 0-3, got {self.optimization_level}.")
+
+    @property
+    def usable_qubits(self) -> int:
+        """Widest circuit the machine runs: its capacity, or its backend's width if smaller."""
+        return min(self.capacity, getattr(self.quantum_machine, "num_qubits", self.capacity))
