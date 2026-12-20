@@ -57,11 +57,14 @@ Each experiment goes from **theory** to a **prediction written down beforehand**
 | **A** Mechanisms | Packing, balancing, selecting and splitting each pay under one condition | `mechanisms`, `circuits` | 11 scenarios with ghz, 4 circuit families on `base`, 20 seeds | 9600 |
 | **B** Crosstalk | Only algorithms that share a machine lose fidelity as kappa, the model's one assumed parameter, grows | `crosstalk` | kappa {1, 3, 5} x {`narrow`, `large`}, 20 seeds | 3840 |
 | **C** Policies | Backfill acts only on algorithms that leave the batches to the engine; the cut sizes and type act only where jobs must be cut | `backfill`, `cutting` | backfill x `many_jobs`; {greedy, half} x {gate, wire} x `oversized` x {ghz, dj}, 20 seeds | 5120 |
-| **D** Scale | Scheduling is strongly NP-hard: the optimisers' decision time grows faster than the heuristics', and the makespans get closer as jobs per machine grow | `scaling` | n {4, 8, 16, 32, 64} x m {2, 3, 4, 6}, machines of one kind, no cuts, 10 seeds | 6400 |
+| **D** Scale | Scheduling is strongly NP-hard: the optimisers' decision time grows faster than the heuristics'. The makespans of the algorithms that pack get closer as jobs per machine grow; those that choose a machine by quality alone stay up to m times slower | `scaling` | n {4, 8, 16, 32, 64} x m {2, 3, 4, 6}, machines of one kind, no cuts, 10 seeds | 6400 |
 | **E** Composite | The conclusions of A-C hold when the mechanisms act together | `composite` | `mixed`, `mixed_queue`, `mixed_cut` x {ghz, dj, qftentangled, grover}, 30 seeds | 11520 |
 | **F** Cut budget | A larger budget costs the algorithms that cut without weighing it, and no one else | `cut_budget` | 1296 against 216 subexperiments, `mixed` x grover, 20 seeds | 640 |
-| **G** Compiler | The level changes the values of deep circuits; only algorithms that decide from compiled estimates change rank | `transpiler` | levels {0, 3} against 1, `mixed` x {ghz, grover}, 20 seeds | 2560 |
+| **G** Compiler | The level changes the fidelity of shallow and deep circuits, so algorithms close in fidelity change rank; the makespan ranking stays, since a batch's time is mostly the reset between shots | `transpiler` | levels {0, 3} against 1, `mixed` x {ghz, grover}, 20 seeds | 2560 |
 | **H** Interaction | B and C's effects keep their direction on E's workloads | `crosstalk_mixed`, `backfill_mixed` | kappa {1, 5} x `mixed`; backfill x `mixed_queue`; x {ghz, dj}, 30 seeds | 5760 |
+
+The hypotheses of D and G were revised after suite `check` (seed 1001, not an evaluation seed) and
+before suite `full`.
 
 All with 32 algorithms: 45440 runs. A-C change **one** characteristic at a time against a reference
 case on the same seeds, so an effect has one cause. E's scenarios differ in jobs, machines and
