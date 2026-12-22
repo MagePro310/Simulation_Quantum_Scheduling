@@ -143,3 +143,14 @@ def test_noisy_simulator_is_built_once_per_backend():
     assert noisy_simulator(belem) is simulator
     assert noisy_simulator(bogota) is not simulator
     assert simulator.options.method == "statevector"
+
+
+def test_unfused_fallback_simulator_is_separate():
+    """The fallback for circuits Aer's gate fusion fails on is its own cached simulator."""
+    belem = FakeBelemV2()
+    fused, unfused = noisy_simulator(belem), noisy_simulator(belem, fusion=False)
+    assert unfused is not fused
+    assert noisy_simulator(belem, fusion=False) is unfused
+    assert unfused.options.fusion_enable is False
+    assert fused.options.fusion_enable is True
+    assert unfused.options.method == "statevector"

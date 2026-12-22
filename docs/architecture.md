@@ -197,6 +197,13 @@ comes from the algorithm's constraints, never from the engine overriding them.
   density_matrix its SamplerV2 drops memory of some QPD registers. It is built once per
   backend object and shared by every batch (seeds go to each run), so never change the
   returned simulator's options.
+- Aer's gate fusion fails on some large joint circuits with many crosstalk channels
+  (`heevx call within eigensystem_hermitian`: it merges Kraus channels into a
+  superoperator and splits it back with an eigensolver); Aer then reports `PARTIAL
+  COMPLETED` with no shots for that circuit. Both batch paths then simulate the failed call
+  again, same seed, on `noisy_simulator(backend, fusion=False)`, and log a warning. Calls
+  that succeed never reach it, so their samples are as before (first seen on crosstalk /
+  large / ghz at `crosstalk_factor` 3 and 5 on fake_sydney).
 - The joint path uses Aer's `SamplerV2`, since qiskit-ibm-runtime's rejects non-ISA
   instructions.
 

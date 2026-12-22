@@ -489,6 +489,31 @@ def test_runs_of_one_circuit_get_their_own_shots():
     assert not any(np.array_equal(runs[i], runs[j]) for i in range(4) for j in range(i))
 
 
+def test_sample_runs_falls_back_when_aer_fails_a_circuit():
+    """A circuit Aer fails (here: over a memory limit) is sampled again on the fallback,
+    with the same seed, so the call returns every run's shots instead of raising."""
+    from qiskit import QuantumCircuit
+    from qiskit_aer import AerSimulator
+
+    from qsched.pipeline.execution.batch_executor import _sample_runs
+
+    small, large = QuantumCircuit(2), QuantumCircuit(20)
+    for circuit in (small, large):
+        circuit.h(0)
+        circuit.measure_all()
+    failing = AerSimulator(method="statevector", max_memory_mb=1)   # 20 qubits need 16 MiB
+    with pytest.raises(ValueError):
+        _sample_runs(failing, [small, large], [0, 1], shots=50, seed=3)
+
+    fallback = AerSimulator(method="statevector")
+    runs = _sample_runs(failing, [small, large], [0, 1], shots=50, seed=3, fallback=fallback)
+    direct = _sample_runs(fallback, [small, large], [0, 1], shots=50, seed=3)
+    assert [pub.data.meas.num_shots for pub in runs] == [50, 50]
+    assert all(
+        (a.data.meas.array == b.data.meas.array).all() for a, b in zip(runs, direct, strict=True)
+    )
+
+
 @pytest.mark.parametrize("cut_type", ["gate", "wire"])
 def test_fast_reconstruction_matches_the_library(cut_type):
     from qiskit_addon_cutting import reconstruct_expectation_values

@@ -31,15 +31,22 @@ from qiskit_aer.noise import depolarizing_error
 _NO_DURATION = {"barrier"}
 
 
-_SIMULATORS: weakref.WeakKeyDictionary[BackendV2, AerSimulator] = weakref.WeakKeyDictionary()
+_SIMULATORS: weakref.WeakKeyDictionary[BackendV2, dict[bool, AerSimulator]] = weakref.WeakKeyDictionary()
 
 
-def noisy_simulator(backend: BackendV2) -> AerSimulator:
+def noisy_simulator(backend: BackendV2, *, fusion: bool = True) -> AerSimulator:
     """The backend's noisy simulator, as both batch paths must build it.
 
     The method is fixed to statevector (noise by trajectories). Left on automatic,
     Aer picks density_matrix for circuits holding Kraus channels, and Aer's SamplerV2
     then returns no memory for some classical registers of the joint QPD circuits.
+
+    `fusion=False` gives the fallback for circuits Aer fails to simulate: gate fusion
+    merges neighbouring Kraus channels into a superoperator and splits it back into
+    Kraus operators with an eigensolver, which fails on some large joint circuits with
+    many crosstalk channels ("heevx call within eigensystem_hermitian"). The circuit
+    is the same without fusion, only slower to simulate; the samples differ, so the
+    fallback is used only where the fused simulator failed.
 
     Built once per backend object and reused: building the noise model takes about
     0.1 s on a 5-qubit backend and 3 s on a 133-qubit one, and every batch needs it.
@@ -47,10 +54,12 @@ def noisy_simulator(backend: BackendV2) -> AerSimulator:
     SamplerV2 passes its own seed too) and running leaves the simulator's options
     as they were. Callers must not change the returned simulator's options.
     """
-    simulator = _SIMULATORS.get(backend)
+    simulators = _SIMULATORS.setdefault(backend, {})
+    simulator = simulators.get(fusion)
     if simulator is None:
-        simulator = AerSimulator.from_backend(backend, method="statevector")
-        _SIMULATORS[backend] = simulator
+        options = {} if fusion else {"fusion_enable": False}   # fused: Aer's default, as before
+        simulator = AerSimulator.from_backend(backend, method="statevector", **options)
+        simulators[fusion] = simulator
     return simulator
 
 

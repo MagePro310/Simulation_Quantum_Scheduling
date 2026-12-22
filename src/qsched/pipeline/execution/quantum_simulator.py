@@ -2,7 +2,10 @@
 
 from qsched.core.execution import BatchCounts, PreparedBatch
 from qsched.core.machine import MachineCharacteristic
+from qsched.log import get_logger
 from qsched.pipeline.execution.crosstalk import apply_crosstalk, noisy_simulator
+
+logger = get_logger(__name__)
 
 
 class QuantumExecutor:
@@ -29,11 +32,21 @@ class QuantumExecutor:
         Only the noisy counts are sampled. The ideal reference is exact and computed
         per job from its own circuit (BatchExecutor), so distribution_no_noise is empty.
         """
-        simulator = noisy_simulator(machine.quantum_machine)
+        backend = machine.quantum_machine
         circuit, exposed, two_qubit = apply_crosstalk(
-            prepared_batch.transpiled_circuit, machine.quantum_machine, machine.crosstalk_factor
+            prepared_batch.transpiled_circuit, backend, machine.crosstalk_factor
         )
-        noisy_result = simulator.run(circuit, shots=shots, seed_simulator=seed).result()
+        noisy_result = noisy_simulator(backend).run(circuit, shots=shots, seed_simulator=seed).result()
+        if not noisy_result.success:
+            # As in batch_executor._sample_runs: Aer's gate fusion fails on some circuits
+            # with many crosstalk channels; only those are simulated again without it
+            logger.warning(
+                "Aer failed a %d-qubit circuit (%s); simulating it again without gate fusion",
+                circuit.num_qubits, noisy_result.results[0].status,
+            )
+            noisy_result = noisy_simulator(backend, fusion=False).run(
+                circuit, shots=shots, seed_simulator=seed
+            ).result()
 
         return BatchCounts(
             distribution_no_noise={},

@@ -28,6 +28,7 @@ from qsched.core.execution import (
 )
 from qsched.core.job import Counts, ExecutionResult, JobInfo, JobStatus, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
+from qsched.log import get_logger
 from qsched.pipeline.execution.circuit_composer import (
     CircuitPreparation,
     SubcircuitRegisters,
@@ -43,14 +44,27 @@ from qsched.utils.ideal_distribution import ideal_counts
 from qsched.utils.seeding import derive_seed
 from qsched.utils.timing import shots_duration
 
+logger = get_logger(__name__)
+
 
 def _sample_runs(
-    simulator: AerSimulator, circuits: list[QuantumCircuit], index: list[int], shots: int, seed: int
+    simulator: AerSimulator,
+    circuits: list[QuantumCircuit],
+    index: list[int],
+    shots: int,
+    seed: int,
+    *,
+    fallback: AerSimulator | None = None,
 ) -> PrimitiveResult:
     """`shots` fresh shots for every run i of circuits[index[i]], simulating each circuit once.
 
     A circuit run n times is simulated with n x shots shots and each run takes its own part,
     so the runs are as independent as if each had been simulated separately.
+
+    If Aer fails a circuit of a call (it reports "PARTIAL COMPLETED" and returns no shots
+    for it, which Aer's SamplerV2 turns into a ValueError), the call is repeated with the
+    same seed on `fallback`, when given. Calls that succeed never reach the fallback, so
+    their samples do not depend on it.
     """
     members: defaultdict[int, list[int]] = defaultdict(list)
     for circuit, runs in sorted(Counter(index).items()):
@@ -61,8 +75,18 @@ def _sample_runs(
         # Aer's sampler, not qiskit-ibm-runtime's: the runtime one rejects the crosstalk
         # noise channels as non-ISA instructions. One call per shot count, each with its own
         # seed: the sampler reuses its seed for every shot count within a call.
-        sampler = AerSamplerV2.from_backend(simulator, seed=seed if runs == 1 else derive_seed(seed, runs))
-        result = sampler.run([circuits[i] for i in group], shots=runs * shots).result()
+        call_seed = seed if runs == 1 else derive_seed(seed, runs)
+        group_circuits = [circuits[i] for i in group]
+        try:
+            result = AerSamplerV2.from_backend(simulator, seed=call_seed).run(group_circuits, shots=runs * shots).result()
+        except ValueError as error:
+            if fallback is None:
+                raise
+            logger.warning(
+                "Aer failed %d circuit(s) of %d qubits (%s); simulating them again without gate fusion",
+                len(group), max(c.num_qubits for c in group_circuits), error,
+            )
+            result = AerSamplerV2.from_backend(fallback, seed=call_seed).run(group_circuits, shots=runs * shots).result()
         sampled.update(zip(group, result, strict=True))
 
     used: Counter[int] = Counter()
@@ -210,8 +234,10 @@ class BatchExecutor:
                 batch_record.crosstalk_exposed_gates += exposed * runs[i]
                 batch_record.two_qubit_gates += two_qubit * runs[i]
 
+            backend = machine.quantum_machine
             raw_res = _sample_runs(
-                noisy_simulator(machine.quantum_machine), noisy_circuits, unique_index, batch_record.shots, batch_seed
+                noisy_simulator(backend), noisy_circuits, unique_index, batch_record.shots, batch_seed,
+                fallback=noisy_simulator(backend, fusion=False),
             )
 
             # Demultiplex results for each active job
