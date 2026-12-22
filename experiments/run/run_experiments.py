@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from run_store import RunStore, run_key, succeeded, unique_runs
+from run_store import RunStore, lost_jobs, run_key, succeeded, unique_runs
 
 from qsched.cli.batch import build_result_row
 from qsched.matrix import load_matrix, parse_seeds, qubit_bounds, suite_sweeps, workload_config
@@ -130,6 +130,13 @@ def expand(matrix: dict, suite: str, sweeps: list[dict] | None = None) -> list[d
 # Execution
 # ----------------------------------------------------------------------
 
+def _first_batch_error(data: dict | None) -> str:
+    """The error of the run's first failed batch, shortened, or a pointer to its jobs."""
+    batches = ((data or {}).get("execution_summary") or {}).get("batches") or []
+    reason = next((b["error_reason"] for b in batches if b.get("error_reason")), None)
+    return reason[:200] if reason else "no batch failed (a reconstruction did)"
+
+
 def _execute(run: dict, store: RunStore, timeout: int, keep_gantt: bool, on_start: Callable[[dict], None]) -> dict:
     on_start(run)
     key = run["run_key"]
@@ -165,6 +172,11 @@ def _execute(run: dict, store: RunStore, timeout: int, keep_gantt: bool, on_star
     end = datetime.now(UTC).isoformat()
 
     row = build_result_row(0, run["algorithm"], start, end, status, error, data)
+    lost = lost_jobs(row) if status == "SUCCESS" else 0
+    if lost:
+        # the engine failed a batch or a reconstruction: retried like a crash, never ranked
+        row["process_status"] = "FAILED"
+        row["error_message"] = f"lost {lost} job(s): {_first_batch_error(data)}; see json/{key}.json"
     row["run_key"] = key
     row["wall_time_s"] = round(time.monotonic() - began, 2)
     row["git_commit"] = row["git_commit"] or git_commit()  # a run without a result has none

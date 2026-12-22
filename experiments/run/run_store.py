@@ -49,9 +49,26 @@ def unique_runs(runs: list[dict]) -> list[dict]:
     return list(first.values())
 
 
+def lost_jobs(row: dict) -> int:
+    """Jobs the engine lost: failed or blocked, apart from PreSchedule's rejections.
+
+    A schedule cannot lose a job by itself (one it cannot run raises, one no cut within
+    budget makes fit is rejected), so a lost job means a batch or a reconstruction failed
+    in the engine, such as Aer failing a circuit: an error to compute again, not a result.
+    """
+    def count(name: str) -> int:
+        return int(float(row.get(name) or 0))
+
+    return count("failed_jobs") - count("rejected_jobs") + count("blocked_jobs")
+
+
 def succeeded(row: dict | None) -> bool:
-    """The run is in the store (its row is not None) and finished."""
-    return row is not None and row["process_status"] == "SUCCESS"
+    """The run is in the store (its row is not None), finished, and lost no job (see lost_jobs).
+
+    Checking the jobs too makes runs stored before run_experiments.py recorded lost jobs
+    as FAILED pending again.
+    """
+    return row is not None and row["process_status"] == "SUCCESS" and lost_jobs(row) == 0
 
 
 class RunStore:

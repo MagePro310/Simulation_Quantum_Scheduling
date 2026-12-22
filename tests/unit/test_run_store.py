@@ -90,6 +90,15 @@ def test_only_missing_and_failed_runs_are_pending_each_once():
     assert _pending(runs, stored, retry_failed=False) == ["new"]
 
 
+def test_a_run_whose_engine_lost_jobs_is_pending_again():
+    # stored as SUCCESS before run_experiments.py recorded lost jobs as FAILED (Aer failing a batch)
+    lost = _result("lost", failed_jobs="6", rejected_jobs="0", blocked_jobs="0")
+    rejected = _result("rejected", failed_jobs="2", rejected_jobs="2", blocked_jobs="0")  # PreSchedule's, kept
+    blocked = _result("blocked", failed_jobs="0", rejected_jobs="0", blocked_jobs="1")
+    assert _pending(_runs("lost", "rejected", "blocked"), [lost, rejected, blocked]) == ["lost", "blocked"]
+    assert run_store.lost_jobs(lost) == 6 and run_store.lost_jobs(_result("old")) == 0
+
+
 def test_runs_of_another_commit_are_never_reused_silently():
     runs, stored = _runs("old", "ok"), [_result("old", commit="before"), _result("ok")]
     with pytest.raises(ValueError, match="before"):

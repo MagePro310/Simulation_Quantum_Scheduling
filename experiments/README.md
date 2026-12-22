@@ -408,6 +408,11 @@ A run that several sweeps ask for is shown, and counted, under the first of them
 skipped; FAILED ones are retried (`--no-retry` to skip them too). The last attempt of each
 run counts.
 
+A run whose engine lost jobs (a batch or a reconstruction failed, such as Aer failing a
+circuit; PreSchedule's rejections don't count) is recorded as FAILED with reason
+`lost N job(s): ...` and retried like a crash, so a simulator error is never ranked as the
+algorithm's result. Runs stored as SUCCESS with lost jobs, before this rule, are pending again.
+
 ### 4. Output
 
 The run store, `experiments/results/store/` (gitignored; `--store DIR` changes it). A
