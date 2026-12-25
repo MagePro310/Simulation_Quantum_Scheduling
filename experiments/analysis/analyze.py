@@ -5,15 +5,21 @@ summarize.py writes the descriptive tables (means, CIs, per-block Friedman ranks
 this script adds what Section 6's statistical analysis promises and the figures of
 Section 7. Everything goes to <csv dir>/analysis/ (--out overrides):
 
-    cd.csv             Friedman test, average ranks and Nemenyi critical difference
+    cell_ranks.csv     rankings with the cell as the unit of evidence (cells.py): what the paper reports
+    cd/<group>__<metric>.pdf|png          the same, drawn
+    cell_pairs.csv     planned pairs (analysis.yaml's planned_pairs) on the cells: what the paper reports
+    cd.csv             Friedman test, average ranks and Nemenyi critical difference over the workloads
     nemenyi.csv        pairwise Nemenyi p-values, pooled over benchmarks
-    cd/<group>__<metric>.pdf|png
-    wilcoxon.csv       planned pairs (analysis.yaml's planned_pairs)
+    wilcoxon.csv       planned pairs over the workloads, also per circuit family
+                       (these three take the seeds of a cell as independent: they hold for these cells only)
     spearman.csv       Spearman correlations of fidelity with key metrics
-    pareto.csv, pareto_overall.pdf|png, pareto_panels.pdf|png
+    proxies.csv        Kendall tau between proxies and measured outcomes per block (proxies.py)
+    pareto.csv, pareto_panels.pdf|png
+    overall.csv        one makespan-fidelity ranking (hypervolume score, post-hoc); drawn in cd/<group>__overall
     factor_effects.csv, rank_stability.csv
     factor_sensitivity.csv, factor_sensitivity_<experiment>.pdf|png
     scaling.csv, scaling_slopes.csv, scaling_<metric>.pdf|png
+    decision_time.pdf|png                 scheduling latency against n (runs made one at a time: suite latency)
     gantt.pdf|png
 
     python experiments/analysis/analyze.py experiments/results/full/runs.csv
@@ -26,14 +32,24 @@ import itertools
 import sys
 from pathlib import Path
 
-from analysis_plots import LABELS, draw_cd, draw_factor_sensitivity, run_gantt, run_pareto, run_scaling
+import numpy as np
+from analysis_plots import (
+    LABELS,
+    draw_decision_time,
+    draw_factor_sensitivity,
+    draw_rank_intervals,
+    run_gantt,
+    run_pareto,
+    run_scaling,
+)
 from analysis_stats import (
-    TEST_METRICS,
     algorithm_order,
     build_metric_table,
     factor_sensitivity,
     friedman_nemenyi,
     grid_experiments,
+    group_of,
+    hypervolume_scores,
     main_experiments,
     nemenyi_p,
     run_factor_effects,
@@ -42,7 +58,10 @@ from analysis_stats import (
     runs_at_solver_limit,
     vary_experiments,
 )
-from summarize import METRICS, groups_of, load, load_study, write_csv
+from cells import pair_table, rank_table
+from mechanisms import index_rows
+from proxies import proxy_agreement
+from summarize import METRICS, groups_of, load, load_study, rank_value, write_csv
 
 from qsched.paths import RUN_STORE_DIR
 
@@ -58,10 +77,8 @@ def _run_cd_and_nemenyi(
     order: list[str],
     groups: dict[str, list[str]],
     alpha: float,
-    out: Path,
-    draw_figures: bool,
-) -> tuple[list[dict], list[dict], int]:
-    cd_records, nemenyi_records, figures = [], [], 0
+) -> tuple[list[dict], list[dict]]:
+    cd_records, nemenyi_records = [], []
     benchmarks = ["all"] + sorted({r["benchmark"] for r in main_rows})
     for group, members in {"all": order, **groups}.items():
         algorithms = [a for a in order if a in members]
@@ -100,14 +117,58 @@ def _run_cd_and_nemenyi(
                         "p_nemenyi": nemenyi_p(diff, result["se"], result["k"]),
                         "significant": bool(diff > result["cd"] and result["friedman_p"] < alpha),
                     })
-                if draw_figures and metric in TEST_METRICS + ["success_rate"]:
-                    title = (
-                        f"{LABELS[metric]} — group {group}, {result['blocks']} workloads, "
-                        f"Friedman p = {result['friedman_p']:.2g}"
-                    )
-                    draw_cd(algorithms, result["ranks"], result["cd"], title, out / "cd" / f"{group}__{metric}")
-                    figures += 1
-    return cd_records, nemenyi_records, figures
+    return cd_records, nemenyi_records
+
+
+def _run_cells(
+    main_rows: list[dict], study: dict, order: list[str], alpha: float, out: Path, draw_figures: bool
+) -> tuple[list[dict], list[dict]]:
+    """The rankings and the planned pairs over the cells (cells.py), and the figures of the rankings."""
+    rank_groups = {"all": order}
+    for group, members in groups_of(study, extra=True).items():
+        rank_groups[group] = [a for a in order if a in members]
+    ranks = rank_table(main_rows, rank_groups, alpha)
+    colours = group_of(groups_of(study))
+    if draw_figures:
+        for (group, metric), records in itertools.groupby(ranks, key=lambda r: (r["group"], r["metric"])):
+            label = LABELS.get(metric, "Overall: makespan and fidelity")
+            title = label if group == "all" else f"{label}, {group}"
+            draw_rank_intervals(list(records), title, out / "cd" / f"{group}__{metric}", colours)
+    return ranks, pair_table(main_rows, study.get("planned_pairs") or [], alpha)
+
+
+def _run_overall(main_rows: list[dict], order: list[str], alpha: float) -> list[dict]:
+    """Rank the algorithms on makespan and fidelity together (post-hoc): hypervolume_scores in
+    each block, ranked and tested like a metric. One record per algorithm, best first, with its
+    mean score overall and in each scenario x benchmark cell."""
+    metrics = ("makespan", "average_fidelity")
+    # a run without either value leaves both tables, so that their blocks are the same
+    usable = [r for r in main_rows if all(rank_value(r, m) is not None for m in metrics)]
+
+    def scores_of(rows: list[dict]) -> np.ndarray:
+        return hypervolume_scores(*(build_metric_table(rows, order, m, for_ranking=True) for m in metrics))
+
+    scores = scores_of(usable)
+    result = friedman_nemenyi(scores, False, alpha)
+    if result is None:
+        return []
+    cells = {}
+    for cell in sorted({(r["scenario"], r["benchmark"]) for r in usable}):
+        of_cell = scores_of([r for r in usable if (r["scenario"], r["benchmark"]) == cell])
+        if len(of_cell):
+            cells["score_" + "_".join(cell)] = of_cell.mean(axis=0)
+    return [
+        {
+            "algorithm": order[i],
+            "rank": float(result["ranks"][i]),
+            "score": float(scores[:, i].mean()),
+            "blocks": result["blocks"],
+            "cd": result["cd"],
+            "friedman_p": result["friedman_p"],
+            **{name: float(values[i]) for name, values in cells.items()},
+        }
+        for i in np.argsort(result["ranks"])
+    ]
 
 
 def main() -> int:
@@ -142,12 +203,15 @@ def main() -> int:
     if limited := runs_at_solver_limit(rows):
         print(f"NOTE: {limited} MILQ runs used the solver's whole time limit: their schedules depend on the CPU's speed")
 
-    cd_records, nemenyi_records, figures = _run_cd_and_nemenyi(
-        main_rows, order, rank_groups, args.alpha, out, not args.no_figures
-    )
+    cell_ranks, cell_pairs = _run_cells(main_rows, study, order, args.alpha, out, not args.no_figures)
+    _write(out / "cell_ranks.csv", cell_ranks)
+    _write(out / "cell_pairs.csv", cell_pairs)
+    print(f"cell_ranks.csv ({len(cell_ranks)} rows) and its figures, cell_pairs.csv ({len(cell_pairs)} rows)")
+
+    cd_records, nemenyi_records = _run_cd_and_nemenyi(main_rows, order, rank_groups, args.alpha)
     _write(out / "cd.csv", cd_records)
     _write(out / "nemenyi.csv", nemenyi_records)
-    print(f"cd.csv ({len(cd_records)} rows), nemenyi.csv ({len(nemenyi_records)} rows), {figures} CD diagrams")
+    print(f"cd.csv ({len(cd_records)} rows), nemenyi.csv ({len(nemenyi_records)} rows)")
 
     pairs = study.get("planned_pairs") or []
     wilcoxon = run_wilcoxon(main_rows, pairs, args.alpha)
@@ -158,10 +222,18 @@ def main() -> int:
     _write(out / "spearman.csv", spearman)
     print(f"spearman.csv ({len(spearman)} rows)")
 
+    proxies = proxy_agreement(index_rows(rows, study), study, args.alpha)
+    _write(out / "proxies.csv", proxies)
+    print(f"proxies.csv ({len(proxies)} rows, every experiment)")
+
     if not args.no_figures and main_rows:
         pareto = run_pareto(main_rows, groups, out)
         _write(out / "pareto.csv", pareto)
-        print("pareto.csv, pareto_overall, pareto_panels")
+        print("pareto.csv, pareto_panels")
+
+    overall = _run_overall(main_rows, order, args.alpha)
+    _write(out / "overall.csv", overall)
+    print(f"overall.csv ({len(overall)} rows, post-hoc)")
 
     vary = vary_experiments(rows, study)
     if vary:
@@ -176,12 +248,16 @@ def main() -> int:
 
     grid = grid_experiments(rows, study)
     if grid:
-        scaling, slopes = run_scaling(
-            [r for r in rows if r["experiment"] in grid], order, out, figures=not args.no_figures
-        )
+        grid_rows = [r for r in rows if r["experiment"] in grid]
+        scaling, slopes = run_scaling(grid_rows, order, out, figures=not args.no_figures)
         _write(out / "scaling.csv", scaling)
         _write(out / "scaling_slopes.csv", slopes)
         print(f"scaling.csv, scaling_slopes.csv, scaling heatmaps: {', '.join(grid)}")
+        # decision times are comparable only between runs that had the CPU to themselves (suite `latency`)
+        one_at_a_time = all(int(r["workers"]) == 1 for r in grid_rows)
+        if one_at_a_time and len({r["machine_set"] for r in scaling}) == 1 and not args.no_figures:
+            draw_decision_time(scaling, order, out)
+            print("decision_time: scheduling latency against n")
     else:
         print("no grid experiment (scaling) in this CSV")
 

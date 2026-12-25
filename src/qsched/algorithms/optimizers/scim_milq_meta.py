@@ -329,15 +329,16 @@ class SCIM_MILQ_Meta:
             return None
         info = job.job_info
         runs = max(plan.num_subexperiments, 1)
+        shots = SchedulingCutterHelper.subexperiment_shots(info.shots, plan.overhead, runs)
         whole_depth = max(_restrict(info.require_circuit(), list(range(len(plan.labels)))).depth(), 1)
         pieces = []
         for index in range(len(sizes)):
             qubits = [q for q, label in enumerate(plan.labels) if label == index]
             piece_name = f"{name}_sub_{_label_name(index)}"
             piece_circuit = _restrict(info.require_circuit(), qubits)
-            piece = JobInfo(job_name=piece_name, circuit=piece_circuit, num_qubits=len(qubits), shots=info.shots)
+            piece = JobInfo(job_name=piece_name, circuit=piece_circuit, num_qubits=len(qubits), shots=shots)
             times = tuple(
-                processing_time(piece, machines[m]) * runs if fits(piece, machines[m]) else None
+                processing_time(piece, machines[m], runs) if fits(piece, machines[m]) else None
                 for m in self._machine_names
             )
             if all(t is None for t in times):

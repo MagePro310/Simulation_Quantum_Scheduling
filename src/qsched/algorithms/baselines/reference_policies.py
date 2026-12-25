@@ -13,7 +13,7 @@ claim against its own baseline on the same workloads (planned_pairs in experimen
 - ParallelRoundRobin (QuFlex): the next idle machine gets as many queued jobs as fit
   within 75% of its qubits, run together as one batch.
 - BestFidelity: the machine with the highest estimated success probability of the job,
-  ignoring load: Ravi's Only-Fid, FidelityGNN's Oracle, NoTaDS's and Cut&Shoot's "whole
+  ignoring load: Ravi's Only-Fid, FidelityGNN's Oracle, NoTaDS's "whole
   circuit on the best device".
 - SEF (QFOR's Smallest Error First, Appel's highest raw device fidelity): the machine
   with the lowest average gate error, whatever the job.

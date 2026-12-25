@@ -66,7 +66,20 @@ Each experiment goes from **theory** to a **prediction written down beforehand**
 The hypotheses of D and G were revised after suite `check` (seed 1001, not an evaluation seed) and
 before suite `full`.
 
-All with 32 algorithms: 45440 runs. A-C change **one** characteristic at a time against a reference
+Suite `costs` adds two parts that change what A-H assume about a batch and a cut:
+
+| Part | Hypothesis | Experiments | Design | New runs |
+|---|---|---|---|---|
+| **I** Batch costs | With shot counts 16 times apart, packing gains less (the longer partner goes on alone) and balancing by estimated time starts to pay. A fixed 1.8 s per batch leaves packing's *relative* gain as it is, takes away that of splitting shots, and makes cutting by choice relatively cheaper | `job_shots`, `batch_overhead`, `composite_costs` | shots {256, 1024, 4096} and overhead 1.8 s, each alone on `narrow` and `many_jobs` x ghz, 20 seeds; both together on E's 12 cells, 10 seeds | 6400 |
+| **J** Cut shots | With the shots its variance needs (γ/ρ times as many), a cut takes proportionally longer and loses less fidelity, but not enough for cutting by choice to beat the whole circuit | `cut_shots`, `cut_shots_by_choice`, `composite_cut_shots` | `gamma` against `job` on `oversized` x {ghz, dj} and `base` x {ghz, vqe_real_amp}, 20 seeds; on E's 12 cells, 10 seeds | 6400 |
+
+I and J were designed after `full` had been read; their predictions (`suite_cases.costs` in
+`analysis.yaml`) are fixed before their own runs and corrected for multiple tests among
+themselves. Like B's, some check the model rather than test a theory: gamma shots take proportionally
+longer, and an algorithm that keeps its schedule pays the overhead once per batch it had. Open are the
+fidelity, the unequal shots, and the rankings on E's workloads. 1.8 s is the time QGroup's paper measured for a change of workload on IBM Kyoto and Osaka.
+
+A-H, all with 32 algorithms: 45440 runs. A-C change **one** characteristic at a time against a reference
 case on the same seeds, so an effect has one cause. E's scenarios differ in jobs, machines and
 widths at once: they say who wins, and A-C say why. The headline ranking comes from E alone,
 whose 12 cells (3 scenarios x 4 families) are balanced; most of A is ghz, so adding it would
@@ -139,6 +152,8 @@ change too.
 |---|---|
 | `jobs_per_batch` | a makespan gained by packing |
 | `busiest_batches` | a makespan changed by balance and queues |
+| `load_imbalance` | a makespan changed by balance when batches differ in length |
+| `batch_shots` | time and fidelity changed by the shots of a cut |
 | `crosstalk_exposure` | fidelity lost by packing |
 | `best_machine_share`, `used_error` | fidelity gained by choosing machines |
 | `gates_per_job` | what a deeper circuit leaves to gain or lose |
@@ -150,7 +165,9 @@ How `strengths.py` tests a prediction:
    different workloads compare only through that: 24 jobs take longer than 6 for everyone.
    `RoundRobin` ignores every characteristic and runs one job at a time. Makespan is taken as
    a ratio, fidelity as a difference. A case that only changes a setting has the same workloads
-   as its reference, so there each algorithm is compared with itself.
+   as its reference, so there each algorithm is compared with itself, unless the case has
+   `relative: true`: a fixed time per batch slows everyone down, so only the distance to
+   `RoundRobin` says who loses by it.
 2. **Mean over the algorithms of `who`**, then the change from the reference case, seed by seed.
 3. **Wilcoxon signed-rank test** over the seeds, for the outcome and for the mechanism, Holm over
    all tests. `same` is a mean change below the quantity's `flat` threshold (`mechanisms.py`).
@@ -184,7 +201,7 @@ change made after seeing `full` is a post-hoc analysis: report it as one.
   outside their training distribution.
 - A mechanism that moves as predicted supports an explanation; it does not prove it.
 - Interactions are measured only for the pairs of H.
-- A workload has one circuit family, all jobs arrive at t = 0 and take 1024 shots.
+- A workload has one circuit family and all jobs arrive at t = 0. They take 1024 shots, except in part I.
 
 ## The run store
 
@@ -249,6 +266,8 @@ The models are committed with the code. To retrain them, see `train/README.md`. 
 | `smoke` | `base` with ghz, seeds 1001-1002: does the pipeline work? | 64, about 1 minute on a laptop |
 | `check` | Every cell of `full` once, on seed 1001: failures, time, do the conditions act as intended? | 2304 |
 | `full` | The results | 45440 |
+| `costs_check` | Every cell of `costs` once, on seed 1001 | 1600 |
+| `costs` | Parts I and J. The runs at the default settings are runs of `full` and come from its store (`OTHER_COMMITS=reuse`) | 20480, 12800 of them new |
 | `latency` | n {4, 8, 16, 32, 64} on three machines, seeds 1-5, **one run at a time** in a store of its own: the decision times of D | 800 |
 
 A row of `full`'s `runs.csv` is a run as one experiment uses it, so there are more rows than runs.
@@ -302,6 +321,13 @@ Fix failures (and run `check` again), revise the predictions in `analysis.yaml`,
 ```bash
 nohup bash experiments/run/run_full.sh > run_full.out 2>&1 &   # SUITE=full
 SUITE=latency bash experiments/run/run_full.sh                 # afterwards, with nothing else running
+```
+
+Suite `costs` goes the same way, in the store that has the runs of `full`:
+
+```bash
+SUITE=costs_check bash experiments/run/run_full.sh             # then commit the predictions
+SUITE=costs OTHER_COMMITS=reuse bash experiments/run/run_full.sh
 ```
 
 `full` and `latency` start only if the check has no failed run and was computed by the same code,
@@ -491,14 +517,17 @@ workload instances (scenario x benchmark x seed).
 
 | Output | Part | Content |
 |---|---|---|
-| `cd.csv`, `cd/<group>__<metric>.pdf` | E | Friedman p, average ranks and Nemenyi CD per group (including `extra_groups`) x benchmark (`all` = pooled) x metric; critical-difference diagrams |
+| `cd.csv`, `cd/<group>__<metric>.pdf` | E | Friedman p, average ranks and Nemenyi CD per group (including `extra_groups`) x benchmark (`all` = pooled) x metric; mean ranks with ±CD/2 bars (no overlap = significant difference) |
 | `nemenyi.csv` | E | Pairwise Nemenyi p-values (pooled over benchmarks) |
 | `wilcoxon.csv` | E | Planned pairs (`planned_pairs` in `analysis.yaml`): Wilcoxon signed-rank, Holm over the pairs of a metric, effect size r, wins/ties/losses; pooled and per benchmark |
 | `spearman.csv` | E | Fidelity against utilization, crosstalk exposure, cutting overhead, makespan: pooled over runs, and within each workload instance |
-| `pareto.csv`, `pareto_overall.pdf`, `pareto_panels.pdf` | E | Makespan-fidelity fronts: per-workload normalised overall, and per scenario x benchmark |
+| `proxies.csv` | all | Post-hoc (`proxies.py`): per block, Kendall tau between the order of the schedules by a proxy (error of the machines used, estimated success probability, crosstalk exposure, jobs per batch, utilization, batches on the busiest machine) and by the measured fidelity or makespan, signed so that > 0 is the direction the proxy is read in; per experiment and pooled |
+| `pareto.csv`, `pareto_panels.pdf` | E | Makespan-fidelity fronts: overall, normalised per workload (CSV only), and per scenario x benchmark |
+| `overall.csv`, `overall_rank.pdf` | E | One ranking on makespan and fidelity together (post-hoc): in each block, the share of the Pareto front's area (hypervolume) an algorithm covers alone, both objectives scaled from the block's worst (0) to its best (1); mean ranks with ±CD/2 bars, mean score overall and per scenario x benchmark |
 | `factor_effects.csv`, `rank_stability.csv` | B, C, F, G, H | Paired change against the default setting with Wilcoxon p; Kendall tau of the ranking against the default one (1 = same order) |
-| `factor_sensitivity.csv`, `factor_sensitivity_<experiment>.pdf` | same | `factor_effects` pooled over scenario x benchmark: per algorithm and setting, the relative change of the pooled means, signed `improvement` (> 0 better) and how many panels had p < alpha (uncorrected); heatmap of algorithms x settings per metric, blue better and red worse |
+| `factor_sensitivity.csv`, `factor_sensitivity_<experiment>.pdf` | same | `factor_effects` pooled over scenario x benchmark: per algorithm and setting, the relative change of the pooled means, signed `improvement` (> 0 better) and how many panels had p < alpha (uncorrected); heatmap of algorithms x settings per metric (makespan, fidelity, crosstalk exposure; not scheduling latency, which runs sharing the CPU cannot measure), blue better and red worse, each metric on its own colour scale of at least 1% |
 | `scaling.csv`, `scaling_slopes.csv`, `scaling_<metric>.pdf` | D | Means per n x cluster, log-log slope of latency in n, heatmaps. Read the latency columns of suite `latency`, not of `full` |
+| `decision_time.pdf` | suite `latency` | Median scheduling latency against n, log-log, coloured by kind of method; drawn only when every run of the grid had `workers` = 1 |
 | `gantt.pdf` | E | One workload (`gantt` in `analysis.yaml`) for a few algorithms, redrawn from the store's `json/` (or a `json/` next to `runs.csv`) |
 
 `strengths.py` writes to `strengths/`; start with `strengths.md`.

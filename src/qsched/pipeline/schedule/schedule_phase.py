@@ -38,11 +38,13 @@ class SchedulePhase:
         cutting_policy: str = "greedy",
         max_subexperiments: int | None = DEFAULT_MAX_SUBEXPERIMENTS,
         cut_type: str = "gate",
+        cut_shots: str = "job",
     ):
         self.algorithm = algorithm
         self.cutting_policy = cutting_policy.lower()
         self.max_subexperiments = max_subexperiments
         self.cut_type = cut_type.lower()
+        self.cut_shots = cut_shots.lower()
         self.pre_phase = PreSchedulePhase(cutting_policy=self.cutting_policy)
 
     @property
@@ -66,10 +68,11 @@ class SchedulePhase:
         The returned dict is the algorithm's, so it may hold cut subcircuits or shot
         shards in place of the submitted jobs.
         """
-        # The cut budget and cut type apply to every cut made inside this block
+        # The cut budget, cut type and shots per subexperiment apply to every cut made inside this block
         with SchedulingCutterHelper.session(
             max_subexperiments=self.max_subexperiments,
             cut_type=self.cut_type,
+            cut_shots=self.cut_shots,
         ) as cut_session:
             # 1. Mandatory cuts: afterwards every job fits at least one machine
             scheduler_job = self.pre_phase.execute(origin_job_info, machines)

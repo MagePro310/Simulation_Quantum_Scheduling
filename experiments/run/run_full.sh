@@ -12,6 +12,8 @@
 #   # analysis.yaml, commit them; only then:
 #   bash experiments/run/run_full.sh                      # SUITE=full, the results
 #   SUITE=latency bash experiments/run/run_full.sh        # decision times, one run at a time
+#   SUITE=costs_check bash experiments/run/run_full.sh    # parts I and J: every cell once, then commit the
+#   SUITE=costs OTHER_COMMITS=reuse bash experiments/run/run_full.sh   # predictions; reuses 7680 runs of full
 #
 #   WORKERS=30 bash experiments/run/run_full.sh           # set the parallelism
 #   SWEEPS="scaling cutting" bash experiments/run/run_full.sh   # simulate a subset
@@ -152,7 +154,7 @@ step "Repository state"
 COMMIT="$(git rev-parse HEAD 2>/dev/null || echo unknown)"
 echo "commit $COMMIT"
 SOURCES=(src experiments/{run,analysis,dataset,tools}/*.py "$GENERATE" checkpoints configs requirements.txt)
-[[ "$SUITE" == "full" ]] && SOURCES+=("$PREDICTIONS")   # fixed before the results exist
+[[ "$SUITE" == "full" || "$SUITE" == "costs" ]] && SOURCES+=("$PREDICTIONS")   # fixed before the results exist
 if [[ -n "$(git status --porcelain -- "${SOURCES[@]}" 2>/dev/null)" ]]; then
     git status --short -- "${SOURCES[@]}"
     [[ "${ALLOW_DIRTY:-0}" == "1" ]] || die "uncommitted changes in code, matrix, predictions or models: commit them (or ALLOW_DIRTY=1)"
@@ -241,7 +243,7 @@ if [[ "$SUITE" == "check" ]]; then
     [[ "${PIPESTATUS[0]}" == "0" ]] || die "estimate_time.py failed"
 fi
 python experiments/analysis/analyze.py "$OUT/runs.csv" --store "$STORE" || die "analyze.py failed"
-if [[ "$SUITE" == "check" || "$SUITE" == "full" ]]; then
+if [[ "$SUITE" =~ ^(check|full|costs_check|costs)$ ]]; then
     python experiments/analysis/strengths.py "$OUT/runs.csv" || die "strengths.py failed"
 fi
 

@@ -148,7 +148,7 @@ Papers that schedule an offline batch across a heterogeneous cluster of independ
 
 ### `CutAndShoot`
 - **Module**: `algorithms/heuristics/cut_and_shoot.py` — Bisicchia et al., IEEE TQE 2026 (extended from QCE 2024)
-- **Core idea**: Cuts every eligible root circuit via the shared cutter (`cut_jobs`), allocates fragment shots using a Sec. III-B policy, then distributes each fragment's shots uniformly across every fitting machine; FIFO queues without multi-programming.
+- **Core idea**: Cuts every eligible root circuit via the shared cutter (`cut_jobs`), allocates fragment shots using a Sec. III-B policy, then distributes each fragment's shots uniformly across every fitting machine. Queues are FIFO with a parent's fragments kept together, and carry no one-at-a-time dependencies, so the engine batches consecutive queued pieces that fit together (multi-programming).
 - **Parameters**: `fragment_shot_policy` (`"multiplier"` default, plus `"divider"`, qubit- and 2q-gate-driven proportional/exponential with `alpha = 0.8`); uniform shot split and merge.
 - **Paper differences**: Uses the simulator's gate cuts (unless `scheduling.cut_type` says otherwise) rather than PennyLane wire cuts.
 
@@ -208,7 +208,7 @@ Online algorithms from the literature evaluated under the same cluster model (wh
 
 ## Baseline Policies (`algorithms/baselines/reference_policies.py` & `heuristics/cut_and_shoot.py`)
 
-Analysis group `baseline_policies`: simple baselines the reimplemented papers compare against so `planned_pairs` in `experiments/analysis.yaml` can test each paper's claims on identical workloads. All take jobs in arrival-then-input order, consider only fitting machines, use `estimators.processing_time`, break ties by input machine order, and (except `ParallelRoundRobin` and `QuCloudPlus`) run one job at a time per machine.
+Analysis group `baseline_policies`: simple baselines the reimplemented papers compare against so `planned_pairs` in `experiments/analysis.yaml` can test each paper's claims on identical workloads. All take jobs in arrival-then-input order, consider only fitting machines and break ties by input machine order. The policies in `reference_policies.py` use `estimators.processing_time` and (except `ParallelRoundRobin` and `QuCloudPlus`) run one job at a time per machine. The three `CutAndShoot` ablations measure load as assigned qubits x shots x circuit runs and, like `CutAndShoot`, let the engine batch consecutive queued jobs that fit together.
 
 | Policy | Module | Rule |
 | --- | --- | --- |
@@ -216,7 +216,7 @@ Analysis group `baseline_policies`: simple baselines the reimplemented papers co
 | `Random` | `baselines/reference_policies.py` | Uniformly random fitting machine seeded by `seed` (QCOEM, DRLQ, Appel). |
 | `RoundRobin` | `baselines/reference_policies.py` | Cyclic machine pointer, skipping machines a job doesn't fit (QCOEM, DRLQ, QFOR, FidelityGNN `w = 0`). |
 | `ParallelRoundRobin` | `baselines/reference_policies.py` | Next idle machine takes as many queued jobs as fit within 75% of its qubits as one batch (QuFlex). |
-| `BestFidelity` | `baselines/reference_policies.py` | Highest `estimators.success_probability`, ignoring load (Ravi Only-Fid, FidelityGNN Oracle, NoTaDS / Cut&Shoot whole-on-best-device). |
+| `BestFidelity` | `baselines/reference_policies.py` | Highest `estimators.success_probability`, ignoring load (Ravi Only-Fid, FidelityGNN Oracle, NoTaDS whole-on-best-device). |
 | `SEF` | `baselines/reference_policies.py` | Lowest device-average gate error, regardless of job (QFOR Smallest Error First, Appel raw device fidelity). |
 | `FDF` | `baselines/reference_policies.py` | Shortest device-average gate duration (QFOR Fastest Duration First). |
 | `QuCloudPlus` | `baselines/reference_policies.py` | QuCloud+ (Liu & Dou, Alg. 6) as adapted by QGroup/QuFlex: idle machine pairs queue head with candidates by `1 / (qubits * S(\|Δdepth\|))`, within 75% qubits and `<= 0.15` EPST loss. |

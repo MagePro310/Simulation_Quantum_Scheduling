@@ -422,7 +422,7 @@ def _compute(pending: list[dict], store: RunStore, timeout: int, args: argparse.
 
 def add_selection_arguments(parser: argparse.ArgumentParser) -> None:
     """The arguments that name a suite and the store (shared with collect.py)."""
-    parser.add_argument("--suite", required=True, help="smoke | check | full | latency (suites in generate.yaml)")
+    parser.add_argument("--suite", required=True, help="smoke | check | full | latency | costs_check | costs (suites in generate.yaml)")
     parser.add_argument("--store", type=Path, default=RUN_STORE_DIR, help="default: experiments/results/store")
 
 

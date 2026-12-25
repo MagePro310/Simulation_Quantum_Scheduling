@@ -12,7 +12,7 @@ workload:
     job3: { qubits: 3, shots: 1024, arrival_time: 0, priority: 1 }
     job4: { qubits: 7, shots: 1024, arrival_time: 0, priority: 1 }
   # generator:              # Instead of `jobs`: sizes drawn from execution.seed (used only when `jobs` is empty)
-  #   { num_jobs: 4, min_qubits: 2, max_qubits: 7, shots: 1024 }
+  #   { num_jobs: 4, min_qubits: 2, max_qubits: 7, shots: 1024 }   # shots may be a list: each job draws one of them
 
 # 2. Quantum Machines definition
 machines:
@@ -27,6 +27,7 @@ scheduling:
   cutting_policy: "greedy"  # 'greedy' (max capacity packing) or 'half' (balanced partition)
   max_subexperiments: 216   # Cut budget: max QPD subexperiments per subcircuit (6 per cut CNOT: 216 = 3 CNOTs); over budget = skip optional cut / reject oversized job
   cut_type: "gate"          # mandatory cuts and cut-everything algorithms: 'gate', 'wire' (LO wire cuts) or 'auto' (find_cuts over both)
+  cut_shots: "job"          # shots per QPD subexperiment: 'job' (the job's own) or 'gamma' (x gamma/rho: the uncut circuit's variance bound)
   algorithm_params:         # constructor arguments per algorithm name
     FidelityGNN: {predictor: gnn}   # trained GNN (checkpoints/FidelityGNN/); "exact" = its Eq. 1 labels
 
@@ -35,6 +36,7 @@ execution:
   seed: 0                   # Random seed for transpiler and simulation reproducibility
   queue_policy: "strict"    # 'strict' (FIFO queue) or 'backfill'
   timeout: 600              # Timeout in seconds per algorithm
+  batch_overhead: 0.0       # Fixed seconds every batch takes on top of its shots (program loading, control electronics)
   rep_delay: null           # Wait between shots in seconds; null = backend default (250e-6 on IBM fake backends)
   crosstalk_factor: 2.0     # Error multiplier k for simultaneous neighbouring 2-qubit gates; 1.0 = no crosstalk
   optimization_level: 1     # Qiskit transpiler level 0-3 for every compilation (engine batches and algorithm estimates)

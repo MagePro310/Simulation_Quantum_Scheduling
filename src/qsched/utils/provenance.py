@@ -32,7 +32,7 @@ def workload_fingerprint(
     """Hash the actual jobs and machines; machine order counts because it affects first fit.
 
     Given the machines dict (name -> MachineCharacteristic), each machine's rep_delay,
-    crosstalk_factor and optimization_level are hashed too: they set every shot's time,
+    crosstalk_factor, optimization_level and batch_overhead are hashed too: they set the time,
     the noise and the compiled circuits, so runs with different values don't compare.
     """
     payload: dict[str, object] = {
@@ -50,6 +50,9 @@ def workload_fingerprint(
         if any(level != DEFAULT_OPTIMIZATION_LEVEL for level in levels.values()):
             # Only when it differs from the default, so existing fingerprints stay the same
             payload["optimization_levels"] = levels
+        overheads = {name: m.batch_overhead for name, m in machine_names.items()}
+        if any(overheads.values()):
+            payload["batch_overheads"] = overheads  # likewise
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()[:16]
 

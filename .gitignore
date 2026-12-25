@@ -35,3 +35,5 @@ checkpoints/**/dataset.pt
 *.synctex.gz
 
 *.pdf
+# figures of the paper, copied from experiments/results/full/analysis
+!paper/figures/*.pdf

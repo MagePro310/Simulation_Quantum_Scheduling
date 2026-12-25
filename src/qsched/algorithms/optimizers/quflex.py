@@ -260,11 +260,12 @@ class QuFlex(QGroup):
         longest = 0.0
         for machine_id, rows in plan.assignments.items():
             total = 0.0
+            overhead = self._machines[machine_id].batch_overhead  # paid whatever the shots
             for assignment in rows:
                 sched = assignment.schedule
                 for members, bins in _workload_segments(sched):
-                    total += max(
-                        self._processing(jobs[sched.jobs[i].id], machine_id)
+                    total += overhead + max(
+                        (self._processing(jobs[sched.jobs[i].id], machine_id) - overhead)
                         * min(bins * sched.delta / sched.jobs[i].shots, 1.0)
                         for i in members
                     )

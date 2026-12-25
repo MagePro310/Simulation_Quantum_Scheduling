@@ -38,7 +38,7 @@ Adaptations, since this framework schedules a batch of jobs on small QPUs:
   shot-wise tool need calibration runs, which this static setting lacks.
 
 Notation in the code:
-    S, F           `total` (the parent's shots) and the number of fragments `len(frags)`
+    S, F           `total` (the shots of one subexperiment) and the number of fragments `len(frags)`
     q_i, g_i       `_num_qubits(fragment)`, `_num_2q_gates(fragment)`
     alpha          `TWO_QUBIT_ALPHA` (0.8)
     policies       `FRAGMENT_SHOT_POLICIES`, chosen by `fragment_shot_policy`
@@ -180,18 +180,16 @@ class CutAndShoot:
         )
 
     def _allocate_fragment_shots(self, jobs: dict[str, SchedulerJobInfo]) -> None:
-        """Set each fragment's shots from its parent's, per the fragment shot policy."""
+        """Set each fragment's shots from those its cut gave it, per the fragment shot policy."""
         policy = FRAGMENT_SHOT_POLICIES[self.fragment_shot_policy]
         fragments_by_parent: dict[int, list[JobInfo]] = {}
-        parents: dict[int, JobInfo] = {}
         for s_job in jobs.values():
             parent = s_job.job_info.parent_job
             if parent is not None:
-                parents[id(parent)] = parent
                 fragments_by_parent.setdefault(id(parent), []).append(s_job.job_info)
 
-        for key, fragments in fragments_by_parent.items():
-            total = parents[key].shots or DEFAULT_SHOTS
+        for fragments in fragments_by_parent.values():
+            total = fragments[0].shots or DEFAULT_SHOTS  # the same for all, set by scheduling.cut_shots
             for fragment, shots in zip(fragments, policy(fragments, total), strict=True):
                 fragment.shots = max(int(shots), 1)  # Every fragment must still be sampled
 

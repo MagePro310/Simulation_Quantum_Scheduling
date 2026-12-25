@@ -99,9 +99,14 @@ def analysis():
     return yaml.safe_load(ANALYSIS_PATH.read_text(encoding="utf-8"))
 
 
+def _case_lists(analysis):
+    """suite -> the cases that read it."""
+    return {"full": analysis["cases"], **analysis["suite_cases"]}
+
+
 def _clusters(matrix):
-    """(scenario, its spec) of every sweep of `full`, grid cells included."""
-    for sweep in suite_sweeps(matrix, "full"):
+    """(scenario, its spec) of every sweep of `full` and `costs`, grid cells included."""
+    for sweep in suite_sweeps(matrix, "full") + suite_sweeps(matrix, "costs"):
         if "grid" in sweep:
             grid = sweep["grid"]
             for n, machines in itertools.product(grid["num_jobs"], grid["machines"]):
@@ -110,16 +115,19 @@ def _clusters(matrix):
             yield from ((name, matrix["scenarios"][name]) for name in sweep["scenarios"])
 
 
-def test_every_case_differs_from_its_reference_in_one_characteristic(matrix, analysis):
+@pytest.mark.parametrize("suite", ["full", "costs"])
+def test_every_case_differs_from_its_reference_in_one_characteristic(matrix, analysis, suite):
     """Else a change between the two would have more than one possible cause."""
     def characteristics(case):
         factors = case.get("factors") or {}
         return {**matrix["scenarios"][case["scenario"]], "benchmark": case["benchmark"], **factors}
 
-    cases = {c["name"]: c for c in analysis["cases"]}
-    assert len(cases) == len(analysis["cases"]) == 29
+    listed = _case_lists(analysis)[suite]
+    cases = {c["name"]: c for c in listed}
+    assert len(cases) == len(listed) == {"full": 29, "costs": 14}[suite]
     for name, case in cases.items():
-        if name == "base":
+        if "reference" not in case:
+            assert name == "base" or suite == "costs"
             continue
         mine, theirs = characteristics(case), characteristics(cases[case["reference"]])
         changed = {k for k in mine.keys() | theirs.keys() if mine.get(k) != theirs.get(k)}
@@ -128,17 +136,18 @@ def test_every_case_differs_from_its_reference_in_one_characteristic(matrix, ana
 
 def test_every_prediction_names_known_algorithms_a_direction_and_a_mechanism(matrix, analysis):
     known = {*matrix["algorithms"], *analysis["decisions"], "all"}
-    for case in analysis["cases"]:
+    for case in itertools.chain(*_case_lists(analysis).values()):
+        assert bool(case.get("expect")) == ("reference" in case), case["name"]
         for expect in case.get("expect") or []:
             assert set(expect["who"]) <= known, case["name"]
             assert expect["metric"] in mechanisms.OUTCOMES and expect["direction"] in ("better", "worse", "same")
             (mechanism, direction), = expect["through"].items()
             assert mechanism in mechanisms.MECHANISMS and direction in ("up", "down", "same")
-    assert all(c.get("expect") for c in analysis["cases"] if c["name"] != "base")
 
 
-def test_the_cases_and_composites_name_what_the_experiments_run(matrix, analysis):
-    experiments = {e["name"]: e for e in analysis["experiments"]["full"]}
+@pytest.mark.parametrize("suite", ["full", "costs"])
+def test_the_cases_and_composites_name_what_the_experiments_run(matrix, analysis, suite):
+    experiments = {e["name"]: e for e in analysis["experiments"][suite]}
     assert all(e["question"] for e in experiments.values())
     run = {
         (scenario, benchmark, json.dumps(dict(zip(e.get("vary", {}), values, strict=True)), sort_keys=True))
@@ -148,7 +157,7 @@ def test_the_cases_and_composites_name_what_the_experiments_run(matrix, analysis
     }
     study = {"defaults": matrix["defaults"]}
     run = {(s, b, mechanisms.factors_key(json.loads(f), study)) for s, b, f in run}
-    for case in analysis["cases"]:
+    for case in _case_lists(analysis)[suite]:
         assert (case["scenario"], case["benchmark"], mechanisms.factors_key(case.get("factors") or {}, study)) in run
     assert set(analysis["composites"]) == set(experiments["composite"]["scenarios"])
     cases = {c["name"] for c in analysis["cases"]}
@@ -186,7 +195,8 @@ def test_every_cluster_can_run_every_algorithm(matrix):
             assert "measure" in get_fake_backend(machine).target.operation_names, machine
 
 
-def test_check_looks_at_every_cell_of_full_on_a_seed_full_does_not_use(matrix):
-    full, check = suite_sweeps(matrix, "full"), suite_sweeps(matrix, "check")
+@pytest.mark.parametrize(("suite", "check_suite"), [("full", "check"), ("costs", "costs_check")])
+def test_check_looks_at_every_cell_of_full_on_a_seed_full_does_not_use(matrix, suite, check_suite):
+    full, check = suite_sweeps(matrix, suite), suite_sweeps(matrix, check_suite)
     assert [{**s, "seeds": None} for s in check] == [{**s, "seeds": None} for s in full]
     assert not {x for s in check for x in parse_seeds(s["seeds"])} & {x for s in full for x in parse_seeds(s["seeds"])}

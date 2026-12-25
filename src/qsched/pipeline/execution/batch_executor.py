@@ -250,8 +250,9 @@ class BatchExecutor:
                     info = scheduler_job[name].job_info
                     job_counts[name] = self._extract_uncut_results(raw_res, meta, info, batch_record.shots, batch_seed)
 
-            batch_record.end_time = now + max(total_duration, 0.0001)
-            elapsed = batch_record.end_time - now
+            elapsed = max(total_duration, 0.0001)
+            # One overhead for the batch, however many joint circuits it runs
+            batch_record.end_time = now + machine.batch_overhead + elapsed
             # Keep qubit-time consistent with the minimum duration a batch is given
             batch_record.qubit_time = (
                 qubit_time * elapsed / total_duration if total_duration > 0
@@ -337,9 +338,10 @@ class BatchExecutor:
             except QiskitError as e:
                 return batch_record, None, f"Batch {batch_id} preparation failed: {e}", None
 
-        batch_record.end_time = now + shots_duration(
-            prepared_batch.duration_per_shot, batch_record.shots, cast(float, machine.rep_delay)
-        )
+        duration = shots_duration(prepared_batch.duration_per_shot, batch_record.shots, cast(float, machine.rep_delay))
+        batch_record.end_time = now + machine.batch_overhead + duration
+        if machine.batch_overhead:  # no qubit works during it
+            batch_record.qubit_time = batch_record.logical_qubits * duration
 
         self._start_jobs(now, machine, active_jobs, results, batch_record, is_cut=False)
 

@@ -74,12 +74,13 @@ def _prepare_alone(job_info: JobInfo, machine: MachineCharacteristic) -> Prepare
     return compile_jobs(machine, {job_info.job_name or "job": representative_job(job_info)})
 
 
-def processing_time(job_info: JobInfo, machine: MachineCharacteristic) -> float:
+def processing_time(job_info: JobInfo, machine: MachineCharacteristic, circuit_runs: int | None = None) -> float:
     """Seconds the engine needs to run the job alone on the machine.
 
-    The engine's own model: shots x (transpiled duration per shot + rep_delay), once per
-    circuit the job runs (every QPD subexperiment of a cut subcircuit). A machine without
-    calibration falls back to a depth proxy per shot.
+    The engine's own model: the machine's batch_overhead, then shots x (transpiled duration per
+    shot + rep_delay), once per circuit the job runs (every QPD subexperiment of a cut
+    subcircuit; `circuit_runs` gives their number for a cut that is only planned). A machine
+    without calibration falls back to a depth proxy per shot.
     """
     if is_calibrated(machine):
         per_shot = _prepare_alone(job_info, machine).duration_per_shot
@@ -87,7 +88,8 @@ def processing_time(job_info: JobInfo, machine: MachineCharacteristic) -> float:
         per_shot = max(representative_circuit(job_info).depth(), 1) * UNCALIBRATED_LAYER_TIME
     shots = job_info.shots or DEFAULT_SHOTS
     # rep_delay is always set once the machine exists (MachineCharacteristic.__post_init__)
-    return shots_duration(per_shot, shots, machine.rep_delay or 0.0) * num_circuit_runs(job_info)
+    runs = num_circuit_runs(job_info) if circuit_runs is None else circuit_runs
+    return machine.batch_overhead + shots_duration(per_shot, shots, machine.rep_delay or 0.0) * runs
 
 
 _NON_OPERATIONS = ("barrier", "delay")

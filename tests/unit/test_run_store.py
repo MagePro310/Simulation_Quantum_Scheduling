@@ -213,3 +213,26 @@ def test_uncommitted_code_never_passes_for_the_same():
     assert estimate_time.same_results("abc", "abc")
     assert not estimate_time.same_results("abc-dirty", "abc")
     assert not estimate_time.same_results("no-such-commit", "abc")
+
+
+def test_a_suite_with_its_own_cases_leaves_the_shared_ones_out():
+    matrix = {"suites": {"full": [], "costs": [], "costs_check": {"extends": "costs", "seeds": [9]}}}
+    analysis = {"cases": ["shared"], "composites": {"mixed": ["shared"]}, "suite_cases": {"costs": ["own"]}}
+    assert collect.cases_of(analysis, matrix, "full") == {"cases": ["shared"], "composites": {"mixed": ["shared"]}}
+    for suite in ("costs", "costs_check"):
+        assert collect.cases_of(analysis, matrix, suite) == {"cases": ["own"], "composites": {}}
+
+
+def test_the_costs_suite_takes_its_reference_runs_from_full():
+    matrix = load_matrix()
+    full = {r["run_key"] for r in run_experiments.expand(matrix, "full")}
+    costs = {r["run_key"] for r in run_experiments.expand(matrix, "costs")}
+    assert (len(costs), len(costs - full)) == (20480, 12800)
+
+
+def test_a_setting_added_later_changes_a_runs_key_only_away_from_its_default():
+    config = {"execution": {"seed": 1}, "scheduling": {}}
+    key = run_store.run_key("FFD", config)
+    assert key == run_store.run_key("FFD", {"execution": {"seed": 1, "batch_overhead": 0.0}, "scheduling": {"cut_shots": "job"}})
+    assert key != run_store.run_key("FFD", {"execution": {"seed": 1, "batch_overhead": 1.8}})
+    assert key != run_store.run_key("FFD", {"execution": {"seed": 1}, "scheduling": {"cut_shots": "gamma"}})

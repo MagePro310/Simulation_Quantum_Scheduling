@@ -18,6 +18,7 @@ from qsched.paths import DEFAULT_CONFIG_PATH
 
 VALID_CUTTING_POLICIES = {"greedy", "half"}
 VALID_CUT_TYPES = {"gate", "wire", "auto"}
+VALID_CUT_SHOTS = {"job", "gamma"}
 VALID_QUEUE_POLICIES = {"strict", "backfill"}
 VALID_OPTIMIZATION_LEVELS = {0, 1, 2, 3}
 
@@ -105,6 +106,10 @@ class SchedulingConfig:
     # find_cuts over both, or the exact gate cut if cheaper). Cuts into fixed sizes
     # (Adaptive_FFD, QuFlex, SCIM_MILQ_Meta, ResourceAware) are always gate cuts.
     cut_type: str = "gate"
+    # Shots of each QPD subexperiment of a cut job: 'job' runs the job's own shots, which leaves
+    # the reconstruction up to gamma/rho times the variance of the uncut circuit; 'gamma' runs
+    # gamma/rho times as many (1.5 per cut CNOT, 2 per cut wire), which gives the uncut circuit's.
+    cut_shots: str = "job"
     # Constructor arguments per algorithm name, e.g. {"MILQ": {"time_limit": 300}}.
     # run_pipeline passes them when the algorithm is given by name.
     algorithm_params: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -114,6 +119,9 @@ class SchedulingConfig:
         self.cut_type = self.cut_type.lower()
         if self.cut_type not in VALID_CUT_TYPES:
             raise ValueError(f"Invalid cut_type '{self.cut_type}'. Allowed: {sorted(VALID_CUT_TYPES)}")
+        self.cut_shots = self.cut_shots.lower()
+        if self.cut_shots not in VALID_CUT_SHOTS:
+            raise ValueError(f"Invalid cut_shots '{self.cut_shots}'. Allowed: {sorted(VALID_CUT_SHOTS)}")
         if self.max_subexperiments < 1:
             raise ValueError(f"max_subexperiments must be >= 1, got {self.max_subexperiments}.")
         if self.cutting_policy not in VALID_CUTTING_POLICIES:
@@ -129,6 +137,7 @@ class SchedulingConfig:
             "cutting_policy": str,
             "max_subexperiments": int,
             "cut_type": str,
+            "cut_shots": str,
             "algorithm_params": _algorithm_params,
         }))
 
@@ -143,6 +152,9 @@ class ExecutionConfig:
     # Wait between shots, in seconds. None uses each backend's default_rep_delay
     # (250 us on the IBM fake backends), which dominates a shot's time.
     rep_delay: float | None = None
+    # Fixed time every batch takes on top of its shots, in seconds (program loading, control
+    # electronics). 0: a batch's time is its shots alone.
+    batch_overhead: float = 0.0
     # Crosstalk error multiplier k for simultaneous neighbouring two-qubit gates
     # (pipeline/execution/crosstalk.py); 1.0 turns crosstalk off.
     crosstalk_factor: float = DEFAULT_CROSSTALK_FACTOR
@@ -163,6 +175,8 @@ class ExecutionConfig:
             raise ValueError(f"Timeout must be positive, got {self.timeout}.")
         if self.rep_delay is not None and self.rep_delay < 0:
             raise ValueError(f"rep_delay must be non-negative seconds, got {self.rep_delay}.")
+        if self.batch_overhead < 0:
+            raise ValueError(f"batch_overhead must be non-negative seconds, got {self.batch_overhead}.")
         if self.crosstalk_factor < 1.0:
             raise ValueError(f"crosstalk_factor must be >= 1 (1 turns crosstalk off), got {self.crosstalk_factor}.")
         if self.optimization_level not in VALID_OPTIMIZATION_LEVELS:
@@ -179,6 +193,7 @@ class ExecutionConfig:
             "queue_policy": str,
             "timeout": int,
             "rep_delay": float,
+            "batch_overhead": float,
             "crosstalk_factor": float,
             "optimization_level": int,
         }))

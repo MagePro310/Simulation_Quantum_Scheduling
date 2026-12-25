@@ -80,11 +80,20 @@ def experiments_of(analysis: dict, matrix: dict, suite: str) -> list[dict]:
     return on_suite_seeds(matrix, suite, listed) if listed else suite_sweeps(matrix, suite)
 
 
+def cases_of(analysis: dict, matrix: dict, suite: str) -> dict:
+    """The `cases` and `composites` that read a suite: its own (`suite_cases`), or the shared ones."""
+    own = (analysis.get("suite_cases") or {}).get(base_suite(matrix, suite))
+    if own:
+        return {"cases": own, "composites": {}}
+    return {key: analysis[key] for key in ("cases", "composites") if key in analysis}
+
+
 def write_study(path: Path, suite: str, matrix: dict, analysis: dict, experiments: list[dict]) -> None:
     """What the analysis scripts need to know about runs.csv: its experiments and analysis.yaml's settings."""
     study = {
         "suite": suite,
-        **{key: value for key, value in analysis.items() if key != "experiments"},
+        **{key: value for key, value in analysis.items() if key not in ("experiments", "suite_cases")},
+        **cases_of(analysis, matrix, suite),
         "experiments": experiments,
         "defaults": matrix["defaults"],
         "machine_sets": matrix["machine_sets"],

@@ -9,11 +9,13 @@
 # Design (README.md, "The design"): every sweep tests a hypothesis that follows from how the
 # simulated system works. A-D change one input at a time, so an effect has one cause; E lets
 # the causes act together and checks that the conclusions hold; F-H vary the cut budget, the
-# compiler and the settings of B and C on E's workloads.
+# compiler and the settings of B and C on E's workloads. Suite `costs` (I, J) changes two
+# assumptions that A-H share: what a batch costs, and how many shots a cut job gets.
 #
 # Workloads are generated, not listed: the seed draws each job's qubit count uniformly in
 # `qubits`, so every seed is a new workload instance and the submission order is random. All
-# jobs arrive at t = 0 (static batch scheduling) with the same shot count.
+# jobs arrive at t = 0 (static batch scheduling) with the same shot count, unless a sweep varies
+# `workload.generator.shots`: given a list, the seed draws each job's count from it.
 # ====================================================================
 
 # The algorithms every sweep runs, unless it lists its own
@@ -211,3 +213,65 @@ suites:
       seeds: "1-30"
       vary:
         execution.queue_policy: [backfill]
+
+  costs_check:   # every cell of `costs` once, on a seed neither it nor `full` uses
+    extends: costs
+    seeds: [1001]
+
+  # What a batch and a cut cost: 20480 runs. The 7680 at the default settings are runs of `full`,
+  # so 12800 are new when both use one store. Added after `full` had been read: the predictions
+  # are fixed before these runs, but not without knowing the results of `full`.
+  costs:
+
+    # I. A-H give every job 1024 shots and a batch no fixed time, so every batch lasts about as
+    # long and the makespan counts batches. Shot counts 16 times apart break the first: a batch
+    # ends with its shortest job, and balancing batches no longer balances time. A fixed time per
+    # batch breaks the second: it charges whoever makes more and shorter batches of the same work.
+    # 1.8 s is what QGroup's paper measured for a change of workload on IBM Kyoto and Osaka.
+    - name: job_shots             # 2560 runs, 1280 new
+      scenarios: [narrow, many_jobs]
+      benchmarks: [ghz]
+      seeds: "1-20"
+      vary:
+        workload.generator.shots: [1024, [256, 1024, 4096]]
+    - name: batch_overhead        # 2560 runs, 1280 new
+      scenarios: [narrow, many_jobs]
+      benchmarks: [ghz]
+      seeds: "1-20"
+      vary:
+        execution.batch_overhead: [0.0, 1.8]
+
+    # J. A-H run each subexperiment of a cut job with the job's own shots, which leaves the
+    # reconstruction up to gamma/rho times the variance of the uncut circuit (1.5 per cut CNOT).
+    # `gamma` runs that many times the shots: the fair price of a cut, in time and in fidelity.
+    - name: cut_shots             # 2560 runs, 1280 new: every job is cut
+      scenarios: [oversized]
+      benchmarks: [ghz, dj]
+      seeds: "1-20"
+      vary:
+        scheduling.cut_shots: [job, gamma]
+    - name: cut_shots_by_choice   # 2560 runs, 1280 new: no job needs a cut; one CNOT or three
+      scenarios: [base]
+      benchmarks: [ghz, vqe_real_amp]
+      seeds: "1-20"
+      vary:
+        scheduling.cut_shots: [job, gamma]
+
+    # I and J on E's workloads: I's two changes together, as on a real machine, and J's
+    - name: composite             # 3840 runs, all in `full`: the reference
+      scenarios: [mixed, mixed_queue, mixed_cut]
+      benchmarks: [ghz, dj, qftentangled, grover]
+      seeds: "1-10"
+    - name: composite_costs       # 3840 runs
+      scenarios: [mixed, mixed_queue, mixed_cut]
+      benchmarks: [ghz, dj, qftentangled, grover]
+      seeds: "1-10"
+      vary:
+        workload.generator.shots: [[256, 1024, 4096]]
+        execution.batch_overhead: [1.8]
+    - name: composite_cut_shots   # 3840 runs
+      scenarios: [mixed, mixed_queue, mixed_cut]
+      benchmarks: [ghz, dj, qftentangled, grover]
+      seeds: "1-10"
+      vary:
+        scheduling.cut_shots: [gamma]

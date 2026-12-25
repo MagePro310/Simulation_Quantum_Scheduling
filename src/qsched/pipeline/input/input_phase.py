@@ -18,6 +18,7 @@ from qsched.core.schedule_result import ResultOfSchedule
 from qsched.core.simulation_config import JobSpec, SimulationConfig
 from qsched.log import get_logger
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
+from qsched.utils.seeding import derive_seed
 
 logger = get_logger(__name__)
 
@@ -95,10 +96,10 @@ class InputPhase:
             num_jobs = int(generator.get("num_jobs", 4))
             min_qubits = int(generator.get("min_qubits", 2))
             max_qubits = int(generator.get("max_qubits", 7))
-            shots = int(generator.get("shots", DEFAULT_SHOTS))
+            shots = _draw_shots(generator.get("shots", DEFAULT_SHOTS), num_jobs, self.config.execution.seed)
             return {
                 f"job{i}": self._make_job(
-                    f"job{i}", rng.randint(min_qubits, max_qubits), shots,
+                    f"job{i}", rng.randint(min_qubits, max_qubits), shots[i - 1],
                     DEFAULT_ARRIVAL_TIME, DEFAULT_PRIORITY,
                 )
                 for i in range(1, num_jobs + 1)
@@ -137,8 +138,22 @@ class InputPhase:
                 rep_delay=self.config.execution.rep_delay,  # None: the backend's default
                 crosstalk_factor=self.config.execution.crosstalk_factor,
                 optimization_level=self.config.execution.optimization_level,
+                batch_overhead=self.config.execution.batch_overhead,
             )
         return machines
+
+
+def _draw_shots(spec: int | list[int], num_jobs: int, seed: int) -> list[int]:
+    """Shots of each generated job: the same number for all, or one drawn from a list per job.
+
+    The draws have a stream of their own, so the jobs' widths are the same either way.
+    """
+    if not isinstance(spec, (list, tuple)):
+        return [int(spec)] * num_jobs
+    if not spec or min(spec) < 1:
+        raise ValueError(f"workload.generator.shots must list positive shot counts, got {spec}.")
+    rng = random.Random(derive_seed(seed, "job shots"))
+    return [int(rng.choice(spec)) for _ in range(num_jobs)]
 
 
 def _average_qubits(jobs: dict[str, JobInfo]) -> float:

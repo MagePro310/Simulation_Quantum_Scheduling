@@ -29,6 +29,11 @@ csv.field_size_limit(sys.maxsize)  # batches_json: 95 000 characters with 64 job
 HEADERS = ["run_key", *RESULT_HEADERS, "wall_time_s", "workers", "host"]
 
 
+# Settings added after runs had been stored. At their default they change nothing, so they are
+# left out of a run's identity and the runs stored before keep their key.
+LATER_SETTINGS = (("scheduling", "cut_shots"), ("execution", "batch_overhead"))
+
+
 def run_key(algorithm: str, config: dict) -> str:
     """Identify a run by its algorithm and its config with every default filled in.
 
@@ -37,6 +42,10 @@ def run_key(algorithm: str, config: dict) -> str:
     """
     identity = SimulationConfig.from_dict(config).to_dict()
     del identity["batch"], identity["execution"]["timeout"]
+    defaults = SimulationConfig().to_dict()
+    for section, name in LATER_SETTINGS:
+        if identity[section][name] == defaults[section][name]:
+            del identity[section][name]
     encoded = json.dumps(identity, sort_keys=True).encode("utf-8")
     return f"{algorithm}__{hashlib.sha256(encoded).hexdigest()[:16]}"
 

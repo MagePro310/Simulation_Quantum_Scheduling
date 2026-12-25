@@ -5,14 +5,18 @@ import csv
 import json
 import sys
 
+import numpy as np
 import pytest
 
 from qsched.paths import EXPERIMENTS_DIR
 
 sys.path.insert(0, str(EXPERIMENTS_DIR / "analysis"))  # the analysis scripts import each other by module name
+import analysis_plots
 import analysis_stats
+import cells
 import generalise
 import mechanisms
+import proxies
 import strengths
 import summarize
 
@@ -300,6 +304,13 @@ def test_another_workload_is_compared_through_round_robin_and_another_setting_di
     assert _verdict(base + noisy, _expect("two", "same", "same", case="noisy")) == ("contradicted", pytest.approx(3.0))
 
 
+def test_a_setting_that_slows_everyone_down_is_compared_through_round_robin_if_the_case_says_so():
+    rows = _case_rows("base", {"RoundRobin": 10, "B": 10, "C": 10})
+    rows += _case_rows("base", {"RoundRobin": 40, "B": 80, "C": 80}, factors={KAPPA: 5.0})
+    cases = [{**c, "relative": True} if c["name"] == "noisy" else c for c in _expect("two", "worse", "same", case="noisy")]
+    assert _verdict(rows, cases) == ("confirmed", pytest.approx(1.0))  # twice RoundRobin's time, not eight times
+
+
 def test_an_algorithm_that_never_finishes_a_case_is_left_out_of_its_group():
     rows = _case_rows("base", {"RoundRobin": 10, "B": 10, "C": 10}) + _case_rows(
         "more", {"RoundRobin": 10, "B": 5, "C": None}, jobs_per_batch={"B": 2}
@@ -322,6 +333,7 @@ def test_mechanisms_of_a_run():
     found = mechanisms.mechanisms_of(row, STUDY)
     assert found["jobs_per_batch"] == 1.5 and found["busiest_batches"] == 1
     assert found["best_machine_share"] == 0.5  # 4 of 8 qubit-seconds on Vigo
+    assert found["load_imbalance"] == pytest.approx(2.0 / 1.5) and found["batch_shots"] == 10
     assert found["gates_per_job"] == 3.0 and found["cutting_overhead"] == 9.0
     vigo, quito = (mechanisms.machine_error(m)[1] for m in STUDY["machine_sets"]["pair"])
     assert vigo < found["used_error"] < quito
@@ -375,3 +387,147 @@ def test_the_report_names_the_leaders_the_verdicts_and_the_timeouts():
     text = strengths.report(records, tested, mechanisms.case_mechanisms(cases, ORDER, index, STUDY), ORDER, cases, DECISIONS)
     assert next(line for line in text.splitlines() if line.startswith("| noisy | base |") and "B (1.0)" in line)
     assert "**no effect shown**" in text and "C in noisy (12)" in text
+
+
+PACKERS = {"P1": 1, "P2": 2, "P3": 3, "P4": 4, "P5": 5, "P6": 6}  # jobs per batch
+
+
+def _agreement(rows):
+    return {(r["proxy"], r["outcome"], r["experiment"]): r for r in proxies.proxy_agreement(mechanisms.index_rows(rows, STUDY), STUDY, 0.05)}
+
+
+def test_a_proxy_that_orders_every_block_as_measured_agrees_in_all_of_them():
+    """Denser packing gives a shorter makespan in every seed, as the proxy is read."""
+    rows = _case_rows("base", {a: 10 / n for a, n in PACKERS.items()}, seeds=4, jobs_per_batch=PACKERS)
+    found = _agreement(rows)[("jobs_per_batch", "makespan", "all")]
+    assert found["blocks"] == 4 and found["tau_mean"] == pytest.approx(1.0)
+    assert (found["agree"], found["against"]) == (1.0, 0.0)
+    assert found == {**_agreement(rows)[("jobs_per_batch", "makespan", "e")], "experiment": "all"}
+
+
+def test_a_proxy_read_the_wrong_way_round_is_counted_against():
+    rows = _case_rows("base", {a: 10 * n for a, n in PACKERS.items()}, seeds=3, jobs_per_batch=PACKERS)
+    found = _agreement(rows)[("jobs_per_batch", "makespan", "all")]
+    assert found["tau_mean"] == pytest.approx(-1.0) and (found["agree"], found["against"]) == (0.0, 1.0)
+
+
+def test_blocks_without_spread_or_with_too_few_complete_runs_are_left_out():
+    """Every schedule has the same batches, so no proxy separates them; one seed loses two runs."""
+    rows = _case_rows("base", {a: 10 + i for i, a in enumerate(PACKERS)}, seeds=2)
+    for row in rows:
+        row["cluster_qubit_utilization"] = str(1 / float(row["makespan"]))  # higher for a shorter schedule
+    for row in rows[:2]:
+        row["timed_out"] = True
+    found = _agreement(rows)
+    assert ("jobs_per_batch", "makespan", "all") not in found
+    assert found[("cluster_qubit_utilization", "makespan", "all")]["blocks"] == 1  # seed 1 kept 4 of 6 runs
+
+
+def test_success_probability_shares_a_batch_between_its_jobs():
+    batches = [
+        {"machine_name": "fake_vigo", "job_ids": ["a", "b"], "shots": 10, "start_time": 0.0, "end_time": 1.0,
+         "logical_qubits": 4, "status": "SUCCEEDED", "two_qubit_gates": 6},
+        {"machine_name": "fake_quito", "job_ids": ["c"], "shots": 10, "start_time": 0.0, "end_time": 1.0,
+         "logical_qubits": 2, "status": "SUCCEEDED", "two_qubit_gates": 3},
+        {"machine_name": "fake_quito", "job_ids": ["d"], "shots": 10, "start_time": 1.0, "end_time": 2.0,
+         "logical_qubits": 2, "status": "FAILED", "two_qubit_gates": 3},
+    ]
+    row = {"batches_json": json.dumps(batches), "machine_set": "pair"}
+    (_, vigo_gate, vigo_read), (_, quito_gate, quito_read) = map(mechanisms.machine_errors, STUDY["machine_sets"]["pair"])
+    alone = (1 - quito_gate) ** 3 * (1 - quito_read) ** 2
+    shared = (1 - vigo_gate) ** 3 * (1 - vigo_read) ** 2  # half of the batch's gates and qubits
+    assert proxies.success_probability(row, STUDY) == pytest.approx((2 * shared + alone) / 3)
+
+
+def test_the_overall_score_is_the_share_of_the_fronts_area():
+    # fast and poor, slow and good, in between on the front, and one the middle one dominates
+    makespan = np.array([[1.0, 4.0, 2.0, 2.0]])
+    fidelity = np.array([[0.5, 0.9, 0.8, 0.6]])
+    scores = analysis_stats.hypervolume_scores(makespan, fidelity)
+    # speeds 1, 0, 1/2, 1/2 and qualities 0, 1, 3/4, 1/4: the front covers 1/2 x 3/4
+    assert scores[0] == pytest.approx([0.0, 0.0, 1.0, 1 / 3])
+    assert analysis_stats.hypervolume_scores(10 * makespan, fidelity) == pytest.approx(scores)
+
+
+def test_the_best_run_on_both_objectives_scores_one_and_an_incomplete_run_zero():
+    makespan = np.array([[1.0, 2.0, 4.0, np.inf], [3.0, 3.0, 3.0, 3.0]])
+    fidelity = np.array([[0.9, 0.8, 0.7, -np.inf], [0.5, 0.7, 0.6, 0.5]])
+    scores = analysis_stats.hypervolume_scores(makespan, fidelity)
+    assert scores[0] == pytest.approx([1.0, 0.25, 0.0, 0.0])
+    assert scores[1] == pytest.approx([0.0, 1.0, 0.5, 0.0])  # equal makespans: only fidelity counts
+
+
+def test_a_dominated_algorithm_never_scores_above_one_that_dominates_it():
+    rng = np.random.default_rng(0)
+    makespan, fidelity = rng.uniform(1, 9, (50, 8)), rng.uniform(0.6, 0.9, (50, 8))
+    scores = analysis_stats.hypervolume_scores(makespan, fidelity)
+    assert scores.min() >= 0
+    assert scores.max() <= 1 + 1e-12
+    for m, f, s in zip(makespan, fidelity, scores, strict=True):
+        dominates = (m[:, None] <= m) & (f[:, None] >= f)
+        assert (s[:, None] >= np.where(dominates, s, 0)).all()
+
+
+def test_every_algorithm_has_a_family_in_the_decision_time_figure():
+    from qsched.algorithms import ALGORITHM_MODULES
+
+    families = {a: analysis_plots._family(a) for a in ALGORITHM_MODULES}
+    assert set(families.values()) == set(analysis_plots.FAMILY_STYLE)
+    assert (families["MILQ"], families["QCOEM"], families["FFD"]) == (
+        "exact optimizers", "metaheuristics", "heuristics and policies"
+    )
+
+
+def test_spread_separates_close_labels_and_leaves_the_others():
+    placed = analysis_plots._spread([0.0, 5.0, 5.1, 5.2, 9.0], gap=1.0)
+    assert placed[0] == 0.0 and placed[-1] == 9.0
+    assert placed[1:4] == pytest.approx([4.1, 5.1, 6.1])
+
+
+def _cell_rows(tmp_path, advantage, seeds=5):
+    """A against B on 3 scenarios x 4 families: B takes `advantage(cell index)` times A's makespan."""
+    runs = []
+    for index, (scenario, family) in enumerate((s, f) for s in "XYZ" for f in ("dj", "ghz", "grover", "qft")):
+        for seed in range(seeds):
+            for name, makespan in (("A", 10.0 + seed), ("B", (10.0 + seed) * advantage(index)), ("C", 99.0)):
+                row = _row(name, seed, makespan=makespan, fidelity=0.8, latency=0.1)
+                runs.append({**row, "scenario": scenario, "benchmark": family})
+    return _load(tmp_path, runs)
+
+
+def test_the_exact_signed_rank_test_matches_scipy_and_leaves_zeros_out():
+    from scipy import stats
+
+    values = np.random.default_rng(1).normal(0.3, 1, 10)
+    expected = stats.wilcoxon(values, method="exact").pvalue
+    assert cells.signed_rank_p(values) == pytest.approx(expected)
+    assert cells.signed_rank_p([*values, 0.0, 0.0]) == pytest.approx(expected)
+    assert cells.signed_rank_p(np.ones(12)) == pytest.approx(2 / 2**12)
+    assert cells.signed_rank_p(np.zeros(12)) == 1.0
+
+
+def test_a_pair_is_decided_by_the_cells_that_agree_not_by_the_number_of_seeds(tmp_path):
+    everywhere = cells.pair_table(_cell_rows(tmp_path, lambda cell: 1.1), [["A", "B"]], 0.05)
+    # the same advantage in half of the cells, reversed in the others: more seeds decide nothing
+    half = cells.pair_table(_cell_rows(tmp_path, lambda cell: 1.3 if cell % 2 else 0.8, 40), [["A", "B"]], 0.05)
+    everywhere, half = (next(r for r in t if r["metric"] == "makespan") for t in (everywhere, half))
+    assert (everywhere["better"], everywhere["cells_A_better"], everywhere["cells"]) == ("A", 12, 12)
+    assert everywhere["advantage"] == pytest.approx(np.log(1.1))
+    assert (half["better"], half["cells_A_better"], half["cells_B_better"]) == ("none", 6, 6)
+    assert half["design_effect"] > 30
+
+
+def test_the_design_effect_is_one_for_independent_workloads_and_the_cell_size_for_copies():
+    rng = np.random.default_rng(0)
+    independent = [cells.design_effect(list(rng.normal(size=(12, 30)))) for _ in range(300)]
+    assert np.mean(independent) == pytest.approx(1, abs=0.1)
+    copies = [np.full(30, value) for value in rng.normal(size=12)]
+    assert cells.design_effect(copies) == pytest.approx(30, rel=0.1)
+
+
+def test_cell_ranks_name_the_leader_and_whom_the_cells_separate_from_it(tmp_path):
+    table = cells.rank_table(_cell_rows(tmp_path, lambda cell: 1.1 if cell % 2 else 0.95), {"all": ["A", "B", "C"]}, 0.05)
+    makespan = {r["algorithm"]: r for r in table if r["metric"] == "makespan"}
+    assert makespan["C"]["rank"] == 3 and not makespan["C"]["top_group"]
+    assert makespan["A"]["top_group"] and makespan["B"]["top_group"]  # each wins half of the cells
+    assert makespan["A"]["low"] < makespan["A"]["rank"] < makespan["A"]["high"]

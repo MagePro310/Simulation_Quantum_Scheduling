@@ -88,20 +88,6 @@ def nemenyi_p(diff: float, se: float, k: int) -> float:
     return float(stats.studentized_range.sf(diff / se * math.sqrt(2), k, np.inf))
 
 
-def cliques(ranks: np.ndarray, cd: float) -> list[tuple[int, int]]:
-    """Maximal runs (i, j) of rank-sorted algorithms whose rank spread is below CD."""
-    order = np.argsort(ranks)
-    sorted_ranks = ranks[order]
-    spans = []
-    for i in range(len(order)):
-        j = i
-        while j + 1 < len(order) and sorted_ranks[j + 1] - sorted_ranks[i] < cd:
-            j += 1
-        if j > i and not any(a <= i and j <= b for a, b in spans):
-            spans.append((i, j))
-    return spans
-
-
 def holm(pvalues: list[float]) -> list[float]:
     m = len(pvalues)
     order = np.argsort(pvalues)
@@ -244,6 +230,37 @@ def pareto_front(points: dict[str, tuple[float, float]]) -> list[str]:
     return sorted(front, key=lambda n: points[n][0])
 
 
+def _spread_to_unit(values: np.ndarray) -> np.ndarray:
+    """Scale one block to [0, 1], 1 the best (highest); all 1 if the values do not differ."""
+    spread = np.ptp(values)
+    return (values - values.min()) / spread if spread > 0 else np.ones_like(values)
+
+
+def hypervolume_scores(makespan: np.ndarray, fidelity: np.ndarray) -> np.ndarray:
+    """Overall score in [0, 1] of each algorithm (column) in each block (row).
+
+    In a block, log makespan and fidelity are scaled so that the best run is 1 and the worst 0.
+    An algorithm then covers the rectangle between the worst corner (0, 0) and its own point;
+    its score is that area over the area the whole Pareto front covers (the hypervolume of
+    Zitzler & Thiele, 1999). A dominated algorithm never scores above one that dominates it.
+    A run without a real value (infinite, see build_metric_table) scores 0 and sets no scale.
+    """
+    scores = np.zeros(makespan.shape)
+    for block, (spans, fids) in enumerate(zip(makespan, fidelity, strict=True)):
+        ran = np.isfinite(spans) & np.isfinite(fids)
+        if not ran.any():
+            continue
+        speed, quality = _spread_to_unit(-np.log(spans[ran])), _spread_to_unit(fids[ran])
+        covered = reached = 0.0
+        for i in np.lexsort((-quality, -speed)):  # fastest first: each point adds what lies above the last ones
+            if quality[i] > reached:
+                covered += speed[i] * (quality[i] - reached)
+                reached = quality[i]
+        if covered > 0:
+            scores[block, ran] = speed * quality / covered
+    return scores
+
+
 def metric_means(rows: list[dict], metric: str) -> dict[str, float]:
     values: dict[str, list[float]] = defaultdict(list)
     for r in rows:
@@ -286,8 +303,11 @@ def _lookup(node, dotted: str):
 
 def _default_of(study: dict, dotted: str):
     """A setting's default: the study's defaults if they set it, else SimulationConfig's."""
+    from qsched.core.job import DEFAULT_SHOTS
     from qsched.core.simulation_config import SimulationConfig
 
+    if dotted == "workload.generator.shots":  # the matrix writes it as defaults.shots (matrix.py)
+        return study["defaults"].get("shots", DEFAULT_SHOTS)
     value = _lookup(study["defaults"], dotted)
     return value if value is not None else _lookup(SimulationConfig().to_dict(), dotted)
 

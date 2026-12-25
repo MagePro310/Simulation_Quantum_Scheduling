@@ -12,7 +12,7 @@ from enum import Enum
 
 from qiskit import QuantumCircuit
 
-from qsched.core.job import JobInfo, SchedulerJobInfo
+from qsched.core.job import DEFAULT_SHOTS, JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
 from qsched.log import get_logger
 from qsched.pipeline.schedule.cutting.cut_placement import CutBudgetExceeded, CutPlan
@@ -39,6 +39,7 @@ class CuttingSession:
 
     max_subexperiments: int | None = DEFAULT_MAX_SUBEXPERIMENTS
     cut_type: str = "gate"
+    cut_shots: str = "job"
     generation_seconds: float = 0.0
 
 
@@ -48,7 +49,7 @@ _ACTIVE_SESSION: ContextVar[CuttingSession | None] = ContextVar("qsched_cutting_
 class SchedulingCutterHelper:
     """Provides tools for cutting circuits and automatically updating parameters and constraints.
 
-    Settings (`max_subexperiments`, `cut_type`) and generation timing are normally scoped per run
+    Settings (`max_subexperiments`, `cut_type`, `cut_shots`) and generation timing are normally scoped per run
     via `with SchedulingCutterHelper.session(...):` (used by `SchedulePhase`), or passed explicitly
     as keyword arguments to methods. Outside a session, class-level defaults are used.
     """
@@ -67,9 +68,10 @@ class SchedulingCutterHelper:
         *,
         max_subexperiments: int | None = DEFAULT_MAX_SUBEXPERIMENTS,
         cut_type: str = "gate",
+        cut_shots: str = "job",
     ) -> Iterator[CuttingSession]:
         """Run cutting operations under an isolated, scoped configuration and timer."""
-        state = CuttingSession(max_subexperiments=max_subexperiments, cut_type=cut_type)
+        state = CuttingSession(max_subexperiments=max_subexperiments, cut_type=cut_type, cut_shots=cut_shots)
         token = _ACTIVE_SESSION.set(state)
         try:
             yield state
@@ -89,6 +91,19 @@ class SchedulingCutterHelper:
             return override
         active = _ACTIVE_SESSION.get()
         return active.cut_type if active is not None else cls.cut_type
+
+    @classmethod
+    def subexperiment_shots(cls, shots: int | None, overhead: float, num_subexperiments: int) -> int:
+        """Shots of each subexperiment of a cut job that asked for `shots` (scheduling.cut_shots).
+
+        'job': the same. 'gamma': x overhead / subexperiments (gamma/rho), rounded up, so that
+        the reconstructed expectation values have the uncut circuit's variance bound.
+        """
+        shots = shots or DEFAULT_SHOTS
+        active = _ACTIVE_SESSION.get()
+        if active is None or active.cut_shots == "job" or not overhead:
+            return shots
+        return max(shots, math.ceil(shots * overhead / num_subexperiments))
 
     @classmethod
     def _record_generation_time(cls, elapsed: float) -> None:
@@ -266,8 +281,11 @@ class SchedulingCutterHelper:
 
         return cls._wrap_children(s_job, children_jobs)
 
-    @staticmethod
-    def _wrap_children(s_job: SchedulerJobInfo, children_jobs: dict[str, JobInfo]) -> dict[str, SchedulerJobInfo]:
+    @classmethod
+    def _wrap_children(cls, s_job: SchedulerJobInfo, children_jobs: dict[str, JobInfo]) -> dict[str, SchedulerJobInfo]:
+        for child in children_jobs.values():
+            if child.subexperiments:
+                child.shots = cls.subexperiment_shots(child.shots, child.cutting_overhead, len(child.subexperiments))
         sub_sizes = [c.num_qubits for c in children_jobs.values()]
         logger.info(
             "  -> Generated %d subcircuits: %s qubits (overhead: %g)",

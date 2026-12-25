@@ -9,6 +9,8 @@
 # The predictions (`expect`, `composites`) are fixed and committed BEFORE suite `full` runs;
 # suite `check` runs on another seed, so they may be revised after looking at it. A change
 # made after seeing `full` is a post-hoc analysis: say so wherever it is reported.
+# Suite `costs` was designed after `full` had been read: `suite_cases.costs` is fixed and committed
+# before that suite runs, on what `full` had shown.
 # ====================================================================
 
 # The experiments, per suite of generate.yaml: a selection of its runs, written like a sweep. A
@@ -90,6 +92,60 @@ experiments:
       seeds: "1-30"
       vary:
         execution.queue_policy: [strict, backfill]
+
+  costs:
+    - name: composite             # E at the default costs, on the seeds of I and J: the reference
+      question: "Who ranks best when every job has 1024 shots and a batch has no fixed time?"
+      scenarios: [mixed, mixed_queue, mixed_cut]
+      benchmarks: [ghz, dj, qftentangled, grover]
+      seeds: "1-10"
+    # Expected: ShotwiseOnly, among the makespan leaders of `full`, leaves the top group, and
+    # SCIM_MILQ_Meta stays in it. The fidelity ranking moves less than the makespan ranking.
+    - name: composite_costs       # I
+      question: "Do the rankings survive unequal shot counts and 1.8 s per batch?"
+      scenarios: [mixed, mixed_queue, mixed_cut]
+      benchmarks: [ghz, dj, qftentangled, grover]
+      seeds: "1-10"
+      vary:
+        workload.generator.shots: [[256, 1024, 4096]]
+        execution.batch_overhead: [1.8]
+    # Expected: CutAndShoot still does not beat Vanilla in fidelity over the 12 cells (planned
+    # pair), and its makespan gets worse; if it does beat it, cutting by choice buys fidelity with time.
+    - name: composite_cut_shots   # J
+      question: "Does cutting by choice pay once a cut gets the shots its variance needs?"
+      scenarios: [mixed, mixed_queue, mixed_cut]
+      benchmarks: [ghz, dj, qftentangled, grover]
+      seeds: "1-10"
+      vary:
+        scheduling.cut_shots: [gamma]
+    - name: job_shots             # I
+      question: "Who loses, and who can use it, when jobs differ in shots?"
+      scenarios: [narrow, many_jobs]
+      benchmarks: [ghz]
+      seeds: "1-20"
+      vary:
+        workload.generator.shots: [1024, [256, 1024, 4096]]
+    - name: batch_overhead        # I
+      question: "Whom does a fixed time per batch charge most?"
+      scenarios: [narrow, many_jobs]
+      benchmarks: [ghz]
+      seeds: "1-20"
+      vary:
+        execution.batch_overhead: [0.0, 1.8]
+    - name: cut_shots             # J
+      question: "What do gamma times the shots cost, and give back, when every job must be cut?"
+      scenarios: [oversized]
+      benchmarks: [ghz, dj]
+      seeds: "1-20"
+      vary:
+        scheduling.cut_shots: [job, gamma]
+    - name: cut_shots_by_choice   # J
+      question: "The same for the algorithms that cut jobs that fit"
+      scenarios: [base]
+      benchmarks: [ghz, vqe_real_amp]
+      seeds: "1-20"
+      vary:
+        scheduling.cut_shots: [job, gamma]
 
 # Algorithm groups: summarize.py ranks each group and all together.
 # ours: this repository's own heuristics. baseline_policies: the simple policies the papers
@@ -182,8 +238,8 @@ composites:
 #   direction  better | worse | same
 #   through    the mechanism that must change too: {variable: up | down | same}
 #              (variables: experiments/analysis/mechanisms.py)
-# A case that only changes a setting compares each algorithm with itself; the others compare
-# how far it is from RoundRobin on the same workload.
+# A case that only changes a setting compares each algorithm with itself; the others, and those
+# with `relative: true`, compare how far it is from RoundRobin on the same workload.
 # --------------------------------------------------------------------
 cases:
   # A. Widths
@@ -422,3 +478,103 @@ cases:
     question: "The same against gate cuts in halves"
     expect:
       - {who: [all], metric: makespan, direction: better, through: {cutting_overhead: down}}
+
+# --------------------------------------------------------------------
+# The cases of a suite that has its own, instead of `cases` and `composites`: its predictions are
+# corrected for multiple tests among themselves, and those of `full` keep their verdicts.
+# --------------------------------------------------------------------
+suite_cases:
+  costs:
+    # The references: cases of A and C, their predictions tested in `full`
+    - {name: narrow, scenario: narrow, benchmark: ghz, question: "Reference: 2-3 qubits, two jobs share a machine"}
+    - {name: many_jobs, scenario: many_jobs, benchmark: ghz, question: "Reference: 24 jobs, long queues"}
+    - {name: base, scenario: base, benchmark: ghz, question: "Reference: every job fits, a cut costs one CNOT"}
+    - {name: circuit_chain, scenario: base, benchmark: vqe_real_amp, question: "Reference: every job fits, a cut costs up to three CNOTs"}
+    - {name: oversized, scenario: oversized, benchmark: ghz, question: "Reference: every job is cut, one CNOT"}
+    - {name: oversized_dj, scenario: oversized, benchmark: dj, question: "Reference: every job is cut, one or two CNOTs"}
+
+    # I. Both settings change the makespan of everyone, so algorithms are compared through RoundRobin.
+    # The overhead predictions check the model where an algorithm keeps its schedule: the new makespan
+    # then follows from the batches it had. What is open is who changes the schedule, and the ranking.
+    - name: narrow_job_shots
+      scenario: narrow
+      benchmark: ghz
+      reference: narrow
+      relative: true
+      factors: {workload.generator.shots: [256, 1024, 4096]}
+      question: "256, 1024 or 4096 shots a job: what is left of packing when partners differ in length?"
+      expect:
+        - {who: [pack], metric: makespan, direction: worse, through: {jobs_per_batch: down}}   # the longer partner goes on alone
+        - {who: [ShotwiseOnly], metric: makespan, direction: better, through: {load_imbalance: down}}   # equal shares on every machine, whatever the job
+    - name: many_jobs_job_shots   # packing: no prediction, few of 2-5 qubits share a machine and time-aware packers gain
+      scenario: many_jobs
+      benchmark: ghz
+      reference: many_jobs
+      relative: true
+      factors: {workload.generator.shots: [256, 1024, 4096]}
+      question: "The same with long queues: is estimating a job's time worth something now?"
+      expect:
+        - {who: [LPT, Greedy], metric: makespan, direction: better, through: {load_imbalance: down}}   # with equal shots, taking turns balances as well
+    - name: narrow_overhead
+      scenario: narrow
+      benchmark: ghz
+      reference: narrow
+      relative: true
+      factors: {execution.batch_overhead: 1.8}
+      question: "1.8 s per batch: does packing gain more?"
+      expect:
+        - {who: [pack], metric: makespan, direction: same, through: {busiest_batches: same}}   # fewer batches, each dearer by the same factor as RoundRobin's
+        - {who: [ShotwiseOnly], metric: makespan, direction: worse, through: {busiest_batches: same}}   # three batches of a third of the shots pay three times
+        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: better, through: {busiest_batches: same}}   # slower than RoundRobin, but the 6 subexperiments of a cut share one overhead
+    - name: many_jobs_overhead
+      scenario: many_jobs
+      benchmark: ghz
+      reference: many_jobs
+      relative: true
+      factors: {execution.batch_overhead: 1.8}
+      question: "The same with long queues"
+      expect:
+        - {who: [pack], metric: makespan, direction: same, through: {busiest_batches: same}}
+        - {who: [ShotwiseOnly], metric: makespan, direction: worse, through: {busiest_batches: same}}
+        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: better, through: {busiest_batches: same}}
+
+    # J. The makespan predictions check the model (gamma shots take gamma times as long); what
+    # the shots give back in fidelity is open
+    - name: base_gamma
+      scenario: base
+      benchmark: ghz
+      reference: base
+      factors: {scheduling.cut_shots: gamma}
+      question: "Cuts by choice of one CNOT, with 1.5 times the shots"
+      expect:
+        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {batch_shots: up}}
+        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: average_fidelity, direction: better, through: {batch_shots: up}}
+        - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {batch_shots: same}}   # they cut nothing
+    - name: chain_gamma
+      scenario: base
+      benchmark: vqe_real_amp
+      reference: circuit_chain
+      factors: {scheduling.cut_shots: gamma}
+      question: "Cuts by choice of up to three CNOTs, with up to 3.4 times the shots"
+      expect:
+        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {batch_shots: up}}
+        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: average_fidelity, direction: better, through: {batch_shots: up}}
+        - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {batch_shots: same}}
+    - name: oversized_gamma
+      scenario: oversized
+      benchmark: ghz
+      reference: oversized
+      factors: {scheduling.cut_shots: gamma}
+      question: "Every job must be cut: one CNOT, 1.5 times the shots"
+      expect:
+        - {who: [all], metric: makespan, direction: worse, through: {batch_shots: up}}
+        - {who: [all], metric: average_fidelity, direction: better, through: {batch_shots: up}}
+    - name: oversized_dj_gamma
+      scenario: oversized
+      benchmark: dj
+      reference: oversized_dj
+      factors: {scheduling.cut_shots: gamma}
+      question: "Every job must be cut: one or two CNOTs, 1.5 or 2.25 times the shots"
+      expect:
+        - {who: [all], metric: makespan, direction: worse, through: {batch_shots: up}}
+        - {who: [all], metric: average_fidelity, direction: better, through: {batch_shots: up}}

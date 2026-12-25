@@ -69,6 +69,7 @@ def run_pipeline(
         cutting_policy=config.scheduling.cutting_policy,
         max_subexperiments=config.scheduling.max_subexperiments,
         cut_type=config.scheduling.cut_type,
+        cut_shots=config.scheduling.cut_shots,
     )
     schedule = schedule_phase.execute(jobs, machines, capture)
 

@@ -6,7 +6,8 @@ are read from the runs, seed by seed:
 
 - A case that only changes a setting runs the same workloads as its reference, so an
   algorithm is compared with itself.
-- Otherwise the workloads differ (24 jobs take longer than 6 for everyone), so makespan and
+- Otherwise the workloads differ (24 jobs take longer than 6 for everyone), or the setting
+  changes everyone's value (`relative: true`, e.g. a fixed time per batch), so makespan and
   fidelity are first taken relative to RoundRobin on the same workload. RoundRobin reacts to no
   characteristic and always runs one job at a time.
 """
@@ -40,7 +41,7 @@ class Quantity(NamedTuple):
 
     label: str
     scale: Callable[[float], float]  # differences are taken on this scale
-    relative: bool  # to BLIND on the same workload, when the two cases' workloads differ
+    relative: bool  # to BLIND on the same workload, when the two cases' workloads differ or the case asks for it
     flat: float  # a mean change smaller than this is none
 
 
@@ -53,6 +54,8 @@ QUANTITIES = {
     "average_fidelity": Quantity("fidelity", _same, True, 0.002),
     "jobs_per_batch": Quantity("jobs per batch", _same, False, 0.05),
     "busiest_batches": Quantity("batches on the busiest machine", math.log, True, 0.05),
+    "load_imbalance": Quantity("busy time of the busiest machine over the mean", math.log, True, 0.05),
+    "batch_shots": Quantity("shots per batch", math.log, False, 0.01),
     "crosstalk_exposure": Quantity("crosstalk exposure", _same, False, 0.01),
     "best_machine_share": Quantity("share of the qubit time on the machine with the lowest error", _same, False, 0.01),
     "used_error": Quantity("error of the machines used", math.log, False, 0.01),
@@ -90,8 +93,8 @@ def cell_of(case: dict, index: Index, study: dict) -> Cell:
 
 
 @functools.cache
-def machine_error(backend_class: str) -> tuple[str, float]:
-    """(machine name, median two-qubit error + median readout error) of a fake backend."""
+def machine_errors(backend_class: str) -> tuple[str, float, float]:
+    """(machine name, median two-qubit error, median readout error) of a fake backend."""
     from qsched.backends import get_fake_backend
 
     backend = get_fake_backend(backend_class)
@@ -103,7 +106,13 @@ def machine_error(backend_class: str) -> tuple[str, float]:
             readout = errors
         elif getattr(target.operation_from_name(name), "num_qubits", 0) == 2:
             gates += [e for e in errors if e < 1]  # 1: the gate is marked as broken
-    return backend.name, statistics.median(gates) + statistics.median(readout)
+    return backend.name, statistics.median(gates), statistics.median(readout)
+
+
+def machine_error(backend_class: str) -> tuple[str, float]:
+    """(machine name, median two-qubit error + median readout error) of a fake backend."""
+    name, gate, readout = machine_errors(backend_class)
+    return name, gate + readout
 
 
 def mechanisms_of(row: dict, study: dict) -> dict[str, float]:
@@ -113,9 +122,11 @@ def mechanisms_of(row: dict, study: dict) -> dict[str, float]:
         return {}
     errors = dict(machine_error(m) for m in study["machine_sets"][row["machine_set"]])
     per_machine: dict[str, int] = defaultdict(int)
+    busy: dict[str, float] = defaultdict(float)
     qubit_time: dict[str, float] = defaultdict(float)
     for b in batches:
         per_machine[b["machine_name"]] += 1
+        busy[b["machine_name"]] += b["end_time"] - b["start_time"]
         used = b.get("qubit_time")
         qubit_time[b["machine_name"]] += used if used is not None else b["logical_qubits"] * (b["end_time"] - b["start_time"])
     total = sum(qubit_time.values())
@@ -123,6 +134,8 @@ def mechanisms_of(row: dict, study: dict) -> dict[str, float]:
     return {
         "jobs_per_batch": sum(len(b["job_ids"]) for b in batches) / len(batches),
         "busiest_batches": max(per_machine.values()),
+        "load_imbalance": max(busy.values()) * len(errors) / sum(busy.values()),
+        "batch_shots": sum(b["shots"] for b in batches) / len(batches),
         "crosstalk_exposure": _float(row["crosstalk_exposure"]) or 0.0,
         "best_machine_share": qubit_time.get(min(errors, key=errors.__getitem__), 0.0) / total,
         "used_error": sum(errors[name] * t for name, t in qubit_time.items()) / total,
@@ -151,7 +164,7 @@ def value_of(row: dict | None, quantity: str, study: dict) -> float | None:
 def changes(case: dict, reference: dict, algorithm: str, quantity: str, index: Index, study: dict) -> dict[str, float]:
     """seed -> change of a quantity from the reference case to the case (see the module docstring)."""
     same_workload = all(case[k] == reference[k] for k in ("scenario", "benchmark"))
-    relative = QUANTITIES[quantity].relative and not same_workload
+    relative = QUANTITIES[quantity].relative and (case.get("relative", False) or not same_workload)
     cells = cell_of(case, index, study), cell_of(reference, index, study)
 
     def level(cell: Cell, seed: str) -> float | None:

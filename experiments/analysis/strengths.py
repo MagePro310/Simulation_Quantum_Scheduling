@@ -47,7 +47,7 @@ HEADLINE = ("makespan", "average_fidelity")  # the report and the heatmap
 LEADERS = 3  # algorithms named per case
 EXTREMES = 3  # strong and weak cases named per algorithm
 BEHAVIOUR_CASES = ("narrow", "large", "many_jobs", "oversized")  # where packing and cutting are possible
-RATIOS = ("makespan", "busiest_batches", "used_error", "gates_per_job", "cutting_overhead")
+RATIOS = ("makespan", "busiest_batches", "load_imbalance", "batch_shots", "used_error", "gates_per_job", "cutting_overhead")
 MIN_SHIFT = 2.0  # rank places against the reference case worth reporting for one algorithm
 
 

@@ -114,6 +114,12 @@ Chaudhary's notation: one group of circuits running together on one QPU.
   circuit) unless `execution.rep_delay` overrides it. Set it to 0 only to reproduce
   gate-time-only results. A joint cutting batch pays it for every shot of every
   subexperiment circuit.
+- `execution.batch_overhead` (default 0) is a fixed time added to every batch, once however
+  many joint circuits it runs. No qubit counts as used during it (`qubit_time`), and
+  `estimators.processing_time` includes it, so the algorithms that estimate times see it.
+- Jobs may differ in shots: `workload.generator.shots` takes a list, from which the seed
+  draws each job's count (a stream of its own, so the widths stay the same). A batch runs
+  the fewest shots any of its jobs still needs; the others go on in the machine's next batch.
 - Identical subexperiments are charged but not simulated again. Several QPD terms give a
   subcircuit the same circuit (a cut CNOT has 6 terms, 5 different circuits per side), so
   `batch_executor.py` compiles and simulates each different joint circuit once, with n x
@@ -162,6 +168,10 @@ comes from the algorithm's constraints, never from the engine overriding them.
 
 ### Cut jobs
 
+- `scheduling.cut_shots` sets the shots of each QPD subexperiment: `job` (default) the job's
+  own, `gamma` γ/ρ times as many (1.5 per cut CNOT, 2 per cut wire), which gives the
+  reconstruction the uncut circuit's variance bound. `SchedulingCutterHelper` applies it to
+  every cut, mandatory or by choice.
 - When the last subcircuit finishes, `ReconstructionHandler` adds a new result under the
   parent's name. A parent's `execution_time` is the merged busy time of its subcircuits.
 - `MetricsCalculator` counts only jobs with no parent, so a cut circuit counts once.
@@ -291,7 +301,7 @@ reconstruction handler, and reporter. To change one, subclass its default: `Layo
 | `run/collect.py` | writes the `runs.csv` of `analysis.yaml`'s experiments from the store, without simulating: one row per experiment that uses a run, with that experiment's coordinates; and `study.yaml`, which the analysis scripts read |
 | `run/run_one.py` | one run; draws the Gantt chart only with `--gantt` (`run_experiments.py --gantt`), so experiment runs never touch `results/charts/` |
 | `analysis/summarize.py` | means, 95% CIs, Friedman tests and average ranks overall and per group (`ranks.csv`, `group_ranks.csv`) |
-| `analysis/analyze.py` | Nemenyi CD diagrams, Wilcoxon + Holm on `planned_pairs`, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt from the store's `json/`; writes `analysis/` |
+| `analysis/analyze.py` | mean ranks with Nemenyi ±CD/2 bars, Wilcoxon + Holm on `planned_pairs`, Spearman, Pareto fronts, the overall makespan-fidelity ranking (hypervolume score), factor effects, scaling heatmaps, Gantt from the store's `json/`; writes `analysis/` |
 | `analysis/strengths.py` | the cases: ranks and mechanisms of each (`mechanisms.py`), the predictions tested, the composite scenarios against what the cases predict (`generalise.py`); writes `strengths/` |
 | `run/estimate_time.py` | failures of the `check` suite, hours the longer suites will take, and the gate `run_full.sh` puts before them |
 | `run/run_full.sh` | server run end to end: checks, tests, the suite with retries, collect, the analysis, archive; `SUITE` selects what to run |

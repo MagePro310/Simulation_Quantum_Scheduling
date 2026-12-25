@@ -5,13 +5,13 @@ from __future__ import annotations
 import itertools
 import json
 import math
+import textwrap
 from pathlib import Path
 
 import numpy as np
 from analysis_stats import (
     SCALING_METRICS,
     by_size,
-    cliques,
     compute_scaling_stats,
     group_of,
     metric_means,
@@ -34,6 +34,7 @@ LABELS = {
 }
 
 TEXT, TEXT_2, GRID, SURFACE = "#191919", "#666666", "#e5e5e5", "#ffffff"
+LEADER_LINE = "#a6a6a6"  # joins a far label to its point
 GROUP_STYLE = {
     "ours": ("#257de0", "o"),
     "offline_native": ("#f47230", "s"),
@@ -43,7 +44,18 @@ GROUP_STYLE = {
 OTHER_STYLE = ("#666666", "D")
 SEQUENTIAL = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 WHOLE_JOB, CUT_JOB = "#257de0", "#f47230"
+# decision times by kind of method; colours apart from GROUP_STYLE's, which mean the paper's groups
+METAHEURISTICS = {"SCIM_MILQ_Meta", "QCOEM", "Qonductor"}  # the other optimizers are exact
+FAMILY_STYLE = {
+    "exact optimizers": ("#6f4bd8", "o"),
+    "metaheuristics": ("#d1495b", "s"),
+    "learned": ("#0e8f8f", "^"),
+    "heuristics and policies": ("#b3b3b3", None),
+}
+LABELLED_HEURISTICS = {"Ravi", "Greedy", "FFD", "RoundRobin"}
 _OFFSETS = [(4, 3), (4, -9), (-4, 3), (-4, -9), (0, 6), (0, -12), (8, 9), (8, -15), (-8, 9), (-8, -15)]
+# farther places, joined to the point by a leader line, for a label that fits none of the near ones
+_FAR_OFFSETS = [(dx, dy) for dy in (16, -22, 28, -34, 40, -46) for dx in (14, -14, 32, -32)]
 
 
 def _fmt(value: float) -> str:
@@ -67,85 +79,94 @@ def _style_axes(ax, grid_axis: str = "both") -> None:
     ax.set_axisbelow(True)
 
 
-def _save(fig, stem: Path) -> None:
+def _save(fig, stem: Path, crop: str | None = "tight") -> None:
     import matplotlib.pyplot as plt
 
     stem.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(stem.with_suffix(".pdf"), bbox_inches="tight")
-    fig.savefig(stem.with_suffix(".png"), dpi=200, bbox_inches="tight")
+    fig.savefig(stem.with_suffix(".pdf"), bbox_inches=crop)
+    fig.savefig(stem.with_suffix(".png"), dpi=200, bbox_inches=crop)
     plt.close(fig)
 
 
-def draw_cd(names: list[str], ranks: np.ndarray, cd: float, title: str, path: Path) -> None:
+def draw_rank_intervals(records: list[dict], title: str, path: Path, groups_of: dict[str, str]) -> None:
+    """One row per algorithm, best on top: its mean rank over the cells with the 95% cluster-bootstrap
+    interval (cells.rank_table's records of one group and metric, best first).
+
+    A filled marker: the cells do not separate the algorithm from the leader. The test is paired, so
+    overlapping bars do not mean "no difference". The band is the leader's interval. Drawn at its
+    printed size (half a page wide).
+    """
     import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
 
-    k = len(names)
-    order = np.argsort(ranks)
-    spans = cliques(ranks, cd)
-    half = math.ceil(k / 2)
-    left, right = order[:half], order[half:][::-1]
-    clique_top = 0.25
-    rows_top = clique_top + 0.12 * max(len(spans), 1) + 0.25
-    row_step = 0.32
-    height_units = rows_top + row_step * max(len(left), len(right)) + 0.2
-    fig, ax = plt.subplots(figsize=(7.0, 0.45 + 0.42 * height_units))
-    ax.set_xlim(0, 1)
-    ax.set_ylim(height_units, -0.95)
-    ax.axis("off")
+    k = len(records)
+    present = [g for g in GROUP_STYLE if g in {groups_of.get(r["algorithm"]) for r in records}]
+    # margins in inches, the same in every figure, so that panels set side by side line up
+    width, left, right, bottom, top = 3.5, 1.08, 0.27, 0.38, 0.38 if len(present) > 1 else 0.22
+    height = bottom + top + 0.135 * k
+    fig, ax = plt.subplots(figsize=(width, height))
+    fig.subplots_adjust(left=left / width, right=1 - right / width, bottom=bottom / height, top=1 - top / height)
+    ax.axvspan(records[0]["low"], records[0]["high"], color=GRID, lw=0, zorder=0)
+    for y, record in enumerate(records):
+        color, marker = GROUP_STYLE.get(groups_of.get(record["algorithm"], ""), OTHER_STYLE)
+        ax.plot([record["low"], record["high"]], [y, y], color=color, lw=1.4, solid_capstyle="butt", zorder=2)
+        ax.plot(record["rank"], y, marker=marker, markersize=4.5, markeredgewidth=1.0, markeredgecolor=color,
+                color=color if record["top_group"] else SURFACE, zorder=3)
+        ax.annotate(f"{record['rank']:.1f}", (1, y), xycoords=("axes fraction", "data"), xytext=(3, 0),
+                    textcoords="offset points", ha="left", va="center", fontsize=6.5, color=TEXT_2)
+    _style_axes(ax, grid_axis="x")
+    ax.set_xlim(0.7, k + 0.3)
+    ax.set_xticks(range(1, k + 1) if k <= 12 else [1, *range(5, k + 1, 5)])
+    ax.set_ylim(k - 0.4, -0.6)
+    ax.set_yticks(range(k), [r["algorithm"] for r in records])
+    ax.tick_params(axis="y", length=0, labelsize=6.5)
+    ax.set_xlabel(f"Mean rank over {records[0]['cells']} cells, 95% bootstrap", fontsize=7, color=TEXT)
+    ax.set_title(title, fontsize=8, color=TEXT, loc="left", pad=15 if len(present) > 1 else 4)
+    handles = [
+        Line2D([], [], color=GROUP_STYLE[g][0], marker=GROUP_STYLE[g][1], lw=1.4, markersize=4.5,
+               markeredgecolor=SURFACE, label=g)
+        for g in present
+    ]
+    if len(present) > 1:
+        fig.legend(handles=handles, loc="lower right", bbox_to_anchor=(1, 1 - top / height), ncol=len(handles),
+                   frameon=False, fontsize=6, labelcolor=TEXT, handlelength=1.4, columnspacing=0.9,
+                   handletextpad=0.4, borderaxespad=0.1)
+    _save(fig, path, crop=None)
 
-    lo, hi = 0.24, 0.76
 
-    def x_of(rank: float) -> float:
-        return lo + (hi - lo) * (rank - 1) / max(k - 1, 1)
-
-    ax.plot([lo, hi], [0, 0], color=TEXT, lw=1)
-    for tick in range(1, k + 1):
-        ax.plot([x_of(tick)] * 2, [0, -0.08], color=TEXT, lw=1)
-        ax.text(x_of(tick), -0.14, str(tick), ha="center", va="bottom", fontsize=7, color=TEXT_2)
-    ax.plot([x_of(1), x_of(1 + cd)], [-0.62, -0.62], color=TEXT, lw=1.5)
-    for edge in (1, 1 + cd):
-        ax.plot([x_of(edge)] * 2, [-0.57, -0.67], color=TEXT, lw=1)
-    ax.text(x_of(1 + cd / 2), -0.7, f"CD = {cd:.2f}", ha="center", va="bottom", fontsize=7, color=TEXT)
-
-    for i, (a, b) in enumerate(spans):
-        y = clique_top + 0.12 * i
-        ax.plot([x_of(ranks[order[a]]) - 0.004, x_of(ranks[order[b]]) + 0.004], [y, y],
-                color=TEXT, lw=2.2, solid_capstyle="round")
-
-    for side, members in (("left", left), ("right", right)):
-        for i, index in enumerate(members):
-            y = rows_top + row_step * i
-            x = x_of(ranks[index])
-            end = lo - 0.02 if side == "left" else hi + 0.02
-            ax.plot([x, x, end], [0, y, y], color=TEXT_2, lw=0.8)
-            label = f"{names[index]}  {ranks[index]:.2f}" if side == "left" else f"{ranks[index]:.2f}  {names[index]}"
-            ax.text(
-                end - 0.01 if side == "left" else end + 0.01,
-                y,
-                label,
-                ha="right" if side == "left" else "left",
-                va="center",
-                fontsize=7.5,
-                color=TEXT,
-            )
-    ax.set_title(title, fontsize=8.5, color=TEXT, loc="left")
-    _save(fig, path)
+def _gap(box, point) -> float:
+    """Distance in display units from a point to a box, 0 inside it."""
+    dx = max(box.x0 - point[0], 0.0, point[0] - box.x1)
+    dy = max(box.y0 - point[1], 0.0, point[1] - box.y1)
+    return math.hypot(dx, dy)
 
 
 def _place_labels(ax, labels: list[tuple[str, float, float, str]]) -> None:
-    """Direct labels next to their points, each at the first non-overlapping offset."""
+    """Direct labels next to their points. Each goes to the first offset that overlaps no point
+    or label and stays inside the axes; a near label must also lie closer to its own point than
+    to any other, and a far one gets a leader line."""
+    from matplotlib.text import Text
+
     fig = ax.figure
     fig.canvas.draw()
     renderer = fig.canvas.get_renderer()
+    frame = ax.get_window_extent(renderer)
     points = [ax.transData.transform((x, y)) for _, x, y, _ in labels]
     taken = [(px - 4, py - 4, px + 4, py + 4) for px, py in points]
+    leader = {"arrowstyle": "-", "color": LEADER_LINE, "lw": 0.5, "shrinkA": 0, "shrinkB": 3}
 
-    def overlaps(box) -> bool:
-        return any(box.x0 < b[2] and box.x1 > b[0] and box.y0 < b[3] and box.y1 > b[1] for b in taken)
+    def free(box, own: int, near: bool) -> bool:
+        inside = frame.x0 <= box.x0 and box.x1 <= frame.x1 and frame.y0 <= box.y0 and box.y1 <= frame.y1
+        clear = not any(box.x0 < b[2] and box.x1 > b[0] and box.y0 < b[3] and box.y1 > b[1] for b in taken)
+        # without a leader line, the label must read as its own point's
+        own_nearest = not near or all(_gap(box, p) >= _gap(box, points[own]) for p in points)
+        return inside and clear and own_nearest
 
-    for (name, x, y, color), _ in sorted(zip(labels, points, strict=False), key=lambda item: -item[1][1]):
+    for index in sorted(range(len(labels)), key=lambda i: -points[i][1]):
+        name, x, y, color = labels[index]
         text = None
-        for dx, dy in _OFFSETS:
+        for k, (dx, dy) in enumerate(_OFFSETS + _FAR_OFFSETS):
+            near = k < len(_OFFSETS)
             if text is not None:
                 text.remove()
             text = ax.annotate(
@@ -157,14 +178,19 @@ def _place_labels(ax, labels: list[tuple[str, float, float, str]]) -> None:
                 color=color,
                 zorder=4,
                 ha="left" if dx >= 0 else "right",
+                va="baseline" if near else "center",
+                arrowprops=None if near else leader,
             )
-            box = text.get_window_extent(renderer)
-            if not overlaps(box):
+            text.update_positions(renderer)
+            box = Text.get_window_extent(text, renderer)  # the text alone, without the leader
+            if free(box, index, near):
                 break
         taken.append((box.x0, box.y0, box.x1, box.y1))
 
 
-def _scatter(ax, points, groups_of, label_all: bool, pending_labels: dict) -> list[str]:
+def _scatter(ax, points, groups_of, pending_labels: dict) -> list[str]:
+    """Algorithms as points, those on the Pareto front (joined by a dashed line) in full colour.
+    Only the front gets a name."""
     front = pareto_front(points)
     fx, fy = zip(*(points[n] for n in front), strict=False)
     ax.step(fx, fy, where="post", color=TEXT_2, lw=1, ls="--", zorder=1)
@@ -179,14 +205,14 @@ def _scatter(ax, points, groups_of, label_all: bool, pending_labels: dict) -> li
             edgecolor=SURFACE,
             linewidth=1.2,
             zorder=3,
-            alpha=1 if name in front else 0.75,
+            alpha=1 if name in front else 0.5,
         )
     _style_axes(ax)
     ax.margins(x=0.08, y=0.08)
     pending_labels[ax] = [
         (name, x, y, TEXT if name in front else TEXT_2)
         for name, (x, y) in points.items()
-        if label_all or name in front
+        if name in front
     ]
     return front
 
@@ -218,16 +244,7 @@ def run_pareto(rows: list[dict], groups: dict[str, list[str]], out: Path) -> lis
     records = []
     overall = normalised_points(rows)
     if len(overall) >= 2:
-        pending: dict = {}
-        fig, ax = plt.subplots(figsize=(6.4, 4.6))
-        front = _scatter(ax, overall, groups_of, label_all=True, pending_labels=pending)
-        ax.set_xlabel("Makespan / best makespan of the workload (geometric mean)", fontsize=8, color=TEXT)
-        ax.set_ylabel("Fidelity / best fidelity of the workload (mean)", fontsize=8, color=TEXT)
-        _group_legend(fig, list(groups))
-        fig.subplots_adjust(top=0.9)
-        for labeled_ax, labels in pending.items():
-            _place_labels(labeled_ax, labels)
-        _save(fig, out / "pareto_overall")
+        front = pareto_front(overall)
         for name, (x, y) in overall.items():
             records.append({
                 "scenario": "all",
@@ -256,7 +273,7 @@ def run_pareto(rows: list[dict], groups: dict[str, list[str]], out: Path) -> lis
         if len(points) < 2:
             ax.axis("off")
             continue
-        front = _scatter(ax, points, groups_of, label_all=False, pending_labels=pending)
+        front = _scatter(ax, points, groups_of, pending_labels=pending)
         ax.set_title(f"{scenario} · {benchmark}", fontsize=8, color=TEXT, loc="left")
         if i == len(scenarios) - 1:
             ax.set_xlabel(LABELS["makespan"], fontsize=7.5, color=TEXT)
@@ -280,9 +297,12 @@ def run_pareto(rows: list[dict], groups: dict[str, list[str]], out: Path) -> lis
     return records
 
 
-SENSITIVITY_METRICS = ["makespan", "average_fidelity", "crosstalk_exposure", "schedule_latency"]
+# Panel titles. schedule_latency is left out: every vary experiment runs several runs at once,
+# and runs that share the CPU are not comparable (the latency suite, run one at a time, is a grid)
+SENSITIVITY_METRICS = {"makespan": "Makespan", "average_fidelity": "Fidelity", "crosstalk_exposure": "Crosstalk"}
 # Diverging: blue = better than the default setting, red = worse, gray = no change
 DIVERGING = ["#1757ac", "#6aabf1", "#efefef", "#eb6263", "#b8282a"]
+MIN_SCALE = 0.01  # a panel's colour scale reaches at least this relative change
 
 
 def _setting_label(setting: str) -> str:
@@ -290,12 +310,47 @@ def _setting_label(setting: str) -> str:
     return ", ".join(f"{k.split('.')[-1]}={v}" for k, v in json.loads(setting).items())
 
 
+def _setting_axis(settings: list[str]) -> tuple[list[str], str]:
+    """Column labels of a vary experiment's settings and their axis title, joined by '/' when the
+    experiment varies several parameters: ['gate/half', 'wire/greedy'], 'cut_type/cutting_policy'."""
+    parsed = [json.loads(s) for s in settings]
+    keys = list(parsed[0])
+    ticks = ["/".join(f"{p[k]:g}" if isinstance(p[k], float) else str(p[k]) for k in keys) for p in parsed]
+    return ticks, "/".join(k.split(".")[-1] for k in keys)
+
+
+def _sensitivity_panel(ax, change: np.ndarray, better: np.ndarray, cmap, ticks: list[str], rotation: int) -> None:
+    """One metric: cells coloured by improvement (blue better, red worse), labelled with the change in percent."""
+    from matplotlib.colors import TwoSlopeNorm
+
+    bound = float(np.nanmax(np.abs(better))) if np.isfinite(better).any() else 0.0
+    # the scale reaches at least 1%, so a panel of changes like 0.01% stays pale
+    bound = max(bound, MIN_SCALE)
+    norm = TwoSlopeNorm(0.0, -bound, bound)
+    # red for worse, blue for better: the colormap runs blue -> red, so negate
+    ax.imshow(np.ma.masked_invalid(-better), cmap=cmap, norm=norm, aspect="auto")
+    for (i, j), v in np.ndenumerate(change):
+        if np.isfinite(v):
+            strong = abs(norm(-better[i, j]) - 0.5) > 0.32
+            ax.text(j, i, f"{100 * v:+.0f}" if abs(v) >= 1 else f"{100 * v:+.1f}", ha="center", va="center",
+                    fontsize=5.2, color=SURFACE if strong else TEXT)
+    ax.set_xticks(range(len(ticks)), ticks, fontsize=6, color=TEXT, rotation=rotation)
+    ax.tick_params(length=0)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.set_xticks(np.arange(-0.5, len(ticks)), minor=True)
+    ax.set_yticks(np.arange(-0.5, change.shape[0]), minor=True)
+    ax.grid(which="minor", color=SURFACE, linewidth=1.0)
+    ax.tick_params(which="minor", length=0)
+
+
 def draw_factor_sensitivity(records: list[dict], order: list[str], out: Path) -> list[str]:
     """One heatmap per vary experiment: algorithms x settings, one panel per metric, cell =
     pooled relative change against the default setting, coloured by better (blue) or worse
-    (red) and labelled with the signed change in percent."""
+    (red) and labelled with the signed change in percent. Sized to be printed at about its own
+    size, two side by side on a page."""
     import matplotlib.pyplot as plt
-    from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
+    from matplotlib.colors import LinearSegmentedColormap
 
     cmap = LinearSegmentedColormap.from_list("diverging", DIVERGING)
     written = []
@@ -307,12 +362,13 @@ def draw_factor_sensitivity(records: list[dict], order: list[str], out: Path) ->
         if not (settings and algorithms and metrics):
             continue
         lookup = {(r["setting"], r["metric"], r["algorithm"]): r for r in rows}
+        ticks, axis_title = _setting_axis(settings)
+        panel = max(0.5, 0.3 * len(settings))  # inches
+        # values wider than their column ('wire/greedy') stand upright
+        rotation = 90 if max(map(len, ticks)) * 3.3 > 72 * panel / len(settings) else 0
+        width = 1.1 + panel * len(metrics)
         fig, axes = plt.subplots(
-            1,
-            len(metrics),
-            squeeze=False,
-            sharey=True,
-            figsize=(1.4 + 0.75 * len(settings) * len(metrics), 0.8 + 0.22 * len(algorithms)),
+            1, len(metrics), squeeze=False, sharey=True, figsize=(width, 0.9 + 0.12 * len(algorithms))
         )
         for ax, metric in zip(axes[0], metrics, strict=False):
             change = np.full((len(algorithms), len(settings)), np.nan)
@@ -322,32 +378,13 @@ def draw_factor_sensitivity(records: list[dict], order: list[str], out: Path) ->
                     r = lookup.get((s, metric, a))
                     if r and np.isfinite(r["relative_change"]):
                         change[i, j], better[i, j] = r["relative_change"], r["improvement"]
-            bound = float(np.nanmax(np.abs(better))) if np.isfinite(better).any() else 0.0
-            norm = TwoSlopeNorm(0.0, -max(bound, 1e-9), max(bound, 1e-9))
-            # red for worse, blue for better: the colormap runs blue -> red, so negate
-            ax.imshow(np.ma.masked_invalid(-better), cmap=cmap, norm=norm, aspect="auto")
-            for (i, j), v in np.ndenumerate(change):
-                if np.isfinite(v):
-                    strong = abs(norm(-better[i, j]) - 0.5) > 0.32
-                    ax.text(j, i, f"{100 * v:+.1f}", ha="center", va="center", fontsize=5.6,
-                            color=SURFACE if strong else TEXT)
-            ax.set_xticks(range(len(settings)), [_setting_label(s).split("=")[-1] for s in settings],
-                          fontsize=7, color=TEXT)
-            ax.set_yticks(range(len(algorithms)), algorithms, fontsize=7, color=TEXT)
-            ax.set_xlabel(_setting_label(settings[0]).split("=")[0], fontsize=7, color=TEXT_2)
-            ax.set_title(LABELS[metric], fontsize=7.5, color=TEXT, loc="left")
-            ax.tick_params(length=0)
-            for spine in ax.spines.values():
-                spine.set_visible(False)
-            ax.set_xticks(np.arange(-0.5, len(settings)), minor=True)
-            ax.set_yticks(np.arange(-0.5, len(algorithms)), minor=True)
-            ax.grid(which="minor", color=SURFACE, linewidth=1.5)
-            ax.tick_params(which="minor", length=0)
+            _sensitivity_panel(ax, change, better, cmap, ticks, rotation)
+            ax.set_title(SENSITIVITY_METRICS[metric], fontsize=7, color=TEXT)
+        axes[0][0].set_yticks(range(len(algorithms)), algorithms, fontsize=6.5, color=TEXT)
+        axes[0][len(metrics) // 2].set_xlabel(axis_title, fontsize=6.5, color=TEXT_2)
         default = _setting_label(rows[0]["default"])
-        fig.suptitle(
-            f"{experiment}: change against {default}, % of the default mean (blue better, red worse)",
-            fontsize=8.5, color=TEXT, x=0.01, ha="left",
-        )
+        title = f"{experiment}: change against {default}, % of the default mean (blue better, red worse)"
+        fig.suptitle(textwrap.fill(title, int(width * 19)), fontsize=7, color=TEXT, x=0.01, ha="left")
         fig.tight_layout()
         stem = out / f"factor_sensitivity_{experiment}"
         _save(fig, stem)
@@ -365,6 +402,7 @@ def run_scaling(rows: list[dict], order: list[str], out: Path, figures: bool = T
 
     cmap = LinearSegmentedColormap.from_list("sequential", SEQUENTIAL)
     machine_sets = by_size(records)
+    machines = {r["machine_set"]: r["machines"] for r in records}
     sizes = sorted({r["num_jobs"] for r in records})
     algorithms = [a for a in order if any(r["algorithm"] == a for r in records)]
     lookup = {(r["machine_set"], r["num_jobs"], r["algorithm"]): r for r in records}
@@ -380,12 +418,13 @@ def run_scaling(rows: list[dict], order: list[str], out: Path, figures: bool = T
             if log and finite.max() > finite.min()
             else Normalize(finite.min(), finite.max())
         )
+        # printed at about its own size across a page
         fig, axes = plt.subplots(
             1,
             len(machine_sets),
             squeeze=False,
             sharey=True,
-            figsize=(1.0 + 0.55 * len(sizes) * len(machine_sets), 0.6 + 0.24 * len(algorithms)),
+            figsize=(1.1 + 0.3 * len(sizes) * len(machine_sets), 0.7 + 0.12 * len(algorithms)),
         )
         for ax, machine_set in zip(axes[0], machine_sets, strict=False):
             grid = np.array(
@@ -401,24 +440,91 @@ def run_scaling(rows: list[dict], order: list[str], out: Path, figures: bool = T
                         _fmt(v),
                         ha="center",
                         va="center",
-                        fontsize=5.8,
+                        fontsize=5.2,
                         color=SURFACE if norm(v) > 0.55 else TEXT,
                     )
-            ax.set_xticks(range(len(sizes)), [str(n) for n in sizes], fontsize=7, color=TEXT)
-            ax.set_yticks(range(len(algorithms)), algorithms, fontsize=7, color=TEXT)
-            ax.set_xlabel("jobs n", fontsize=7.5, color=TEXT)
-            ax.set_title(f"cluster {machine_set}", fontsize=8, color=TEXT, loc="left")
+            ax.set_xticks(range(len(sizes)), [str(n) for n in sizes], fontsize=6.5, color=TEXT)
+            ax.set_yticks(range(len(algorithms)), algorithms, fontsize=6.5, color=TEXT)
+            ax.set_xlabel("jobs n", fontsize=6.5, color=TEXT)
+            ax.set_title(f"{machines[machine_set]} machines ({machine_set})", fontsize=7, color=TEXT, loc="left")
             ax.tick_params(length=0)
             for spine in ax.spines.values():
                 spine.set_visible(False)
             ax.set_xticks(np.arange(-0.5, len(sizes)), minor=True)
             ax.set_yticks(np.arange(-0.5, len(algorithms)), minor=True)
-            ax.grid(which="minor", color=SURFACE, linewidth=1.5)
+            ax.grid(which="minor", color=SURFACE, linewidth=1.0)
             ax.tick_params(which="minor", length=0)
-        fig.suptitle(f"{LABELS[metric]}, median over seeds", fontsize=8.5, color=TEXT, x=0.01, ha="left")
+        fig.suptitle(f"{LABELS[metric]}, median over seeds", fontsize=7.5, color=TEXT, x=0.01, ha="left")
         fig.tight_layout()
         _save(fig, out / f"scaling_{metric}")
     return records, slopes
+
+
+def _family(algorithm: str) -> str:
+    """The key of FAMILY_STYLE for an algorithm, from the package that holds its module."""
+    from qsched.algorithms import ALGORITHM_MODULES
+
+    package = ALGORITHM_MODULES[algorithm].split(".")[-2]
+    if package == "optimizers":
+        return "metaheuristics" if algorithm in METAHEURISTICS else "exact optimizers"
+    return "learned" if package == "learned" else "heuristics and policies"
+
+
+def _spread(positions: list[float], gap: float) -> list[float]:
+    """The ascending positions, moved as little as needed to be at least `gap` apart."""
+    blocks: list[list[float]] = []  # each: the wanted places of the labels stacked at `gap`
+    for wanted in positions:
+        blocks.append([wanted])
+        while len(blocks) > 1 and _block_start(blocks[-2], gap) + gap * len(blocks[-2]) > _block_start(blocks[-1], gap):
+            blocks[-2:] = [blocks[-2] + blocks[-1]]
+    return [_block_start(block, gap) + gap * i for block in blocks for i in range(len(block))]
+
+
+def _block_start(block: list[float], gap: float) -> float:
+    return float(np.mean([wanted - gap * i for i, wanted in enumerate(block)]))
+
+
+def draw_decision_time(records: list[dict], order: list[str], out: Path) -> None:
+    """Median scheduling latency against the number of jobs, log-log, one line per algorithm.
+
+    `records` are run_scaling's, of one machine set and of runs made one at a time.
+    """
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+
+    lines = {a: sorted((r["num_jobs"], r["schedule_latency_median"]) for r in records if r["algorithm"] == a) for a in order}
+    lines = {a: points for a, points in lines.items() if points}
+    sizes = sorted({r["num_jobs"] for r in records})
+
+    fig, ax = plt.subplots(figsize=(3.5, 3.9))
+    for algorithm, points in lines.items():
+        family = _family(algorithm)
+        color, marker = FAMILY_STYLE[family]
+        ax.plot(*zip(*points, strict=True), color=color, marker=marker, markersize=3, linewidth=0.8 if marker is None else 1.3,
+                zorder=2 if marker is None else 3)
+    ax.set_xscale("log", base=2)
+    ax.set_yscale("log")
+    ax.set_xticks(sizes, [str(n) for n in sizes])
+    ax.set_xlabel("jobs n", fontsize=7, color=TEXT)
+    ax.set_ylabel(f"{LABELS['schedule_latency']}, median over seeds", fontsize=7, color=TEXT)
+    _style_axes(ax, "y")
+    ax.tick_params(labelsize=6.5)
+    ax.minorticks_off()
+
+    named = [a for a in lines if FAMILY_STYLE[_family(a)][1] or a in LABELLED_HEURISTICS]
+    named.sort(key=lambda a: lines[a][-1][1])
+    ends = [math.log10(lines[a][-1][1]) for a in named]
+    low, high = (math.log10(v) for v in ax.get_ylim())
+    for algorithm, end, place in zip(named, ends, _spread(ends, (high - low) * 0.031), strict=True):
+        ax.annotate(
+            algorithm, (sizes[-1], 10**end), xytext=(1.09, (place - low) / (high - low)), textcoords="axes fraction",
+            fontsize=6, color=TEXT, va="center", annotation_clip=False,
+            arrowprops={"arrowstyle": "-", "color": LEADER_LINE, "linewidth": 0.5, "shrinkA": 0, "shrinkB": 3, "relpos": (0, 0.5)},
+        )
+    handles = [Line2D([], [], color=c, marker=m, markersize=3.5, linewidth=1.3, label=f) for f, (c, m) in FAMILY_STYLE.items()]
+    fig.legend(handles=handles, loc="lower center", ncol=2, fontsize=6.5, frameon=False, labelcolor=TEXT)
+    fig.subplots_adjust(left=0.14, right=0.72, top=0.98, bottom=0.2)
+    _save(fig, out / "decision_time", crop=None)
 
 
 def _short(job_id: str) -> str:
