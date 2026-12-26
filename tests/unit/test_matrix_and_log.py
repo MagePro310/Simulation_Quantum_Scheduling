@@ -79,11 +79,11 @@ def test_banner_is_a_title_between_two_rules():
     assert banner("Step") == "\n" + "=" * 65 + "\n  Step\n" + "=" * 65
 
 
-def test_the_matrix_lists_32_registered_algorithms_once():
+def test_the_matrix_lists_28_registered_algorithms_once():
     from qsched.algorithms import ALGORITHM_MODULES
 
     algorithms = load_matrix()["algorithms"]
-    assert len(algorithms) == len(set(algorithms)) == 32
+    assert len(algorithms) == len(set(algorithms)) == 28
     assert set(algorithms) <= set(ALGORITHM_MODULES)
 
 
@@ -185,11 +185,9 @@ def test_the_scaling_grid_cuts_no_job_and_uses_one_kind_of_machine(matrix):
 
 
 def test_every_cluster_can_run_every_algorithm(matrix):
-    """The learned algorithms refuse machines (FidelityGNN) or cluster sizes (DRLQ) they were not
-    trained for, and a backend without `measure` fails every job."""
+    """FidelityGNN refuses machines it was not trained for, and a backend without `measure` fails every job."""
     trained = json.loads((CHECKPOINTS_DIR / "FidelityGNN" / "train_config.json").read_text(encoding="utf-8"))
     for name, machines in matrix["machine_sets"].items():
-        assert (CHECKPOINTS_DIR / "DRLQ" / f"machines_{len(machines)}" / "model.pt").exists(), name
         assert set(machines) <= set(trained["device_classes"]), name
         for machine in machines:
             assert "measure" in get_fake_backend(machine).target.operation_names, machine

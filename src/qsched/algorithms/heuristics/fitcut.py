@@ -20,6 +20,9 @@ arXiv:2405.04514; no code published). Three steps:
    larger-or-equal workers holding fewer than Min = Max - 1, then fewer than Max (MO).
 
 Choices where the paper leaves a value open or assumes a setting this benchmark lacks:
+- Batch: the paper's input is one large circuit. Here Alg. 1 places the pieces and the uncut
+  jobs of the whole batch, this repository's extension; if every job fits a machine there is
+  nothing to cut and only Alg. 1 is left.
 - Which circuits are cut. The paper cuts circuits larger than its workers. Here those
   arrive already cut by PreSchedule (gate cuts, the same input every algorithm gets);
   FitCut re-cuts each such parent with its own wire cuts and replaces those pieces.

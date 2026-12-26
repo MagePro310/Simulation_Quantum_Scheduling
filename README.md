@@ -2,7 +2,7 @@
 
 A discrete-event simulator for scheduling quantum circuits on clusters of IBM fake backends, with
 **multi-programming** (several circuits sharing one QPU) and **circuit cutting** (QPD via
-`qiskit-addon-cutting`). It is a research benchmark: 32 scheduling algorithms, from bin packing to
+`qiskit-addon-cutting`). It is a research benchmark: 28 scheduling algorithms, from bin packing to
 MILP, evolutionary search and reinforcement learning, run on identical workloads and are compared
 on makespan, waiting time, fidelity and utilisation.
 
@@ -76,7 +76,7 @@ used. Outputs go to `results/` (CSV, comparison report, Gantt charts), which is 
 
 The experiments live in [`experiments/`](experiments/README.md): each tests a hypothesis on how the
 system works, with its prediction written down before the runs. `smoke` checks the pipeline on a
-laptop; `check` (2 304 runs) and `full` (45 440) are for a compute server. Runs are computed once into
+laptop; `check` (2 016 runs) and `full` (39 760) are for a compute server. Runs are computed once into
 a shared store; the analysis then reads them from there.
 
 ```bash
@@ -86,7 +86,7 @@ python experiments/analysis/summarize.py experiments/results/smoke/runs.csv
 python experiments/analysis/analyze.py experiments/results/smoke/runs.csv
 ```
 
-The four learned algorithms (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR) load trained checkpoints from
+The two learned algorithms (FidelityGNN, SCIM_MILQ_RL) load trained checkpoints from
 [`checkpoints/`](checkpoints/); [`experiments/train/`](experiments/train/README.md) retrains them.
 
 ## Project structure
@@ -154,7 +154,7 @@ After that, [docs/architecture.md](docs/architecture.md) covers what the engine 
   and how to check that a change left results unchanged.
 - [docs/architecture.md](docs/architecture.md): the pipeline, the execution model, batch results
   and known pitfalls.
-- [docs/algorithms.md](docs/algorithms.md): the algorithm contract and what each of the 32
+- [docs/algorithms.md](docs/algorithms.md): the algorithm contract and what each of the 28
   algorithms implements.
 - [src/qsched/algorithms/README.md](src/qsched/algorithms/README.md): adding a new algorithm.
 - [experiments/README.md](experiments/README.md): running the experiment matrix.

@@ -1,10 +1,6 @@
 """Shared pieces of the training scripts in experiments/train/.
 
-- `build_envs`: one episode environment per workload seed, built in worker processes
-  (compiling every job for every machine is the slow part), returned in seed order.
 - `EnvPool`: a gym environment that starts each episode on a random one of them.
-- `rollout`: one deterministic pass of a placement policy, with the measures the
-  training logs report.
 - `write_metadata` / `CsvLog`: what a model directory records besides the weights
   (train_config.json, train_log.csv), so a checkpoint says how it was made.
 """
@@ -13,11 +9,9 @@ from __future__ import annotations
 
 import csv
 import json
-import multiprocessing
 import platform
 import time
 from collections.abc import Callable, Sequence
-from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, SupportsFloat
 
@@ -26,18 +20,6 @@ import numpy as np
 
 if TYPE_CHECKING:
     from stable_baselines3.common.callbacks import BaseCallback
-
-    from qsched.algorithms.learned.ml.placement_env import PlacementEnv
-
-
-def build_envs(make: Callable[[int], gym.Env], seeds: Sequence[int], workers: int = 0) -> list[gym.Env]:
-    """make(seed) for every seed; in `workers` spawned processes when > 0 (make must be a
-    picklable module-level function or partial). Spawned, not forked: the caller has often
-    imported torch already, and a forked worker can deadlock on a lock held by one of its threads."""
-    if workers <= 0:
-        return [make(seed) for seed in seeds]
-    with ProcessPoolExecutor(max_workers=workers, mp_context=multiprocessing.get_context("spawn")) as pool:
-        return list(pool.map(make, seeds, chunksize=1))
 
 
 class EnvPool(gym.Env):
@@ -76,61 +58,6 @@ class EnvPool(gym.Env):
         if masks is None:
             raise AttributeError(f"{type(self.active).__name__} has no action masks.")
         return masks()
-
-
-def rollout(env: PlacementEnv, act: Callable[[np.ndarray], int]) -> dict[str, float]:
-    """Place every task of a placement environment with `act` (deterministic), the way the
-    algorithms do (`placement_env.run_policy`: past max_attempts, the fallback QNode).
-
-    Returns the episode return, the makespan (latest QNode finish in the environment's
-    time model), the total completion time (sum of wait + execution, DRLQ's objective),
-    failed placements, forced tasks and, when the tasks carry per-QNode
-    fidelity estimates (QFOR), the mean fidelity of the chosen QNodes.
-    """
-    observation, _ = env.reset()
-    total, failures, forced = 0.0, 0, 0
-    if not env.tasks:
-        return {"return": 0.0, "makespan": 0.0, "completion": 0.0, "failures": 0, "forced": 0, "fidelity": float("nan")}
-    while env.current is not None:
-        task = env.current
-        action = int(act(observation))
-        if not env.valid(task, action):
-            if env.attempts[task] >= env.max_attempts:
-                action, forced = env.fallback(task), forced + 1
-            else:
-                failures += 1
-        observation, reward, *_ = env.step(action)
-        total += reward
-    fidelities = [env.tasks[t].data["fidelity"][m] for t, m, _, _ in env.placements if "fidelity" in env.tasks[t].data]
-    return {
-        "return": total, "makespan": max(env.free_at, default=0.0),
-        "completion": float(sum(wait + duration for _, _, wait, duration in env.placements)),
-        "failures": failures, "forced": forced,
-        "fidelity": float(np.mean(fidelities)) if fidelities else float("nan"),
-    }
-
-
-def greedy_act(env: PlacementEnv) -> Callable[[np.ndarray], int]:
-    """The fitting QNode that frees up first (DRLQ's Greedy baseline)."""
-
-    def act(observation: np.ndarray) -> int:
-        task = env.current
-        assert task is not None  # a policy is only asked while a task waits
-        return env.fallback(task)
-
-    return act
-
-
-def evaluate(
-    envs: Sequence[PlacementEnv], make_act: Callable[[PlacementEnv], Callable[[np.ndarray], int]]
-) -> dict[str, float]:
-    """Mean of each rollout measure over the environments."""
-    results = [rollout(env, make_act(env)) for env in envs]
-    means = {}
-    for key in results[0]:
-        values = [r[key] for r in results if not np.isnan(r[key])]
-        means[key] = float(np.mean(values)) if values else float("nan")
-    return means
 
 
 def periodic_callback(every: int, report: Callable[[int], None]) -> BaseCallback:

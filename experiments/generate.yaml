@@ -23,7 +23,7 @@ algorithms: [
   FFD, FFD_v2, Adaptive_FFD, LPT,
   Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly,
   QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut,
-  Qonductor, QOS, Ravi, Appel, DRLQ, QFOR,
+  Qonductor, QOS,
 ]
 
 # Settings shared by every run where they differ from SimulationConfig's defaults
@@ -44,7 +44,7 @@ limits:
   max_batch_qubits: 18
 
 # Machine clusters (IBM fake backends, calibration snapshots of real devices). A new backend
-# needs a FidelityGNN trained for it, a new cluster size a DRLQ network (tests check both).
+# needs a FidelityGNN trained for it (a test checks it).
 machine_sets:
   # A-C: one representative per kind of machine, completed by others of the same kind
   medium5:        [FakeVigoV2, FakeValenciaV2, FakeOurenseV2]     # 5 qubits, medium error
@@ -106,17 +106,17 @@ benchmarks:
 # --------------------------------------------------------------------
 suites:
 
-  smoke:   # pipeline check on a laptop: 64 runs, about 1 minute with 4 workers
+  smoke:   # pipeline check on a laptop: 56 runs, about 1 minute with 4 workers
     - name: smoke
       scenarios: [base]
       benchmarks: [ghz]
       seeds: [1001, 1002]
 
-  check:   # every cell of `full` once, on a seed `full` does not use: 2304 runs. Finds failures,
+  check:   # every cell of `full` once, on a seed `full` does not use: 2016 runs. Finds failures,
     extends: full   # measures the time, and shows whether each condition acts as intended
     seeds: [1001]
 
-  latency:   # decision time, for D: 800 runs, one at a time in a store of their own (run_full.sh),
+  latency:   # decision time, for D: 700 runs, one at a time in a store of their own (run_full.sh),
     - name: latency    # since runs that share the CPU are not comparable
       grid:
         num_jobs: [4, 8, 16, 32, 64]
@@ -125,23 +125,23 @@ suites:
       benchmarks: [ghz]
       seeds: "1-5"
 
-  full:    # the results: 45440 runs
+  full:    # the results: 39760 runs
 
     # A. One mechanism at a time. A batch takes shots x (circuit + 250 us reset), and a shallow
     # circuit takes about 10 us, so the makespan counts batches: packing pays only where jobs
     # fit together, and costs fidelity; choosing machines pays only where they differ.
-    - name: mechanisms            # 7040 runs
+    - name: mechanisms            # 6160 runs
       scenarios: [base, narrow, wide, oversized, few_jobs, many_jobs, uneven_quality, uneven_sizes, large, large_good, uneven_speed]
       benchmarks: [ghz]
       seeds: "1-20"
-    - name: circuits              # 2560 runs: the circuit is the characteristic that changes
+    - name: circuits              # 2240 runs: the circuit is the characteristic that changes
       scenarios: [base]
       benchmarks: [vqe_real_amp, qpeexact, randomcircuit, grover]
       seeds: "1-20"
 
     # B. The crosstalk factor kappa, the model's one assumed parameter, multiplies the error of
     # gates that run side by side: it can only hurt algorithms that share a machine.
-    - name: crosstalk             # 3840 runs; the default, 2, is in `mechanisms`
+    - name: crosstalk             # 3360 runs; the default, 2, is in `mechanisms`
       scenarios: [narrow, large]
       benchmarks: [ghz]
       seeds: "1-20"
@@ -150,13 +150,13 @@ suites:
 
     # C. Engine policies act only where their condition holds: backfill where jobs wait and the
     # algorithm leaves the batches to the engine, the cut sizes and type where jobs must be cut.
-    - name: backfill              # 640 runs; strict is in `mechanisms`
+    - name: backfill              # 560 runs; strict is in `mechanisms`
       scenarios: [many_jobs]
       benchmarks: [ghz]
       seeds: "1-20"
       vary:
         execution.queue_policy: [backfill]
-    - name: cutting               # 5120 runs, 640 of them (ghz, greedy, gate) in `mechanisms`
+    - name: cutting               # 4480 runs, 560 of them (ghz, greedy, gate) in `mechanisms`
       scenarios: [oversized]
       benchmarks: [ghz, dj]       # a chain, cut by one gate anywhere, and a star
       seeds: "1-20"
@@ -167,7 +167,7 @@ suites:
     # D. Scheduling is strongly NP-hard: the optimisers' decision time grows faster than the
     # heuristics', while the makespans get closer as jobs per machine grow (Graham). Machines of
     # one kind and no cuts, so that only the scale changes.
-    - name: scaling               # 6400 runs
+    - name: scaling               # 5600 runs
       grid:
         num_jobs: [4, 8, 16, 32, 64]
         machines: [medium5_x2, medium5, medium5_x4, medium5_x6]
@@ -177,14 +177,14 @@ suites:
 
     # E. The mechanisms together, shallow to very deep circuits: the rankings, and whether A-C
     # predict them.
-    - name: composite             # 11520 runs
+    - name: composite             # 10080 runs
       scenarios: [mixed, mixed_queue, mixed_cut]
       benchmarks: [ghz, dj, qftentangled, grover]
       seeds: "1-30"
 
     # F. A budget of 4 cut CNOTs instead of 3. grover only: no algorithm's cuts of the other
     # families change on these machines.
-    - name: cut_budget            # 640 runs
+    - name: cut_budget            # 560 runs
       scenarios: [mixed]
       benchmarks: [grover]
       seeds: "1-20"
@@ -193,7 +193,7 @@ suites:
 
     # G. The transpiler level changes deep circuits (a fifth fewer gates at level 3) and not
     # shallow ones. Level 2 gives level 3's gate counts, so it is left out.
-    - name: transpiler            # 2560 runs; the default, 1, is in `composite`
+    - name: transpiler            # 2240 runs; the default, 1, is in `composite`
       scenarios: [mixed]
       benchmarks: [ghz, grover]
       seeds: "1-20"
@@ -201,25 +201,61 @@ suites:
         execution.optimization_level: [0, 3]
 
     # H. B and C again where the mechanisms act together.
-    - name: crosstalk_mixed       # 3840 runs
+    - name: crosstalk_mixed       # 3360 runs
       scenarios: [mixed]
       benchmarks: [ghz, dj]
       seeds: "1-30"
       vary:
         execution.crosstalk_factor: [1.0, 5.0]
-    - name: backfill_mixed        # 1920 runs
+    - name: backfill_mixed        # 1680 runs
       scenarios: [mixed_queue]
       benchmarks: [ghz, dj]
       seeds: "1-30"
       vary:
         execution.queue_policy: [backfill]
 
+  # What choosing the qubits is worth to the four algorithms that do it: each with its placement
+  # and with Qiskit's, all else equal. 3880 runs, 1600 of them in `full` (placement on, level 1).
+  # At level 1 Qiskit gives a circuit that needs no SWAP the first qubits, whatever their noise;
+  # at level 3 it looks for the least noisy ones itself. Added after `full` had been read.
+  placement:
+    - name: placement
+      algorithms: [NoTaDS, QOS, ResourceAware, QuCloudPlus]
+      scenarios: [narrow, large]   # 2-3 qubit jobs: on machines with one choice in four, and one in many
+      benchmarks: [ghz]
+      seeds: "1-20"
+      vary:
+        execution.optimization_level: [1, 3]
+        scheduling.algorithm_params:
+          - {FidelityGNN: {predictor: gnn}}   # the default: placement on
+          - {FidelityGNN: {predictor: gnn}, NoTaDS: {qubit_placement: false}, QOS: {qubit_placement: false},
+             ResourceAware: {qubit_placement: false}, QuCloudPlus: {qubit_placement: false}}
+    - name: placement_composite   # the same on `full`'s E, the workloads the ranking comes from: 2880 runs, 1440 in `full`
+      algorithms: [NoTaDS, QOS, ResourceAware, QuCloudPlus]
+      scenarios: [mixed, mixed_queue, mixed_cut]
+      benchmarks: [ghz, dj, qftentangled, grover]
+      seeds: "1-30"
+      vary:
+        scheduling.algorithm_params:
+          - {FidelityGNN: {predictor: gnn}}
+          - {FidelityGNN: {predictor: gnn}, NoTaDS: {qubit_placement: false}, QOS: {qubit_placement: false},
+             ResourceAware: {qubit_placement: false}, QuCloudPlus: {qubit_placement: false}}
+    - name: placement_regions     # another choice where ResourceAware's paper names none: 360 new runs
+      algorithms: [ResourceAware]
+      scenarios: [mixed, mixed_queue, mixed_cut]
+      benchmarks: [ghz, dj, qftentangled, grover]
+      seeds: "1-30"
+      vary:
+        scheduling.algorithm_params:
+          - {FidelityGNN: {predictor: gnn}}   # the least noisy free region
+          - {FidelityGNN: {predictor: gnn}, ResourceAware: {region_choice: room}}   # the one that leaves the most room
+
   costs_check:   # every cell of `costs` once, on a seed neither it nor `full` uses
     extends: costs
     seeds: [1001]
 
-  # What a batch and a cut cost: 20480 runs. The 7680 at the default settings are runs of `full`,
-  # so 12800 are new when both use one store. Added after `full` had been read: the predictions
+  # What a batch and a cut cost: 17920 runs. The 6720 at the default settings are runs of `full`,
+  # so 11200 are new when both use one store. Added after `full` had been read: the predictions
   # are fixed before these runs, but not without knowing the results of `full`.
   costs:
 
@@ -228,13 +264,13 @@ suites:
     # ends with its shortest job, and balancing batches no longer balances time. A fixed time per
     # batch breaks the second: it charges whoever makes more and shorter batches of the same work.
     # 1.8 s is what QGroup's paper measured for a change of workload on IBM Kyoto and Osaka.
-    - name: job_shots             # 2560 runs, 1280 new
+    - name: job_shots             # 2240 runs, 1120 new
       scenarios: [narrow, many_jobs]
       benchmarks: [ghz]
       seeds: "1-20"
       vary:
         workload.generator.shots: [1024, [256, 1024, 4096]]
-    - name: batch_overhead        # 2560 runs, 1280 new
+    - name: batch_overhead        # 2240 runs, 1120 new
       scenarios: [narrow, many_jobs]
       benchmarks: [ghz]
       seeds: "1-20"
@@ -244,13 +280,13 @@ suites:
     # J. A-H run each subexperiment of a cut job with the job's own shots, which leaves the
     # reconstruction up to gamma/rho times the variance of the uncut circuit (1.5 per cut CNOT).
     # `gamma` runs that many times the shots: the fair price of a cut, in time and in fidelity.
-    - name: cut_shots             # 2560 runs, 1280 new: every job is cut
+    - name: cut_shots             # 2240 runs, 1120 new: every job is cut
       scenarios: [oversized]
       benchmarks: [ghz, dj]
       seeds: "1-20"
       vary:
         scheduling.cut_shots: [job, gamma]
-    - name: cut_shots_by_choice   # 2560 runs, 1280 new: no job needs a cut; one CNOT or three
+    - name: cut_shots_by_choice   # 2240 runs, 1120 new: no job needs a cut; one CNOT or three
       scenarios: [base]
       benchmarks: [ghz, vqe_real_amp]
       seeds: "1-20"
@@ -258,18 +294,18 @@ suites:
         scheduling.cut_shots: [job, gamma]
 
     # I and J on E's workloads: I's two changes together, as on a real machine, and J's
-    - name: composite             # 3840 runs, all in `full`: the reference
+    - name: composite             # 3360 runs, all in `full`: the reference
       scenarios: [mixed, mixed_queue, mixed_cut]
       benchmarks: [ghz, dj, qftentangled, grover]
       seeds: "1-10"
-    - name: composite_costs       # 3840 runs
+    - name: composite_costs       # 3360 runs
       scenarios: [mixed, mixed_queue, mixed_cut]
       benchmarks: [ghz, dj, qftentangled, grover]
       seeds: "1-10"
       vary:
         workload.generator.shots: [[256, 1024, 4096]]
         execution.batch_overhead: [1.8]
-    - name: composite_cut_shots   # 3840 runs
+    - name: composite_cut_shots   # 3360 runs
       scenarios: [mixed, mixed_queue, mixed_cut]
       benchmarks: [ghz, dj, qftentangled, grover]
       seeds: "1-10"

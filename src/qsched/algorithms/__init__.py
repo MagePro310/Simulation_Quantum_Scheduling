@@ -34,14 +34,12 @@ ALGORITHM_MODULES: dict[str, str] = {
     "FDF": f"{_BASELINES}.reference_policies",
     "QuCloudPlus": f"{_BASELINES}.reference_policies",
     # heuristics
-    "Appel": f"{_HEURISTICS}.appel",
     "CutAndShoot": f"{_HEURISTICS}.cut_and_shoot",
     "CutOnly": f"{_HEURISTICS}.cut_and_shoot",
     "ShotwiseOnly": f"{_HEURISTICS}.cut_and_shoot",
     "Vanilla": f"{_HEURISTICS}.cut_and_shoot",
     "FitCut": f"{_HEURISTICS}.fitcut",
     "QOS": f"{_HEURISTICS}.qos",
-    "Ravi": f"{_HEURISTICS}.ravi",
     "ResourceAware": f"{_HEURISTICS}.resource_aware",
     # optimizers
     "MILQ": f"{_OPTIMIZERS}.milq",
@@ -52,8 +50,6 @@ ALGORITHM_MODULES: dict[str, str] = {
     "QuFlex": f"{_OPTIMIZERS}.quflex",
     "SCIM_MILQ_Meta": f"{_OPTIMIZERS}.scim_milq_meta",
     # learned
-    "DRLQ": f"{_LEARNED}.drlq",
     "FidelityGNN": f"{_LEARNED}.fidelity_gnn",
-    "QFOR": f"{_LEARNED}.qfor",
     "SCIM_MILQ_RL": f"{_LEARNED}.scim_milq_rl",
 }

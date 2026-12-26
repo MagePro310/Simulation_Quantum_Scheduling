@@ -37,8 +37,7 @@ TEXT, TEXT_2, GRID, SURFACE = "#191919", "#666666", "#e5e5e5", "#ffffff"
 LEADER_LINE = "#a6a6a6"  # joins a far label to its point
 GROUP_STYLE = {
     "ours": ("#257de0", "o"),
-    "offline_native": ("#f47230", "s"),
-    "online_adapted": ("#00b894", "^"),
+    "reimplemented": ("#f47230", "s"),
     "baseline_policies": ("#8c8c8c", "D"),
 }
 OTHER_STYLE = ("#666666", "D")
@@ -52,7 +51,7 @@ FAMILY_STYLE = {
     "learned": ("#0e8f8f", "^"),
     "heuristics and policies": ("#b3b3b3", None),
 }
-LABELLED_HEURISTICS = {"Ravi", "Greedy", "FFD", "RoundRobin"}
+LABELLED_HEURISTICS = {"Greedy", "FFD", "RoundRobin"}
 _OFFSETS = [(4, 3), (4, -9), (-4, 3), (-4, -9), (0, 6), (0, -12), (8, 9), (8, -15), (-8, 9), (-8, -15)]
 # farther places, joined to the point by a leader line, for a label that fits none of the near ones
 _FAR_OFFSETS = [(dx, dy) for dy in (16, -22, 28, -34, 40, -46) for dx in (14, -14, 32, -32)]

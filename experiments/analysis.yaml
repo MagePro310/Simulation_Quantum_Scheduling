@@ -149,21 +149,24 @@ experiments:
 
 # Algorithm groups: summarize.py ranks each group and all together.
 # ours: this repository's own heuristics. baseline_policies: the simple policies the papers
-# compare against (src/qsched/algorithms/baselines/reference_policies.py). offline_native: papers
-# that solve this problem, an offline batch on a heterogeneous cluster of independent QPUs
-# (D1 = T or W, D2 = C in tab:lit; a W paper schedules each window or round as such a batch).
-# online_adapted: online schedulers of the same cluster model, given the whole batch at t = 0.
+# compare against (src/qsched/algorithms/baselines/reference_policies.py). reimplemented: papers
+# that solve this problem, a batch on a heterogeneous cluster of independent QPUs (D1 = T or W,
+# D2 = C in the paper's tab:lit-problem; a W paper schedules each window or round as such a batch).
+# Cut&Shoot and FitCut spread the pieces of one circuit (D1 = 1): a whole batch is our extension.
+# Post-hoc (2026-12-25, after `full` had been read): Ravi, Appel, DRLQ and QFOR were removed, because
+# their papers place one job at a time as it arrives and never see a batch (D1 = O). Qonductor and QOS,
+# which look at several waiting jobs at once, moved here from the former group online_adapted.
+# The predictions below lost the removed algorithms from their `who` and nothing else.
 # Every algorithm of generate.yaml is in exactly one group (collect.py checks it).
 algorithm_groups:
   ours: [FFD, FFD_v2, Adaptive_FFD, LPT]
   baseline_policies: [Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly]
-  offline_native: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut]
-  online_adapted: [Qonductor, QOS, Ravi, Appel, DRLQ, QFOR]
+  reimplemented: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS]
 
 # Ranked like algorithm_groups, but may overlap them; members are group or algorithm names
 extra_groups:
-  ours_vs_offline: [ours, offline_native]   # this repository's heuristics against the papers
-                                            # that solve the same problem
+  ours_vs_reimplemented: [ours, reimplemented]   # this repository's heuristics against the papers
+                                                 # that solve the same problem
 
 # Wilcoxon signed-rank + Holm: each method against what it extends and against the
 # baselines its own paper compares with
@@ -192,20 +195,7 @@ planned_pairs:
   - [CutAndShoot, Vanilla]       # Cut&Shoot's baselines (TQE 2026): its own ablations
   - [CutAndShoot, CutOnly]
   - [CutAndShoot, ShotwiseOnly]
-  - [Qonductor, Greedy]   # Qonductor's baseline: FCFS
-  - [Ravi, BestFidelity]  # Ravi's baselines: Only-Fid, Only-WT
-  - [Ravi, Greedy]
-  - [Appel, SEF]          # Appel's baselines: highest raw fidelity, shortest queue, random
-  - [Appel, Greedy]
-  - [Appel, Random]
-  - [DRLQ, Greedy]        # DRLQ's baselines: Greedy, Round Robin, Random
-  - [DRLQ, RoundRobin]
-  - [DRLQ, Random]
-  - [QFOR, RoundRobin]    # QFOR's baselines: RR, SEF, FDF, First Available Node
-  - [QFOR, SEF]
-  - [QFOR, FDF]
-  - [QFOR, Greedy]
-  - [QFOR, DRLQ]          # same authors' placement loop, fidelity-aware reward
+  - [Qonductor, Greedy]   # Qonductor's baseline: FCFS (the paper does not say how it picks a machine)
 
 # The workload drawn in the Gantt figure
 gantt:
@@ -218,8 +208,8 @@ gantt:
 # jobs per batch and cutting overhead each one really has, to check this list.
 decisions:
   pack:    [FFD, Vanilla, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QOS, ParallelRoundRobin, QuCloudPlus]  # several jobs per machine
-  balance: [LPT, Greedy, RoundRobin, Random, QCOEM, DRLQ]                        # spread the load, one job at a time
-  select:  [BestFidelity, SEF, FDF, FidelityGNN, Ravi, Appel, Qonductor, QFOR]   # pick the machine by quality or speed
+  balance: [LPT, Greedy, RoundRobin, Random, QCOEM]                              # spread the load, one job at a time
+  select:  [BestFidelity, SEF, FDF, FidelityGNN, Qonductor]                      # pick the machine by quality or speed
   split:   [FFD_v2, Adaptive_FFD, CutAndShoot, CutOnly, ShotwiseOnly, NoTaDS, FitCut, ResourceAware]   # cut circuits or split shots by choice
 
 # The scenarios of E, and the cases whose mechanisms they combine: strengths.py predicts each
@@ -293,7 +283,7 @@ cases:
     reference: base
     question: "One good, one medium, one poor machine: what is avoiding the poor one worth?"
     expect:
-      - {who: [BestFidelity, SEF, FidelityGNN, Ravi, Qonductor], metric: average_fidelity, direction: better, through: {used_error: down}}
+      - {who: [BestFidelity, SEF, FidelityGNN, Qonductor], metric: average_fidelity, direction: better, through: {used_error: down}}
       - {who: [FDF], metric: average_fidelity, direction: worse, through: {used_error: up}}   # the fastest gates are the poor machine's
   - name: uneven_sizes
     scenario: uneven_sizes
@@ -323,7 +313,7 @@ cases:
     reference: large_good
     question: "One machine runs shots faster (100 instead of 250 us apart): who notices?"
     expect:   # only a time estimate that includes the delay between shots can tell (estimators.processing_time)
-      - {who: [MILQ, Greedy, QOS, Ravi, Appel, DRLQ], metric: makespan, direction: better, through: {busiest_batches: up}}
+      - {who: [MILQ, Greedy, QOS], metric: makespan, direction: better, through: {busiest_batches: up}}
       - {who: [FFD, LPT, QCOEM], metric: makespan, direction: same, through: {busiest_batches: same}}
   # A. Circuits. What the circuit changes for the algorithms that cut by choice is the number of
   # CNOTs between the halves of a 2-5 qubit circuit: ghz 1, vqe_real_amp 3, randomcircuit 3 at

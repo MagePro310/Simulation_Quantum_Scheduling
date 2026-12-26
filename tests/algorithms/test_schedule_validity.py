@@ -7,13 +7,9 @@ from qiskit import QuantumCircuit
 
 from helpers import abstract_machines
 from qsched.algorithms.baselines.lpt import LPT
-from qsched.algorithms.heuristics.appel import Appel
 from qsched.algorithms.heuristics.qos import QOS
-from qsched.algorithms.heuristics.ravi import Ravi
 from qsched.algorithms.heuristics.resource_aware import ResourceAware
-from qsched.algorithms.learned.drlq import DRLQ
 from qsched.algorithms.learned.fidelity_gnn import FidelityGNN
-from qsched.algorithms.learned.qfor import QFOR
 from qsched.algorithms.learned.scim_milq_rl import SCIM_MILQ_RL
 from qsched.algorithms.optimizers.milq import MILQ
 from qsched.algorithms.optimizers.qcoem import QCOEM
@@ -51,7 +47,7 @@ def _jobs(*specs: tuple[str, int, int]) -> dict[str, SchedulerJobInfo]:
 WORKLOAD = (("a", 5, 10), ("b", 3, 8), ("c", 2, 5), ("d", 2, 3), ("e", 4, 1))
 
 
-@pytest.mark.parametrize("algorithm", [LPT, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, Qonductor, QOS, Ravi, Appel, DRLQ, QFOR])
+@pytest.mark.parametrize("algorithm", [LPT, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, Qonductor, QOS])
 def test_every_job_is_assigned_to_a_machine_it_fits(algorithm):
     machines = abstract_machines(5, 5, rep_delay=None)
     result = algorithm().execute(_jobs(*WORKLOAD), machines)
@@ -128,7 +124,7 @@ def test_qgroup_jobs_only_depend_on_earlier_groups_on_their_machine():
             assert earlier.dispatch_order < job.dispatch_order
 
 
-@pytest.mark.parametrize("algorithm", ["LPT", "QGroup", "QuFlex", "MILQ", "SCIM_MILQ_Meta", "SCIM_MILQ_RL", "QCOEM", "ResourceAware", "FidelityGNN", "Qonductor", "QOS", "Ravi", "Appel", "DRLQ", "QFOR"])
+@pytest.mark.parametrize("algorithm", ["LPT", "QGroup", "QuFlex", "MILQ", "SCIM_MILQ_Meta", "SCIM_MILQ_RL", "QCOEM", "ResourceAware", "FidelityGNN", "Qonductor", "QOS"])
 def test_schedule_runs_end_to_end_with_a_cut_job(algorithm):
     config = SimulationConfig(
         workload=WorkloadConfig(

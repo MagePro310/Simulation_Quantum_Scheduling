@@ -11,7 +11,7 @@ qiskit-aer==0.17.2
 qiskit-ibm-runtime==0.45.0
 highspy==1.16.0
 scipy==1.17.0
-# Learned components (FidelityGNN, SCIM_MILQ_RL, DRLQ, QFOR)
+# Learned components (FidelityGNN, SCIM_MILQ_RL)
 gymnasium==1.3.0
 stable-baselines3==2.9.0
 sb3-contrib==2.9.0

@@ -25,6 +25,8 @@ baseline policies: Vanilla (no cut, no shot split), CutOnly (cut, all fragments 
 circuit on one QPU) and ShotwiseOnly (no cut, shots split across QPUs).
 
 Adaptations, since this framework schedules a batch of jobs on small QPUs:
+- Batch: the paper takes one circuit at a time. Here every circuit is still cut and split on
+  its own; that the pieces of several circuits share the machines is this repository's extension.
 - Cut type: the paper cuts with PennyLane's automatic wire-cut finder (Lowe et al.),
   fragments of 2..q-1 qubits, 2..q/2+1 fragments. Here SchedulingCutterHelper cuts every
   eligible root circuit into equal pieces up to the largest machine, with the benchmark's

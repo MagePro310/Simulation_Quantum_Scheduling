@@ -32,6 +32,7 @@ compared on identical workloads.
 | Term | Meaning |
 | --- | --- |
 | **Schedule** | For every job: its machine (`assigned_machine`), its place in that machine's queue (`dispatch_order`) and the jobs it must wait for (`depends_on`). In code a `SchedulerJobInfo`. |
+| **Layout / qubit placement** | Which physical qubit each qubit of a job starts on (`initial_layout`). Part of the schedule for the algorithms whose papers choose it (`NoTaDS`, `QOS`, `ResourceAware`, `QuCloudPlus`); Qiskit chooses it for the others. |
 | **Multi-programming / co-location** | Running several jobs on one QPU at once, on disjoint qubits, as one combined circuit. Uses idle qubits, but jobs can disturb each other (crosstalk, worse qubits). |
 | **Batch** | The set of jobs a QPU runs together at one time. A batch lasts as long as the combined circuit takes for its shots. |
 | **Virtual time** | Simulated device time, not wall-clock time. Batches start and end on a virtual clock; the Aer simulation that produces their counts takes however long it takes. |
@@ -61,5 +62,5 @@ compared on identical workloads.
 | **Bin packing (FFD)** | Treat each QPU as a bin of `capacity` qubits and pack jobs into bins, largest first. The repository's own heuristics (`FFD`, `FFD_v2`, `Adaptive_FFD`; analysis group `ours`) work this way. |
 | **MILP / ILP** | Mixed-integer (linear) programming: the schedule is written as an optimisation problem and solved exactly or within a time limit (`MILQ`, `QGroup`, `NoTaDS`). |
 | **NSGA-II / III** | Evolutionary multi-objective search that returns a set of trade-offs (a Pareto front) between, for example, completion time and error (`QCOEM`, `Qonductor`). |
-| **RL / GNN** | Reinforcement learning agents (`DRLQ`, `QFOR`, `SCIM_MILQ_RL`) and a graph neural network fidelity predictor (`FidelityGNN`), trained ahead of time; their weights are in `checkpoints/`. |
+| **RL / GNN** | A reinforcement learning agent (`SCIM_MILQ_RL`) and a graph neural network fidelity predictor (`FidelityGNN`), trained ahead of time; their weights are in `checkpoints/`. |
 | **Baseline policies** | Simple rules the papers compare against (`Greedy`, `RoundRobin`, `BestFidelity`, ...; analysis group `baseline_policies`), kept so each paper's claim can be checked against its own baseline. |
