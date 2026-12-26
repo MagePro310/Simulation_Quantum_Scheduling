@@ -32,10 +32,12 @@ Choices where the paper leaves a value open or assumes a setting this benchmark 
   10 x two-qubit depth + 1 x one-qubit depth instead.)
 - eta_i: the subexperiments a cut subcircuit runs (6^k for k cut CNOTs); 1 for a whole
   job.
-- Q_ij: mapomatic scores a layout by 1 - product of (1 - error) over its gates and
-  measurements. Here the job is compiled for the device exactly as the engine does and
-  scored the same way (`1 - estimators.success_probability`, readout included), rather
-  than by mapomatic's search over layouts.
+- l_ij, Q_ij: mapomatic gives the least noisy layout l_ij of i on j, "the initial layout for
+  the placement of i on j", and its score, 1 - product of (1 - error) over gates and
+  measurements. `placement.best_placement` searches the same layouts; the engine compiles
+  the job with l_ij, and Q_ij is the score of the job compiled that way (mapomatic scores it
+  before that last compilation). `qubit_placement=False` leaves the layout to the compiler,
+  to measure what choosing it is worth.
 - A_i: as in the paper's Eq. 3; the code weights by eta_i instead. A subcircuit without
   two-qubit gates gets depth 1, so that 0 < A_i.
 - Cut type: the paper and its code cut wires (Circuit-knitting-toolbox's
@@ -58,7 +60,7 @@ Notation in the code (`execute`; note the device index is `k`, the paper's j):
     X_ij           `chosen[p]` for pair p = (i, k), from `_place`
     eta_i, t_i     `eta[i]`, `t[i]` (`level_time` with `t1`, `t2`);  eta_i t_i = `weight[i]`
     tau_j          `tau` (one bound for every device); tau* from `_min_tau`, then `tau_slack`
-    Q_ij           `score[p]` (`_score`);  A_i: `areas[i]` (`area`, normalised)
+    l_ij, Q_ij     `placements[p]` (its `layout`), `score[p]`;  A_i: `areas[i]` (`area`, normalised)
 """
 
 from __future__ import annotations
@@ -71,6 +73,7 @@ from scipy.optimize import Bounds, LinearConstraint, milp
 
 from qsched.algorithms.common import arrival_order, queue_one_at_a_time
 from qsched.algorithms.estimators import estimated_fidelity, fits, representative_circuit
+from qsched.algorithms.placement import Device, best_placement
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
@@ -110,6 +113,7 @@ class NoTaDS:
         t1: float = 1.0,
         t2: float = 10.0,
         time_limit: float = 60.0,
+        qubit_placement: bool = True,
     ):
         if tau is not None and tau <= 0:
             raise ValueError(f"tau must be positive, got {tau}.")
@@ -122,6 +126,7 @@ class NoTaDS:
         self.tau_slack = float(tau_slack)
         self.t1, self.t2 = float(t1), float(t2)
         self.time_limit = float(time_limit)
+        self.qubit_placement = bool(qubit_placement)
         self.tau_used: float | None = None
         self.decisions: dict[str, dict] = {}
 
@@ -152,7 +157,16 @@ class NoTaDS:
         weight = eta * t
         areas = np.array([area(circuits[name]) for name in names])
         areas = areas / areas.max()
-        score = np.array([1.0 - estimated_fidelity(jobs[names[i]].job_info, machines[machine_names[k]]) for i, k in pairs])
+        devices = Device.of(machines) if self.qubit_placement else {}
+        placements = {
+            (i, k): best_placement(jobs[names[i]].job_info, devices[machine_names[k]])
+            for i, k in pairs if machine_names[k] in devices
+        }
+        score = np.array([
+            1.0 - (placements[i, k].fidelity if (i, k) in placements
+                   else estimated_fidelity(jobs[names[i]].job_info, machines[machine_names[k]]))
+            for i, k in pairs
+        ])
 
         if self.tau is not None:
             tau = self.tau
@@ -167,6 +181,8 @@ class NoTaDS:
         for (i, k), value, q in zip(pairs, chosen, score, strict=True):
             if value > 0.5:
                 assignment[names[i]] = machine_names[k]
+                if (i, k) in placements:
+                    jobs[names[i]].initial_layout = placements[i, k].layout
                 self.decisions[names[i]] = {"machine": machine_names[k], "score": float(q),
                                             "eta": float(eta[i]), "t": float(t[i]), "area": float(areas[i])}
         queue_one_at_a_time(jobs, {name: assignment[name] for name in names})

@@ -109,12 +109,17 @@ class SchedulerJobInfo:
     job_info is required. An algorithm must set assigned_machine on every job it
     returns (an unassigned job never runs) and should set dispatch_order, which sorts
     each machine's queue. depends_on lists jobs that must finish before this one starts.
+
+    initial_layout is for algorithms that also place the job's qubits: the physical qubit on
+    assigned_machine where each of the circuit's qubits starts. None leaves the placement to
+    Qiskit. The jobs of one batch either all have one, on different qubits, or none has.
     """
 
     job_info: JobInfo
     assigned_machine: str | None = None
     dispatch_order: int | None = None
     depends_on: list[JobInfo | None] | None = None
+    initial_layout: tuple[int, ...] | None = None
 
 
 @dataclass

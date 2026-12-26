@@ -2,9 +2,12 @@
 C (cut, several QPUs via Alg. 1) scored by Eq. (2); the lowest score wins."""
 
 import pytest
+import rustworkx as rx
 
 from helpers import belem_jakarta, scheduler_job
+from qsched.algorithms.heuristics import resource_aware
 from qsched.algorithms.heuristics.resource_aware import ResourceAware, _Timeline
+from qsched.algorithms.placement import Device, Placement
 from qsched.core.machine import MachineCharacteristic
 from qsched.pipeline.schedule.cutting import SchedulingCutterHelper
 
@@ -63,6 +66,7 @@ def test_assignment_spreads_subcircuits_over_the_subset():
     children = SchedulingCutterHelper.cut_job(parent, cluster_sizes=[3, 3])
     algorithm = ResourceAware()
     algorithm._machines = belem_jakarta()
+    algorithm._devices = {}      # the compiler places the subcircuits
     algorithm._estimate_cache = {}
     algorithm._errors = {"belem": (0.0, 0.0), "jakarta": (0.0, 0.0)}
     placement = algorithm._assign(children, ["belem", "jakarta"])
@@ -72,3 +76,41 @@ def test_assignment_spreads_subcircuits_over_the_subset():
 def test_invalid_top_k_is_rejected():
     with pytest.raises(ValueError):
         ResourceAware(top_k=0)
+
+
+def test_a_job_never_gets_the_estimate_of_a_freed_one(monkeypatch):
+    """A cut that isn't kept frees its subcircuits, and a later job can get their id()."""
+    monkeypatch.setattr(resource_aware, "id", lambda _: 1, raising=False)   # as if every id were reused
+    algorithm = ResourceAware()
+    algorithm.execute({"first": scheduler_job("first", 2)}, belem_jakarta())   # sets the caches up
+    for width in (2, 3):
+        places = algorithm._places(scheduler_job(f"j{width}", width).job_info, "belem")
+        assert {len(place.layout) for place in places} == {width}
+
+
+def _regions_on_a_line(*regions):
+    """Free regions of a job on qubits 0-1-2-3-4, best first, one second each."""
+    return [(Placement(layout=r, qubits=frozenset(r), compiled=None, fidelity=1.0 - i / 10), 1.0) for i, r in enumerate(regions)]
+
+
+def test_a_job_takes_the_best_free_region_or_the_one_that_leaves_the_most_room():
+    machines = {"q": MachineCharacteristic(name="q", quantum_machine=None, capacity=5)}
+    line = Device.__new__(Device)
+    line.graph = rx.generators.path_graph(5)
+    options = _regions_on_a_line((1, 2), (3, 4), (0, 1))      # (1, 2) leaves 2 connected qubits, the others 3
+
+    by_fidelity = _Timeline(machines)
+    by_fidelity.place("q", "a", 2, 1.0, options=options)
+    assert by_fidelity.placements["a", "q"].layout == (1, 2)
+
+    by_room = _Timeline(machines, {"q": line}).copy()
+    by_room.place("q", "a", 2, 1.0, options=options)
+    assert by_room.placements["a", "q"].layout == (3, 4)      # ties go to the better region
+    by_room.place("q", "b", 2, 1.0, options=options)
+    assert by_room.placements["b", "q"].layout == (1, 2)      # both free regions leave one qubit
+    assert len(by_room.slots["q"]) == 1
+
+
+def test_an_unknown_region_choice_is_rejected():
+    with pytest.raises(ValueError):
+        ResourceAware(region_choice="largest")

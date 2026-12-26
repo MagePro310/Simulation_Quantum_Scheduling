@@ -46,17 +46,24 @@ Choices made here, all constructor parameters:
 - SLO filtering and the WAIT plan are not used: the benchmark sets no SLOs, and in batch
   mode some plan is always feasible. Communication and reconstruction times (Eqs. 7-8)
   only enter the paper's SLO makespan, so they are not needed.
-- Reservations: the paper reserves connected free qubit subsets at arbitrary times; the
+- Reservations: the paper reserves "disjoint connected qubit subsets" at arbitrary times; the
   engine runs one composite batch per QPU at a time. Each QPU is therefore a sequence of
-  batch slots. A job joins an existing slot if the qubits fit and it does not lengthen
-  the slot (the last slot may grow), else it opens a new slot after the last one; it
-  takes the earliest such start. Qubit connectivity is left to the engine's layout.
-  Slots become batches: dispatch order = slot index, each slot waits for the previous.
+  batch slots. A job joins an existing slot if the slot's free qubits have a connected set of
+  its width and it does not lengthen the slot (the last slot may grow), else it opens a new
+  slot after the last one; it takes the earliest such start. Slots become batches: dispatch
+  order = slot index, each slot waits for the previous.
+- Which connected set: the paper doesn't say. The job gets the free one where, compiled into
+  it, its estimated fidelity is highest (`placement.region_placements`), and the engine
+  compiles the batch with that layout. X, F_hat and the run time are those of the job compiled
+  there. `region_choice="room"` takes the free region that leaves the largest connected set of
+  free qubits instead (ties: the highest fidelity), to measure what this choice decides: more
+  jobs share a QPU, on noisier qubits. `qubit_placement=False` drops the connectivity rule and leaves the layout to the
+  compiler, to measure what choosing the qubits is worth.
 
 Notation in the code (`_score`, `_estimate`, `_assign`):
     plan p, score(p)       `_Plan` (`kind` "A", "B" or "C"), `_Plan.score`
     W + X                  `time_term`: max over used QPUs of `first_start[q] + per_shot[q]`
-    X, F_hat               the first and second values of `_estimate(info, q)`;
+    X, F_hat               the first and second values of `_estimate(info, q, placement)`;
                            a plan's F_hat: `quality`
     F_p, n_l, k            `fragmentation`, `labels`, `cuts`;  C_p: `coordination`
     w_T, w_F, w_C, w_Q     same names, as are `delta_F`, `delta_w`, `delta_C`, `w_qual`, `top_k`
@@ -83,6 +90,7 @@ from qsched.algorithms.estimators import (
     processing_time,
     representative_circuit,
 )
+from qsched.algorithms.placement import Device, Placement, region_placements
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
@@ -101,6 +109,7 @@ class _Slot:
     end: float
     used: int
     members: list[str] = field(default_factory=list)
+    qubits: frozenset[int] = frozenset()     # physical qubits the members reserve, if placed
 
 
 @dataclass
@@ -111,37 +120,76 @@ class _Plan:
     children: dict[str, SchedulerJobInfo] | None = None  # subcircuits from cutting a root job
 
 
-class _Timeline:
-    """Batch slots per QPU, in execution order."""
+# A place a job can take on a QPU and its run seconds there
+_Option = tuple[Placement, float]
 
-    def __init__(self, machines: dict[str, MachineCharacteristic]) -> None:
+
+class _Timeline:
+    """Batch slots per QPU, in execution order, and the qubits each job got in its slot.
+
+    With `keep_room`, the QPUs' devices, a job takes the region that leaves the most room.
+    """
+
+    def __init__(self, machines: dict[str, MachineCharacteristic], keep_room: dict[str, Device] | None = None) -> None:
+        self.keep_room = keep_room or {}
         self.capacity = {name: m.capacity for name, m in machines.items()}
         self.slots: dict[str, list[_Slot]] = {name: [] for name in machines}
+        self.placements: dict[tuple[str, str], Placement] = {}   # (job, QPU)
 
     def copy(self) -> _Timeline:
         other = _Timeline.__new__(_Timeline)
         other.capacity = self.capacity
-        other.slots = {q: [_Slot(s.start, s.end, s.used, list(s.members)) for s in slots] for q, slots in self.slots.items()}
+        other.keep_room = self.keep_room
+        other.slots = {
+            q: [_Slot(s.start, s.end, s.used, list(s.members), s.qubits) for s in slots] for q, slots in self.slots.items()
+        }
+        other.placements = dict(self.placements)
         return other
 
     def available_at(self, qpu: str) -> float:
         return self.slots[qpu][-1].end if self.slots[qpu] else 0.0
 
-    def place(self, qpu: str, name: str, width: int, duration: float, ready: float = 0.0) -> float:
-        """Put a job in the earliest slot that takes it; returns its start time."""
+    def place(
+        self, qpu: str, name: str, width: int, duration: float, ready: float = 0.0, options: list[_Option] | None = None
+    ) -> float:
+        """Put a job in the earliest slot that takes it; returns its start time.
+
+        `options` are the job's connected regions on the QPU, best first, with their own durations
+        (`_pick` chooses among those whose qubits are free); None counts qubits only.
+        """
         slots = self.slots[qpu]
         for index, slot in enumerate(slots):
             last = index == len(slots) - 1
             if slot.start < ready or slot.used + width > self.capacity[qpu]:
                 continue
-            if slot.start + duration <= slot.end or last:
-                slot.used += width
-                slot.members.append(name)
-                slot.end = max(slot.end, slot.start + duration)
+            option = self._pick(qpu, options, slot.qubits)
+            if options is not None and option is None:
+                continue
+            seconds = option[1] if option else duration
+            if slot.start + seconds <= slot.end or last:
+                self._join(slot, qpu, name, width, seconds, option)
                 return slot.start
         start = max(self.available_at(qpu), ready)
-        slots.append(_Slot(start, start + duration, width, [name]))
+        slots.append(_Slot(start, start, 0))
+        option = self._pick(qpu, options, frozenset())
+        self._join(slots[-1], qpu, name, width, option[1] if option else duration, option)
         return start
+
+    def _pick(self, qpu: str, options: list[_Option] | None, taken: frozenset[int]) -> _Option | None:
+        """The best region outside `taken`, or the one that leaves the most room (first on ties)."""
+        free = [o for o in options or () if not o[0].qubits & taken]
+        if not free or qpu not in self.keep_room:
+            return free[0] if free else None
+        device = self.keep_room[qpu]
+        return max(free, key=lambda o: device.largest_region_without(taken | o[0].qubits))
+
+    def _join(self, slot: _Slot, qpu: str, name: str, width: int, seconds: float, option: _Option | None) -> None:
+        slot.used += width
+        slot.members.append(name)
+        slot.end = max(slot.end, slot.start + seconds)
+        if option is not None:
+            slot.qubits |= option[0].qubits
+            self.placements[name, qpu] = option[0]
 
 
 @register_algorithm("ResourceAware")
@@ -160,6 +208,8 @@ class ResourceAware:
         w_qual: float = 0.01,
         top_k: int = 3,
         allow_cutting: bool = True,
+        qubit_placement: bool = True,
+        region_choice: str = "fidelity",
     ) -> None:
         self.w_T, self.w_F, self.w_C, self.w_Q = float(w_T), float(w_F), float(w_C), float(w_Q)
         self.delta_F, self.delta_w, self.delta_C = float(delta_F), float(delta_w), float(delta_C)
@@ -168,6 +218,10 @@ class ResourceAware:
         if self.top_k < 1:
             raise ValueError(f"top_k must be >= 1, got {top_k}.")
         self.allow_cutting = bool(allow_cutting)
+        self.qubit_placement = bool(qubit_placement)
+        if region_choice not in ("fidelity", "room"):
+            raise ValueError(f"region_choice must be 'fidelity' or 'room', got {region_choice!r}.")
+        self.region_choice = region_choice
         self.plans: dict[str, str] = {}
 
     def execute(
@@ -177,14 +231,17 @@ class ResourceAware:
     ) -> dict[str, SchedulerJobInfo]:
         """Choose plan A, B or C for each job in FIFO order and reserve its batch slots."""
         self._machines = machines
-        self._estimate_cache: dict[tuple[int, str], tuple[float, float, float]] = {}
+        self._devices = Device.of(machines) if self.qubit_placement else {}
+        # By job name: the subcircuits of a cut that isn't kept are freed, and their id() can come back
+        self._regions: dict[tuple[str, str], list[Placement]] = {}
+        self._estimate_cache: dict[tuple[str, str, tuple[int, ...] | None], tuple[float, float, float]] = {}
         self._uncut_state: dict[str, dict[str, Any]] = {}
         self._errors = {
             name: mean_gate_errors(m.quantum_machine.target) if is_calibrated(m) else (0.0, 0.0)
             for name, m in machines.items()
         }
 
-        timeline = _Timeline(machines)
+        timeline = _Timeline(machines, self._devices if self.region_choice == "room" else None)
         scheduled: dict[str, SchedulerJobInfo] = {}
         self.plans = {}
         for unit, members in self._units(scheduler_job):
@@ -219,13 +276,25 @@ class ResourceAware:
     def _width(info: JobInfo) -> int:
         return representative_circuit(info).num_qubits
 
-    def _estimate(self, info: JobInfo, qpu: str) -> tuple[float, float, float]:
-        """(X per-shot seconds, F_hat, full run seconds) of a job on a QPU."""
-        key = (id(info), qpu)
+    def _places(self, info: JobInfo, qpu: str) -> list[Placement]:
+        """The connected regions a job can take on a QPU, best first (empty: the compiler places it)."""
+        if qpu not in self._devices:
+            return []
+        key = (info.require_name(), qpu)
+        if key not in self._regions:
+            self._regions[key] = region_placements(info, self._devices[qpu])
+        return self._regions[key]
+
+    def _estimate(self, info: JobInfo, qpu: str, placement: Placement | None = None) -> tuple[float, float, float]:
+        """(X per-shot seconds, F_hat, full run seconds) of a job on a QPU, in its best region by default."""
+        if placement is None:
+            placement = next(iter(self._places(info, qpu)), None)
+        key = (info.require_name(), qpu, placement.layout if placement else None)
         if key not in self._estimate_cache:
             machine = self._machines[qpu]
+            compiled = None
             if is_calibrated(machine):
-                compiled = compile_alone(info, machine)
+                compiled = placement.compiled if placement else compile_alone(info, machine)
                 per_shot = float(compiled.estimate_duration(machine.quantum_machine.target, unit="s"))
                 n_1q, n_2q = gate_counts(compiled)
                 eps_1q, eps_2q = self._errors[qpu]
@@ -233,7 +302,7 @@ class ResourceAware:
             else:
                 per_shot = max(representative_circuit(info).depth(), 1) * UNCALIBRATED_LAYER_TIME
                 quality = 1.0
-            self._estimate_cache[key] = (per_shot, quality, processing_time(info, machine))
+            self._estimate_cache[key] = (per_shot, quality, processing_time(info, machine, compiled=compiled))
         return self._estimate_cache[key]
 
     # ------------------------------------------------------------------
@@ -353,11 +422,12 @@ class ResourceAware:
         children: dict[str, SchedulerJobInfo] | None,
     ) -> _Plan:
         """Eq. (2) on a trial placement of the plan."""
-        first_start = self._place(kind, placement, jobs, timeline.copy())
+        trial = timeline.copy()
+        first_start = self._place(kind, placement, jobs, trial)
         per_shot: dict[str, float] = {}
         quality = 1.0
         for name, q in placement:
-            x, f_hat, _ = self._estimate(jobs[name].job_info, q)
+            x, f_hat, _ = self._estimate(jobs[name].job_info, q, trial.placements.get((name, q)))
             per_shot[q] = per_shot.get(q, 0.0) + x
             quality *= f_hat
         time_term = max(first_start[q] + per_shot[q] for q in first_start)
@@ -380,7 +450,8 @@ class ResourceAware:
         for name, q in placement:
             info = jobs[name].job_info
             ready = timeline.available_at(q) if kind == "B" and q in first_start else 0.0
-            start = timeline.place(q, name, self._width(info), self._estimate(info, q)[2], ready)
+            options = [(p, self._estimate(info, q, p)[2]) for p in self._places(info, q)] or None
+            start = timeline.place(q, name, self._width(info), self._estimate(info, q)[2], ready, options)
             first_start.setdefault(q, start)
         return first_start
 
@@ -393,3 +464,5 @@ class ResourceAware:
         """Each slot becomes one batch: dispatch order = slot index, behind the previous slot."""
         for qpu, slots in timeline.slots.items():
             queue_batches(scheduled, qpu, (slot.members for slot in slots))
+        for (name, _), chosen in timeline.placements.items():
+            scheduled[name].initial_layout = chosen.layout

@@ -1,23 +1,24 @@
 """Baseline policies (analysis group `baseline_policies`): the simple policies the reimplemented papers compare against.
 
 None is a contribution of its own. They are here so the benchmark can check each paper's
-claim against its own baseline on the same workloads (planned_pairs in experiments/analysis.yaml):
+claim against its own baseline on the same workloads (planned_pairs in experiments/analysis.yaml).
+SEF and FDF come from a paper that is not reimplemented (QFOR, arXiv:2508.04974); they stay as
+the two policies that choose a machine by one device property alone:
 
-- Greedy: the fitting machine that frees up first. DRLQ's "Greedy" (shortest waiting
-  time), QFOR's First Available Node, Ravi's Only-WT (least queuing time), QuFlex's
-  Sequential Round Robin ("next job to the next available computer"), Qonductor's FCFS
-  and Appel's shortest-queue balancer are all this rule (training.py::greedy_act too).
-- Random: a fitting machine drawn uniformly (QCOEM, DRLQ, Appel; seeded by `seed`).
-- RoundRobin: machines in cyclic order, skipping one the job doesn't fit (QCOEM, DRLQ,
-  QFOR; FidelityGNN's w = 0).
+- Greedy: the fitting machine that frees up first. QuFlex's Sequential Round Robin
+  ("next job to the next available computer") is this rule. Qonductor's FCFS is mapped to it
+  too, but that paper does not say how FCFS picks a machine (docs/algorithms.md).
+- Random: a fitting machine drawn uniformly (QCOEM; seeded by `seed`).
+- RoundRobin: machines in cyclic order, skipping one the job doesn't fit (QCOEM,
+  FidelityGNN's w = 0).
 - ParallelRoundRobin (QuFlex): the next idle machine gets as many queued jobs as fit
   within 75% of its qubits, run together as one batch.
 - BestFidelity: the machine with the highest estimated success probability of the job,
-  ignoring load: Ravi's Only-Fid, FidelityGNN's Oracle, NoTaDS's "whole
+  ignoring load: FidelityGNN's Oracle, NoTaDS's "whole
   circuit on the best device".
-- SEF (QFOR's Smallest Error First, Appel's highest raw device fidelity): the machine
-  with the lowest average gate error, whatever the job.
-- FDF (QFOR's Fastest Duration First): the machine with the shortest average gate time.
+- SEF (Smallest Error First): the machine with the lowest average gate error, whatever
+  the job.
+- FDF (Fastest Duration First): the machine with the shortest average gate time.
 
 All take jobs in arrival, then input, order and consider only machines a job fits. All
 but ParallelRoundRobin run each machine's queue one job at a time (FIFO, no
@@ -32,8 +33,10 @@ import math
 import random
 from typing import Any
 
+from qsched.algorithms.baselines.qucloud_mapping import hierarchy_tree, map_workload
 from qsched.algorithms.common import arrival_order, merge_dependencies, queue_one_at_a_time, round_robin
 from qsched.algorithms.estimators import (
+    compile_alone,
     estimated_fidelity,
     fits,
     fitting_machines,
@@ -43,6 +46,7 @@ from qsched.algorithms.estimators import (
     representative_circuit,
     representative_job,
 )
+from qsched.algorithms.placement import Device, placed
 from qsched.algorithms.registry import register_algorithm
 from qsched.core.job import JobInfo, SchedulerJobInfo
 from qsched.core.machine import MachineCharacteristic
@@ -229,12 +233,15 @@ class ParallelRoundRobin:
             batch = self._batch(queue, machine, scheduler_job, machines, limit)
             for name in batch:
                 queue.remove(name)
-            free_at[machine] += max(processing_time(scheduler_job[n].job_info, machines[machine]) for n in batch)
+            free_at[machine] += max(self._run_seconds(n, scheduler_job[n].job_info, machines[machine]) for n in batch)
             last = order.index(machine)
             self.batches.append((machine, batch))
 
         self._apply(scheduler_job, order)
         return scheduler_job
+
+    def _run_seconds(self, name: str, info: JobInfo, machine: MachineCharacteristic) -> float:
+        return processing_time(info, machine)
 
     def _batch(
         self, queue: list[str], machine: str, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic], limit: int
@@ -283,13 +290,20 @@ class QuCloudPlus(ParallelRoundRobin):
     EPST is the product of (1 - calibrated error) over the job compiled for the machine,
     alone (separate) or with the workload (co-located); epsilon = 0.15, the value with
     the paper's best throughput. The job-count bound M is replaced by the qubit bound
-    (75% of the machine, QGroup's modification). QuCloud+'s own qubit partitioning and
-    X-SWAP mapping are not reproduced: every algorithm here compiles with the same
-    transpiler and layout strategy. Depth is the circuit's before compilation; `window`
-    50 is the queue window QGroup's simulation gives every scheduler.
+    (75% of the machine, QGroup's modification). Depth is the circuit's before compilation;
+    `window` 50 is the queue window QGroup's simulation gives every scheduler.
+
+    Qubits: every workload, a job alone included, gets the layout of QuCloud+'s community
+    partition and qubit allocation (Alg. 1-4, `qucloud_mapping.py`), and both EPSTs are those
+    of the jobs compiled with it; a candidate that finds no community is refused. Its router,
+    X-SWAP, is not reproduced: every batch is routed by the engine's compiler.
+    `qubit_placement=False` leaves the layout to the compiler too, to measure what choosing it
+    is worth.
     """
 
-    def __init__(self, epsilon: float = 0.15, utilization_limit: float = 0.75, window: int = 50) -> None:
+    def __init__(
+        self, epsilon: float = 0.15, utilization_limit: float = 0.75, window: int = 50, qubit_placement: bool = True
+    ) -> None:
         super().__init__(utilization_limit=utilization_limit)
         if not 0 <= epsilon <= 1:
             raise ValueError(f"epsilon must be in [0, 1], got {epsilon}.")
@@ -297,16 +311,42 @@ class QuCloudPlus(ParallelRoundRobin):
             raise ValueError(f"window must be >= 1, got {window}.")
         self.epsilon = float(epsilon)
         self.window = int(window)
+        self.qubit_placement = bool(qubit_placement)
         self._separate: dict[tuple[str, str], float] = {}
 
     def execute(self, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic]) -> dict[str, SchedulerJobInfo]:
         """ParallelRoundRobin with QuCloud+'s fitness and EPST-loss rules for building each batch."""
         self._separate = {}
-        return super().execute(scheduler_job, machines)
+        self._devices = Device.of(machines) if self.qubit_placement else {}
+        self._trees = {name: hierarchy_tree(device) for name, device in self._devices.items()}
+        self._layouts: dict[str, tuple[int, ...]] = {}   # of the jobs already in a batch
+        schedule = super().execute(scheduler_job, machines)
+        for name, layout in self._layouts.items():
+            schedule[name].initial_layout = layout
+        return schedule
+
+    def _run_seconds(self, name: str, info: JobInfo, machine: MachineCharacteristic) -> float:
+        if name not in self._layouts:
+            return processing_time(info, machine)
+        return processing_time(info, machine, compiled=compile_alone(info, machine, self._layouts[name]))
+
+    def _map(self, names: list[str], machine: str, scheduler_job: dict[str, SchedulerJobInfo]) -> dict[str, tuple[int, ...]] | None:
+        """QuCloud+'s layout of a workload; None if it finds no place for all of it."""
+        circuits = {n: representative_circuit(scheduler_job[n].job_info) for n in names}
+        return map_workload(circuits, self._devices[machine], self._trees[machine])
 
     def _batch(
         self, queue: list[str], machine: str, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic], limit: int
     ) -> list[str]:
+        batch = self._workload(queue, machine, scheduler_job, machines, limit)
+        if batch and machine in self._devices:
+            self._layouts.update(self._map(batch, machine, scheduler_job) or {})
+        return batch
+
+    def _workload(
+        self, queue: list[str], machine: str, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic], limit: int
+    ) -> list[str]:
+        """Alg. 6's loop body: the first queued job and the candidates that may join it."""
         fitting = [n for n in queue if fits(scheduler_job[n].job_info, machines[machine])]
         if not fitting:
             return []
@@ -337,12 +377,26 @@ class QuCloudPlus(ParallelRoundRobin):
         infos = {n: scheduler_job[n].job_info for n in names}
         # cut subcircuits are compiled as their first subexperiment, like QGroup's EPST
         runnable = {n: representative_job(info) for n, info in infos.items()}
-        co_located = per_job_success_probability(target, runnable)
+        together = None
+        if machine in self._devices:
+            layouts = self._map(names, machine, scheduler_job)
+            if layouts is None:
+                return False
+            together = [q for n in names for q in layouts[n]]
+        co_located = per_job_success_probability(target, runnable, together)
         for name in names:
-            key = (name, machine)
-            if key not in self._separate:
-                self._separate[key] = estimated_fidelity(infos[name], target)
-            separate = self._separate[key]
+            separate = self._alone(name, machine, scheduler_job, target)
             if separate > 0 and 1 - co_located[name] / separate > self.epsilon:
                 return False
         return True
+
+    def _alone(self, name: str, machine: str, scheduler_job: dict[str, SchedulerJobInfo], target: MachineCharacteristic) -> float:
+        """Separate EPST: the job's estimated fidelity with the machine to itself."""
+        key = (name, machine)
+        if key not in self._separate:
+            info = scheduler_job[name].job_info
+            layout = (self._map([name], machine, scheduler_job) or {}) if machine in self._devices else {}
+            self._separate[key] = (
+                placed(info, self._devices[machine], layout[name]).fidelity if layout else estimated_fidelity(info, target)
+            )
+        return self._separate[key]

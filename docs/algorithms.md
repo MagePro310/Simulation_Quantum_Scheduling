@@ -1,6 +1,6 @@
 # Scheduling algorithms
 
-Every algorithm the simulator ships, grouped by role, with the modelling choices made where its paper leaves something open. The developer template is in [`src/qsched/algorithms/README.md`](../src/qsched/algorithms/README.md); the analysis groups (`ours`, `baseline_policies`, `offline_native`, `online_adapted`, and the overlapping `ours_vs_offline`) are defined in [`experiments/analysis.yaml`](../experiments/analysis.yaml).
+Every algorithm the simulator ships, grouped by role, with the modelling choices made where its paper leaves something open. The developer template is in [`src/qsched/algorithms/README.md`](../src/qsched/algorithms/README.md); the analysis groups (`ours`, `baseline_policies`, `reimplemented`, and the overlapping `ours_vs_reimplemented`) are defined in [`experiments/analysis.yaml`](../experiments/analysis.yaml).
 
 > Paths such as `pipeline/execution/orchestrator.py` are relative to `src/qsched/`;
 > paths that start with a top-level directory (`configs/`, `experiments/`, `checkpoints/`) are relative to the repository root.
@@ -13,6 +13,37 @@ An algorithm is a class decorated with `@register_algorithm("Name")` (one exact,
 - **Set `assigned_machine` on every returned job.** An unassigned job never enters a queue, and the run ends with `RuntimeError: Cannot make progress`. Set `dispatch_order` too; it sorts each machine's queue.
 - **Return the dict the engine should run.** Algorithms that cut circuits replace parents with children in the returned dict, so the return value is not necessarily the input.
 - **Cut with `SchedulingCutterHelper`**, as described below.
+- **Set `initial_layout` only if the algorithm places qubits itself**, as described in "Qubit placement" below: the physical qubit where each qubit of the job's circuit starts. Leave it None otherwise, and Qiskit places the batch. The jobs of one batch either all have one, on different qubits, or none has; anything else raises `ValueError` when the batch starts.
+
+### Qubit placement
+
+Which physical qubits a job gets decides its SWAPs and its noise, and two jobs that share a
+machine need qubits of their own, so on quantum machines placement is part of the schedule.
+An algorithm places its jobs' qubits here exactly when its paper does; the others leave them to
+Qiskit, as their papers do. The helpers are in `algorithms/placement.py`; both estimate a
+placement on the job compiled with it.
+
+| Algorithm | How its paper places qubits | Helper |
+| --- | --- | --- |
+| `NoTaDS` | each job on mapomatic's least noisy layout, whose score is the ILP's cost | `best_placement` |
+| `QOS` | the estimator's mapomatic layouts; two bundled jobs keep a free qubit between them | `best_placement`, then `region_placements` for a pair whose layouts are too close |
+| `ResourceAware` | jobs that share a QPU take disjoint connected regions | `region_placements` |
+| `QuCloudPlus` | community-detection partition, then degree-aware allocation | `baselines/qucloud_mapping.py` |
+
+- These four take `qubit_placement=False` (`algorithm_params`) to leave placement to Qiskit and
+  keep everything else: comparing the two says what choosing the qubits is worth.
+- The gain depends on the transpiler level. At level 1, the default, Qiskit keeps the trivial
+  layout (qubits 0, 1, ...) whenever it needs no SWAP, whatever the noise, which is the case of
+  most 2- and 3-qubit circuits: on Vigo a 2-qubit GHZ has an estimated fidelity of 0.893 there and
+  0.957 on the best qubits. Levels 2 and 3 look for the least noisy layout themselves and find
+  the same 0.957. Suite `placement` of `experiments/generate.yaml` measures the gain at both.
+- **Buffers and topology.** On the five-qubit T-shaped machines (Belem, Lima, Ourense, Quito,
+  Valencia, Vigo) no two connected regions of two or more qubits have a free qubit between
+  them, so there `QOS` bundles a pair only if one is a one-qubit subcircuit. The linear ones hold 2 + 2, the 7- and 27-qubit ones more.
+- On the 7-qubit H-shaped machines no three links are disjoint, so `ResourceAware` puts at most
+  two jobs of two or more qubits there, although seven qubits would hold three.
+- The placement fixes where the qubits start. Routing is the engine's: a deep circuit compiled
+  again with the same start can get other SWAPs than the ones it was scored with.
 
 ### Circuit cutting from an algorithm
 
@@ -92,9 +123,9 @@ This repository's own heuristics (analysis group `ours`).
 
 ---
 
-## Offline-native: Offline Batch Cluster Schedulers
+## Reimplemented papers: Batch and Window Cluster Schedulers
 
-Papers that schedule an offline batch across a heterogeneous cluster of independent QPUs, the problem this simulator studies (analysis group `offline_native`).
+Papers that schedule a batch of jobs across a cluster of independent QPUs, the problem this simulator studies (analysis group `reimplemented`). Most take the whole batch at once; `QuFlex`, `SCIM_MILQ_*`, `QCOEM`, `Qonductor` and `QOS` schedule a window or round of waiting jobs, which here is the batch. Two papers, Cut&Shoot and FitCut, schedule only the pieces (or shot shares) of **one** circuit at a time: running `CutAndShoot` and `FitCut` on a batch is this repository's extension, not the papers' setting (`NoTaDS` also reports one circuit at a time, but states its problem for a list of circuits). A paper that places each job alone as it arrives, without ever comparing waiting jobs, is out of scope.
 
 ### `QGroup`
 - **Module**: `algorithms/optimizers/qgroup.py` — Orenstein & Chaudhary, QCE 2024
@@ -137,7 +168,8 @@ Papers that schedule an offline batch across a heterogeneous cluster of independ
 ### `ResourceAware`
 - **Module**: `algorithms/heuristics/resource_aware.py` — Howe et al., arXiv:2610.30482 (no reference code)
 - **Core idea**: For each job in FIFO order, evaluates Plan A (intact on `q`), Plan B (cut into 2 halves, run sequentially on `q`), and Plan C (cut into 2 halves, spread across a subset of top-`k` QPUs by makespan-greedy Alg. 1), picking the lowest Eq. 2 score: `w_T(W + X) + w_F * F_p + w_C * C_p + w_Q(1 - F_hat)`.
-- **Parameters & Estimates**: Uses `weights = 1`, `delta_F = delta_w = 0.1`, `delta_C = 0.05 s/QPU`, `w_qual = 0.01`, `top_k = 3` (not specified in paper). Reservations use batch slots per QPU (join a slot if it fits without lengthening it, else open a new slot).
+- **Parameters & Estimates**: Uses `weights = 1`, `delta_F = delta_w = 0.1`, `delta_C = 0.05 s/QPU`, `w_qual = 0.01`, `top_k = 3` (not specified in paper). Reservations use batch slots per QPU (join a slot if its free qubits have a connected region of the job's width and the job doesn't lengthen it, else open a new slot).
+- **Qubit placement**: the paper reserves "disjoint connected qubit subsets" but doesn't say which one a job gets; here the free region where the compiled job has the highest estimated fidelity (`region_choice="room"`: the one that leaves the largest connected set of free qubits, so more jobs share a QPU; suite `placement` measures the difference). `X`, `F_hat` and the run time are those of the job compiled there.
 - **Paper differences**: `X` is per-shot (as in the paper), so the score does not account for added subexperiments; penalties resist cutting. Cuts eligible jobs into 2 equal halves to cost B/C and reverts parent cut fields if A wins; jobs cut by `PreSchedulePhase` take B or C.
 
 ### `FidelityGNN`
@@ -150,24 +182,18 @@ Papers that schedule an offline batch across a heterogeneous cluster of independ
 - **Module**: `algorithms/heuristics/cut_and_shoot.py` — Bisicchia et al., IEEE TQE 2026 (extended from QCE 2024)
 - **Core idea**: Cuts every eligible root circuit via the shared cutter (`cut_jobs`), allocates fragment shots using a Sec. III-B policy, then distributes each fragment's shots uniformly across every fitting machine. Queues are FIFO with a parent's fragments kept together, and carry no one-at-a-time dependencies, so the engine batches consecutive queued pieces that fit together (multi-programming).
 - **Parameters**: `fragment_shot_policy` (`"multiplier"` default, plus `"divider"`, qubit- and 2q-gate-driven proportional/exponential with `alpha = 0.8`); uniform shot split and merge.
-- **Paper differences**: Uses the simulator's gate cuts (unless `scheduling.cut_type` says otherwise) rather than PennyLane wire cuts.
+- **Paper differences**: The paper runs one circuit at a time; here each circuit is still cut and split on its own, but the pieces of the whole batch share the machines' queues. Uses the simulator's gate cuts (unless `scheduling.cut_type` says otherwise) rather than PennyLane wire cuts.
 
 ### `NoTaDS`
 - **Module**: `algorithms/optimizers/notads.py` — Bhoumik et al., arXiv:2309.06005v3 (code `github.com/debasmita2102/NoTODS`)
 - **Core idea**: Cuts every eligible root circuit into two halves (within cut budget), then solves an ILP (`scipy.optimize.milp`, `60 s` limit per ILP) minimising `sum X_ij * Q_ij * A_i` subject to `sum_i eta_i * t_i * X_ij <= tau` per device (Sec. 4.3); runs one piece at a time per device, FIFO.
-- **Parameters & Estimates**: `Q_ij = 1 - estimators.success_probability`, `A_i = normalized(qubits * 2q_depth)`, `eta_i = subexperiments`, `t_i` from pre-compilation gate levels (`t1 = 1, t2 = 10`).
+- **Parameters & Estimates**: `l_ij` = mapomatic's least noisy layout of piece `i` on device `j` (`placement.best_placement`), with which the engine compiles the piece; `Q_ij = 1 - estimators.success_probability` of the piece compiled with it, `A_i = normalized(qubits * 2q_depth)`, `eta_i = subexperiments`, `t_i` from pre-compilation gate levels (`t1 = 1, t2 = 10`).
 - **Paper differences**: Uses gate cuts instead of wire cuts. Because `tau = tau_min = max(eta * t)` is infeasible when jobs outnumber devices, a first ILP finds the smallest common feasible `tau` (adjusted by `tau_slack` or overridden by `tau`).
 
 ### `FitCut`
 - **Module**: `algorithms/heuristics/fitcut.py` — Kan et al., QCE 2024 (`arXiv:2405.04514`, no reference code)
 - **Core idea**: Builds a two-qubit gate graph, finds Louvain communities with `q_C <= 0.5 * max_capacity` (Eq. 4), performs bottom-up community moves reducing `(Obj_nc, Obj_ru)` lexicographically (Alg. 3), inserts wire cuts between partitions, and places pieces with Weighted Closest-First (Alg. 1: smallest fitting worker, then count balancing).
-- **Notes**: Because `PreSchedulePhase` already gate-cuts oversized jobs, `FitCut` re-cuts their parents with `cut_marked_wires` and replaces the gate-cut pieces unless over the wire cut budget (`8` subexperiments per wire, logged in `cuts[name]["kept_gate_cut"]`). Fitting jobs run whole, one piece per machine in input order.
-
----
-
-## Online-adapted: Online Cluster Schedulers
-
-Online algorithms from the literature evaluated under the same cluster model (whole batch given at `t = 0`), outside the arrival model they were designed for (analysis group `online_adapted`).
+- **Notes**: Because `PreSchedulePhase` already gate-cuts oversized jobs, `FitCut` re-cuts their parents with `cut_marked_wires` and replaces the gate-cut pieces unless over the wire cut budget (`8` subexperiments per wire, logged in `cuts[name]["kept_gate_cut"]`). Fitting jobs run whole, one piece per machine in input order. The paper's input is one large circuit; here Weighted Closest-First places the pieces and the uncut jobs of the whole batch, and it is all that is left of `FitCut` when every job fits a machine.
 
 ### `Qonductor`
 - **Module**: `algorithms/optimizers/qonductor.py` — Giortamis et al., SC 2025 (`arXiv:2408.04312`)
@@ -177,32 +203,10 @@ Online algorithms from the literature evaluated under the same cluster model (wh
 
 ### `QOS`
 - **Module**: `algorithms/heuristics/qos.py` — Giortamis et al., OSDI 2025 (code `github.com/TUM-DSE/QOS`)
-- **Core idea**: Pairs jobs sharing a best QPU into a multi-programmed bundle if compatibility `qc = 0.25 * u_eff + 0.25 * ER_b + 0.5 * PA_b >= 0.75` and `width1 + width2 + 1` buffer qubit fits (most compatible first), then routes units along fidelity-ranked QPUs using the balanced policy `c*(f2/f1 - 1) - (1-c)*(t2/t1 - 1) + b*(u2/u1 - 1) > 0`.
+- **Core idea**: Pairs jobs sharing a best QPU into a multi-programmed bundle if compatibility `qc = 0.25 * u_eff + 0.25 * ER_b + 0.5 * PA_b >= 0.75` (most compatible first) and one of its two policies finds qubits for both, then routes units along fidelity-ranked QPUs using the balanced policy `c*(f2/f1 - 1) - (1-c)*(t2/t1 - 1) + b*(u2/u1 - 1) > 0`.
 - **Parameters & Estimates**: Fidelity = calibrated `prod(1 - eps)` of the compiled job (no T2/crosstalk in cost function, no error mitigator); `ER_b, PA_b` use `(1 - x1)(1 - x2)` products of Supermarq features; `c = b = 0.5` (paper Sec. 8 default; code uses `c = 0.7, b = 0`); runs one unit (single job or bundle) per QPU at a time.
-
-### `Ravi`
-- **Module**: `algorithms/heuristics/ravi.py` — Ravi, Smith, Murali & Chong, QCE 2021 (`arXiv:2203.13260`)
-- **Core idea**: Places jobs sequentially onto the machine maximising `U = (+1) * F_hat + (-1) * Q_m / Q_max`; one job at a time per machine, FIFO.
-- **Parameters & Estimates**: `F_hat = estimators.success_probability`, `E = estimators.processing_time`, `Q_m` = queued `E` on `m`, `Q_max` = whole batch run back-to-back on each job's fastest machine (overridable via `max_queue_time`). `policy` supports `only_fid` / `only_wt` baselines.
-- **Paper differences**: Signed `{−1, 0, 1}` utility used because the paper omits regression coefficients and feature normalisation; QoS and calibration-crossover features are `0`.
-
-### `Appel`
-- **Module**: `algorithms/heuristics/appel.py` — Appel, arXiv:2611.27927 (code `github.com/anapaulaappel/QPUScheduler`)
-- **Core idea**: In arrival order, estimates `ESP_hat` on the `{u, cx}` circuit (using VF2 interaction-graph embedding with greedy fallback for SWAP count `S`, `alpha = 0.28`), filters devices with `ESP_hat - margin >= tau` (`0.7`, `margin = 0`), picks earliest expected completion (`E11`), compiles and re-checks Eq. 2, rolling back up to 3 times.
-- **Paper differences**: Jobs where no device meets `tau` fall back to the best-estimate device (recorded in `below_threshold`) instead of being dropped, keeping job totals comparable; runs one job per QPU, FIFO.
-
-### `DRLQ`
-- **Module**: `algorithms/learned/drlq.py` (env in `algorithms/learned/ml/{placement_env,drlq}.py`) — Nguyen, Usman & Buyya, IEEE CLOUD 2024 (`arXiv:2407.02748`, QSimPy)
-- **Core idea**: Rainbow DQN (`(256, 256)` tanh trunk, dueling noisy heads, C51 10 atoms in `[-10, 10]`) placing one FIFO task per step onto a QNode index; invalid-capacity picks reschedule to the back of the queue (`> 10` attempts force earliest-free fitting QNode). One job per QNode.
-- **Parameters & Reward**: Observation `[arrival=0, qubits, layers, kappa]` + per-QNode `[qubits, D1CPS, next_free]` scaled to `[-1, 1]`; `t_exec = layers * shots / D1CPS` (Eq. 2); reward `(1/t)(1 - 0.1*kappa)` on success, `-10(1 + 0.1*kappa)` on fail (Eq. 12).
-- **Feature scaling (ours)**: bounds fit this benchmark, not QSimPy's: qubits / 10 (linear), kappa / `max_attempts`, layers / 1e3 and times / 1e4 s on a log scale, D1CPS / 1e4. QSimPy's bounds (500 qubits, 1e6 layers) were set for 127-qubit QNodes; on 5-7 qubit machines they left every feature within 0.03 of -1, and the 4-machine network sent every task to the 7-qubit machine (the only choice never penalised; 20 identical validation rollouts over 100k steps).
-- **Checkpoints & Training**: `model_path` directory loads `machines_<N>/model.pt` per cluster size (`experiments/train/drlq.py`, trained with `lr = 1e-3`). With the scaling above the best checkpoint of every size beats Greedy on the paper's return (40 validation workloads: 1.52 vs 1.11, 2.07 vs 1.54, 2.33 vs 2.13, 2.74 vs 2.73 for 2, 3, 4, 6 QNodes) with no failed placement, but not on total completion time (5766 vs 5611 s at 2 QNodes, about 1.4-2x Greedy's elsewhere): `1/t` per task is not the completion time.
-
-### `QFOR`
-- **Module**: `algorithms/learned/qfor.py` (env in `algorithms/learned/ml/qfor.py`) — Nguyen, Usman & Buyya, ACM TQC 2026 (`arXiv:2508.04974`)
-- **Core idea**: Shares `DRLQ`'s placement loop, trained with SB3 PPO on a fidelity-and-time reward `F_score - beta * T / T_bound` (Eq. 17; `beta = 0.5`, `P_fail = -1`).
-- **Parameters & Model**: `F_score = 0.8 * F / F' + 0.1 * complexity + 0.1 * rank` (Eqs. 4–7), `F = prod(1 - eps)` (Eq. 3), `T_exec = shots * critical_path_gate_time` (Eq. 8). Normalised `[0, 1]` state covers task features and per-QNode queue/error/duration stats.
-- **Checkpoint**: `checkpoints/QFOR/model.zip` (`experiments/train/qfor.py`); on validation, improves return over `Greedy` (+3 fidelity points at ~60% longer makespan).
+- **Qubit placement**: every job gets mapomatic's layout, as in the code. *Restrict*: a pair is bundled as it is if its two layouts have a free qubit between them. *Re-evaluation*: otherwise both are placed again, on the two connected regions with a free qubit between them and the highest product of fidelities, and bundled if neither loses more than `epsilon`.
+- **Paper differences**: the paper gives no value for `epsilon`; `0.1` is the loss it calls acceptable ("< 10%", Sec. 9.4). It doesn't say whether a re-evaluated pair must have the buffer too; it does here, since the paper asks it of "any two bundled Qernels". The published code stops short of both policies (they are called without arguments, and no loss is compared).
 
 ---
 
@@ -212,14 +216,14 @@ Analysis group `baseline_policies`: simple baselines the reimplemented papers co
 
 | Policy | Module | Rule |
 | --- | --- | --- |
-| `Greedy` | `baselines/reference_policies.py` | Earliest-free fitting machine (covers DRLQ Greedy, QFOR FAN, Ravi Only-WT, QuFlex Sequential RR, Qonductor FCFS, Appel shortest queue). |
-| `Random` | `baselines/reference_policies.py` | Uniformly random fitting machine seeded by `seed` (QCOEM, DRLQ, Appel). |
-| `RoundRobin` | `baselines/reference_policies.py` | Cyclic machine pointer, skipping machines a job doesn't fit (QCOEM, DRLQ, QFOR, FidelityGNN `w = 0`). |
+| `Greedy` | `baselines/reference_policies.py` | Earliest-free fitting machine (covers QuFlex Sequential RR). Also stands for Qonductor's FCFS, but the paper does not say how FCFS picks a machine, and the verdict depends on the reading: against `Greedy` Qonductor's turnaround is longer, against `BestFidelity` it is shorter. |
+| `Random` | `baselines/reference_policies.py` | Uniformly random fitting machine seeded by `seed` (QCOEM). |
+| `RoundRobin` | `baselines/reference_policies.py` | Cyclic machine pointer, skipping machines a job doesn't fit (QCOEM, FidelityGNN `w = 0`). |
 | `ParallelRoundRobin` | `baselines/reference_policies.py` | Next idle machine takes as many queued jobs as fit within 75% of its qubits as one batch (QuFlex). |
-| `BestFidelity` | `baselines/reference_policies.py` | Highest `estimators.success_probability`, ignoring load (Ravi Only-Fid, FidelityGNN Oracle, NoTaDS whole-on-best-device). |
-| `SEF` | `baselines/reference_policies.py` | Lowest device-average gate error, regardless of job (QFOR Smallest Error First, Appel raw device fidelity). |
-| `FDF` | `baselines/reference_policies.py` | Shortest device-average gate duration (QFOR Fastest Duration First). |
-| `QuCloudPlus` | `baselines/reference_policies.py` | QuCloud+ (Liu & Dou, Alg. 6) as adapted by QGroup/QuFlex: idle machine pairs queue head with candidates by `1 / (qubits * S(\|Δdepth\|))`, within 75% qubits and `<= 0.15` EPST loss. |
+| `BestFidelity` | `baselines/reference_policies.py` | Highest `estimators.success_probability`, ignoring load (FidelityGNN Oracle, NoTaDS whole-on-best-device). Qiskit places its qubits; NoTaDS's own baseline also had mapomatic's layout, so compare the two with `NoTaDS`'s `qubit_placement=False` as well. |
+| `SEF` | `baselines/reference_policies.py` | Lowest device-average gate error, regardless of job (Smallest Error First, from QFOR, which is not reimplemented). |
+| `FDF` | `baselines/reference_policies.py` | Shortest device-average gate duration (Fastest Duration First, from QFOR). |
+| `QuCloudPlus` | `baselines/reference_policies.py` | QuCloud+ (Liu & Dou, Alg. 6) as adapted by QGroup/QuFlex: idle machine pairs queue head with candidates by `1 / (qubits * S(\|Δdepth\|))`, within 75% qubits and `<= 0.15` EPST loss. Every workload gets QuCloud+'s qubit partition and allocation (Alg. 1-4, `baselines/qucloud_mapping.py`, omega = 0.4, no crosstalk term: the backends have no such data); its router X-SWAP is not reproduced, Qiskit routes. |
 | `Vanilla` | `heuristics/cut_and_shoot.py` | `CutAndShoot` ablation with both cutting and shot splitting disabled (least-loaded fitting machine). |
 | `CutOnly` | `heuristics/cut_and_shoot.py` | `CutAndShoot` ablation with cutting enabled and shot splitting disabled (fragments stay on one least-loaded machine). |
 | `ShotwiseOnly` | `heuristics/cut_and_shoot.py` | `CutAndShoot` ablation with cutting disabled and uniform shot splitting enabled. |

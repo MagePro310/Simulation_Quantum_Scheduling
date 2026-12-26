@@ -36,7 +36,7 @@ list which fields are always set and which only after cutting or shot splitting.
 | Object | Made by | Holds |
 | --- | --- | --- |
 | `JobInfo` | InputPhase, cutting, shot splitting | the circuit, shots, arrival, priority, and links to parent / children / shards |
-| `SchedulerJobInfo` | PreSchedulePhase, then the algorithm | a `JobInfo` (`.job_info`) plus `assigned_machine`, `dispatch_order`, `depends_on` |
+| `SchedulerJobInfo` | PreSchedulePhase, then the algorithm | a `JobInfo` (`.job_info`) plus `assigned_machine`, `dispatch_order`, `depends_on` and, from algorithms that place qubits, `initial_layout` |
 | `ExecutionResult` | ExecutionPhase | a `JobInfo` (`.job_info`) plus status, counts, fidelity, start and end times |
 
 A submitted circuit can be split by circuit cutting (`parent_job` / `children_jobs`), by
@@ -84,20 +84,21 @@ Chaudhary's notation: one group of circuits running together on one QPU.
   one shared dispatch order; FFD and ParallelRoundRobin number their jobs one by one
   instead, which fixes the order a batch is composed in, so switching them to
   `queue_batches` would change their results.
+- Placing a job's qubits on a device is in `algorithms/placement.py` (which algorithms do it and
+  why: algorithms.md, "Qubit placement").
 - `utils/circuits.py::NON_GATES` is the one list of operations that are not gates.
 - The learned algorithms' networks, gym environments, datasets and training helpers live in
   `algorithms/learned/ml/`, imported lazily so other algorithms don't load torch.
 
 ### Learned algorithms and checkpoints
 
-- FidelityGNN, SCIM_MILQ_RL, DRLQ and QFOR take a `model_path` (default
+- FidelityGNN and SCIM_MILQ_RL take a `model_path` (default
   `checkpoints/<Name>/`, where the trained checkpoints are committed). Each directory's
-  `train_config.json` says how it was made. Without a checkpoint the RL algorithms raise
+  `train_config.json` says how it was made. Without a checkpoint SCIM_MILQ_RL raises
   `FileNotFoundError`.
 - The configs and `experiments/generate.yaml` run FidelityGNN with
   `algorithm_params.FidelityGNN.predictor: gnn`.
-- Training scripts live in `experiments/train/`: `qfor.py`, `drlq.py` (Rainbow learner in
-  `learned/ml/rainbow.py`), `fidelity_gnn.py`, `scim_milq_rl.py`. `--smoke` checks each
+- Training scripts live in `experiments/train/`: `fidelity_gnn.py`, `scim_milq_rl.py`. `--smoke` checks each
   pipeline in seconds; see that directory's README.
 - They draw the workloads of `experiments/train/workloads.yaml` (`learned/ml/workloads.py`), with seeds 10000+
   (training) and 20000+ (validation). `check_disjoint` refuses a seed any suite of `generate.yaml`
@@ -155,11 +156,15 @@ comes from the algorithm's constraints, never from the engine overriding them.
   that happened to survive (`experiments/analysis/summarize.py` ranks such runs last).
 - Both paths compile with `circuit_composer.py::build_pass_manager` (the machine's
   `optimization_level`, from `execution.optimization_level`, 1 by default; ALAP scheduling
-  so idle time becomes noisy delays) and take `initial_layout` from the `LayoutStrategy`.
-  Keep them on that one function. The algorithms' calibration estimates
+  so idle time becomes noisy delays). Keep them on that one function. The batch's layout
+  (`BatchExecutor._initial_layout`) is the one the algorithm chose for its jobs
+  (`SchedulerJobInfo.initial_layout`); if it chose none, it is the `LayoutStrategy`'s, which by
+  default leaves it to Qiskit. A layout Qiskit is given is kept: `VF2PostLayout` then does not
+  run. On the joint path uncut jobs run in the first circuit only, so the later, narrower
+  circuits take the part of the layout that covers them (`compile_joint_circuits`). The algorithms' calibration estimates
   (`algorithms/estimators.py::compile_jobs`) go through it too, so they compile at the
-  same level as the run they predict. Levels 1-3 run `VF2PostLayout` (see Known gotchas);
-  level 0 keeps the trivial layout.
+  same level as the run they predict. Levels 1-3 run `VF2PostLayout` (see Known gotchas),
+  except that level 1 keeps the trivial layout if it needs no SWAP; level 0 always keeps it.
 - Batches compile and simulate in the calling process: `BatchExecutor.execute_batch` turns
   off Qiskit's process parallelism (`should_run_in_parallel.override(False)`). Given a list
   of circuits, Qiskit would fork workers, and a fork after torch (the learned algorithms)
@@ -269,7 +274,8 @@ comes from the algorithm's constraints, never from the engine overriding them.
 
 `ExecutionPhase` accepts an injected dispatcher, batch executor, layout strategy,
 reconstruction handler, and reporter. To change one, subclass its default: `LayoutStrategy`
-(`pipeline/execution/interfaces.py`, returns no layout so Qiskit chooses) or `TimelineReporter`
+(`pipeline/execution/interfaces.py`, returns no layout so Qiskit chooses; asked only for batches
+whose qubits the algorithm did not place) or `TimelineReporter`
 (`pipeline/execution/timeline_reporter.py`, prints nothing; `ConsoleTimelineReporter` is the default).
 
 ## Batch runner and analysis
@@ -294,8 +300,8 @@ reconstruction handler, and reporter. To change one, subclass its default: `Layo
 
 | File | Role |
 | --- | --- |
-| `generate.yaml` | what to simulate: 32 `algorithms`, scenarios, machine sets, circuit families, and the suites `smoke`, `check` (every cell of `full` once, on seed 1001), `full` and `latency`. Sweeps A-D change one characteristic at a time, E combines them, F-H vary the cut budget, the transpiler level, kappa and the queue policy on E's workloads. Batches stay within `limits.max_batch_qubits` (18): statevector time doubles per qubit, and a timeout ranks last |
-| `analysis.yaml` | what to read: the `experiments` (selections of a suite's runs, each with its question), the `cases` with their predictions, `decisions` and `algorithm_groups` (every algorithm in one of each), the overlapping `extra_groups` (`ours_vs_offline`), `planned_pairs`, `composites`, `gantt`. Committed before `full` runs |
+| `generate.yaml` | what to simulate: 28 `algorithms`, scenarios, machine sets, circuit families, and the suites `smoke`, `check` (every cell of `full` once, on seed 1001), `full` and `latency`. Sweeps A-D change one characteristic at a time, E combines them, F-H vary the cut budget, the transpiler level, kappa and the queue policy on E's workloads. Batches stay within `limits.max_batch_qubits` (18): statevector time doubles per qubit, and a timeout ranks last |
+| `analysis.yaml` | what to read: the `experiments` (selections of a suite's runs, each with its question), the `cases` with their predictions, `decisions` and `algorithm_groups` (every algorithm in one of each), the overlapping `extra_groups` (`ours_vs_reimplemented`), `planned_pairs`, `composites`, `gantt`. Committed before `full` runs |
 | `run/run_experiments.py` | computes the runs missing from the run store: one process per run with a hard timeout, parallel `--workers`, resumes; refuses to reuse runs of another commit unless told (`--other-commits`) |
 | `run/run_store.py` | the run store, shared by all suites (`latency` has its own): each run once, identified by algorithm + config with defaults filled in (`run_key`; `batch` and `execution.timeout` left out) |
 | `run/collect.py` | writes the `runs.csv` of `analysis.yaml`'s experiments from the store, without simulating: one row per experiment that uses a run, with that experiment's coordinates; and `study.yaml`, which the analysis scripts read |
@@ -307,6 +313,8 @@ reconstruction handler, and reporter. To change one, subclass its default: `Layo
 | `run/run_full.sh` | server run end to end: checks, tests, the suite with retries, collect, the analysis, archive; `SUITE` selects what to run |
 | `dataset/describe_dataset.py` | regenerates `dataset/DATASET.md` |
 | `tools/compare_runs.py` | checks that a refactor left JSON results unchanged |
+| `analysis/placement.py` | suite `placement`, or two collected folders of the same runs: the algorithms that place qubits against themselves without; writes `placement.csv` |
+| `tools/drop_algorithms.py` | copies a collected `runs.csv` and `study.yaml` without some algorithms, to see which conclusions depend on them; or a run store, to run only those again |
 | `train/` | training scripts of the learned algorithms, and `workloads.yaml`, the workloads they train on. Changing `generate.yaml` does not change them; a new machine there needs a FidelityGNN that knows it |
 
 Runs go to `experiments/results/store/`. `collect.py` and the analysis write to

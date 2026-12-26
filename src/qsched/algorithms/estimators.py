@@ -47,11 +47,18 @@ def is_calibrated(machine: MachineCharacteristic) -> bool:
     return backend is not None and getattr(backend, "target", None) is not None
 
 
-def compile_jobs(machine: MachineCharacteristic, jobs: dict[str, JobInfo]) -> PreparedBatch:
-    """Compile jobs together exactly as the execution phase composes a batch."""
+def compile_jobs(
+    machine: MachineCharacteristic, jobs: dict[str, JobInfo], initial_layout: Sequence[int] | None = None
+) -> PreparedBatch:
+    """Compile jobs together exactly as the execution phase composes a batch.
+
+    `initial_layout` gives the physical qubits of the jobs' qubits, in `jobs` order; None
+    leaves them to Qiskit.
+    """
     from qsched.pipeline.execution.circuit_composer import CircuitPreparation
 
-    return CircuitPreparation().prepare_batch(machine, jobs, seed=ESTIMATE_SEED)
+    layout = None if initial_layout is None else list(initial_layout)
+    return CircuitPreparation().prepare_batch(machine, jobs, seed=ESTIMATE_SEED, initial_layout=layout)
 
 
 def fits(job_info: JobInfo, machine: MachineCharacteristic) -> bool:
@@ -69,21 +76,24 @@ def fitting_machines(
     return candidates
 
 
-def _prepare_alone(job_info: JobInfo, machine: MachineCharacteristic) -> PreparedBatch:
-    """The job's representative circuit compiled as a batch of its own."""
-    return compile_jobs(machine, {job_info.job_name or "job": representative_job(job_info)})
-
-
-def processing_time(job_info: JobInfo, machine: MachineCharacteristic, circuit_runs: int | None = None) -> float:
+def processing_time(
+    job_info: JobInfo,
+    machine: MachineCharacteristic,
+    circuit_runs: int | None = None,
+    compiled: QuantumCircuit | None = None,
+) -> float:
     """Seconds the engine needs to run the job alone on the machine.
 
     The engine's own model: the machine's batch_overhead, then shots x (transpiled duration per
     shot + rep_delay), once per circuit the job runs (every QPD subexperiment of a cut
-    subcircuit; `circuit_runs` gives their number for a cut that is only planned). A machine
+    subcircuit; `circuit_runs` gives their number for a cut that is only planned). `compiled`
+    is the job as compiled for the machine, if the algorithm placed its qubits. A machine
     without calibration falls back to a depth proxy per shot.
     """
     if is_calibrated(machine):
-        per_shot = _prepare_alone(job_info, machine).duration_per_shot
+        if compiled is None:
+            compiled = compile_alone(job_info, machine)
+        per_shot = float(compiled.estimate_duration(machine.quantum_machine.target, unit="s"))
     else:
         per_shot = max(representative_circuit(job_info).depth(), 1) * UNCALIBRATED_LAYER_TIME
     shots = job_info.shots or DEFAULT_SHOTS
@@ -144,9 +154,12 @@ def success_probability(compiled: QuantumCircuit, target: Target, include_readou
     return probability
 
 
-def compile_alone(job_info: JobInfo, machine: MachineCharacteristic) -> QuantumCircuit:
+def compile_alone(
+    job_info: JobInfo, machine: MachineCharacteristic, initial_layout: Sequence[int] | None = None
+) -> QuantumCircuit:
     """The job's representative circuit compiled alone for the machine, as the engine would."""
-    return _prepare_alone(job_info, machine).transpiled_circuit
+    alone = {job_info.job_name or "job": representative_job(job_info)}
+    return compile_jobs(machine, alone, initial_layout).transpiled_circuit
 
 
 def estimated_fidelity(job_info: JobInfo, machine: MachineCharacteristic) -> float:
@@ -175,23 +188,6 @@ def mean_gate_errors(target: Target) -> tuple[float, float]:
     return _mean(one), _mean(two)
 
 
-def mean_durations(target: Target) -> tuple[float, float, float]:
-    """Device-average (one-qubit gate, two-qubit gate, measurement) duration in seconds."""
-    one: list[float] = []
-    two: list[float] = []
-    measure: list[float] = []
-    for name in target.operation_names:
-        if name in NON_GATES and name != "measure":
-            continue
-        for qargs, properties in (target[name] or {}).items():
-            if qargs is None or properties is None or not properties.duration:
-                continue
-            bucket = measure if name == "measure" else one if len(qargs) == 1 else two if len(qargs) == 2 else None
-            if bucket is not None:
-                bucket.append(properties.duration)
-    return _mean(one), _mean(two), _mean(measure)
-
-
 def gate_counts(compiled: QuantumCircuit) -> tuple[int, int]:
     """(one-qubit, two-qubit) gate counts of a compiled circuit, measurements excluded."""
     one = two = 0
@@ -204,7 +200,9 @@ def gate_counts(compiled: QuantumCircuit) -> tuple[int, int]:
     return one, two
 
 
-def per_job_success_probability(machine: MachineCharacteristic, jobs: dict[str, JobInfo]) -> dict[str, float]:
+def per_job_success_probability(
+    machine: MachineCharacteristic, jobs: dict[str, JobInfo], initial_layout: Sequence[int] | None = None
+) -> dict[str, float]:
     """Success probability of each job when the jobs are compiled together on the machine.
 
     The jobs are composed as the engine composes a batch (in dict order). An operation
@@ -215,7 +213,7 @@ def per_job_success_probability(machine: MachineCharacteristic, jobs: dict[str, 
     if not is_calibrated(machine):
         return dict.fromkeys(jobs, 1.0)
     target = machine.quantum_machine.target
-    compiled = compile_jobs(machine, jobs).transpiled_circuit
+    compiled = compile_jobs(machine, jobs, initial_layout).transpiled_circuit
     initial = compiled.layout.initial_index_layout(filter_ancillas=True)
     final = compiled.layout.final_index_layout(filter_ancillas=True)
     owner: dict[int, set[str]] = {}

@@ -1,7 +1,8 @@
 """Batch executor: execute quantum batches using True Joint Execution or standard multi-programming.
 
 Features:
-- Extensible layout strategy hook (defaults to Qiskit's native SabreLayout/VF2Layout).
+- Places each batch's qubits where the scheduling algorithm chose, or by the layout strategy
+  hook if it chose nothing (defaults to Qiskit's native SabreLayout/VF2Layout).
 - Clean separation between subcircuit PubResult extraction and uncut circuit baseline fidelity calculation.
 - Clean presentation delegation via TimelineReporter.
 
@@ -31,9 +32,10 @@ from qsched.core.machine import MachineCharacteristic
 from qsched.log import get_logger
 from qsched.pipeline.execution.circuit_composer import (
     CircuitPreparation,
+    InitialLayout,
     SubcircuitRegisters,
     UncutRegisters,
-    build_pass_manager,
+    compile_joint_circuits,
     merge_identical,
 )
 from qsched.pipeline.execution.crosstalk import apply_crosstalk, noisy_simulator
@@ -161,6 +163,30 @@ class BatchExecutor:
                 now, machine, active_jobs, scheduler_job, results, prepared_batch, batch_record, seed, batch_id
             )
 
+    def _initial_layout(
+        self, machine: MachineCharacteristic, active_jobs: list[str], scheduler_job: dict[str, SchedulerJobInfo]
+    ) -> InitialLayout:
+        """The batch's layout: the algorithm's placement of its jobs, else the layout strategy's.
+
+        A placement the machine cannot hold is a bug of the algorithm, so it raises ValueError
+        instead of failing the batch.
+        """
+        infos = {name: scheduler_job[name].job_info for name in active_jobs}
+        if all(scheduler_job[name].initial_layout is None for name in active_jobs):
+            return self.layout_strategy.get_initial_layout(machine.quantum_machine, infos)
+
+        physical: list[int] = []
+        # The composite circuit's qubit order: cut subcircuits first (see CircuitPreparation)
+        for name in sorted(active_jobs, key=lambda n: infos[n].subexperiments is None):
+            layout, variants = scheduler_job[name].initial_layout, infos[name].subexperiments
+            width = (variants[0] if variants else infos[name].require_circuit()).num_qubits
+            if layout is None or len(layout) != width:
+                raise ValueError(f"Batch {active_jobs} on {machine.name}: job {name!r} needs {width} qubits, layout {layout}.")
+            physical.extend(layout)
+        if len(set(physical)) < len(physical) or not set(physical) <= set(range(machine.quantum_machine.num_qubits)):
+            raise ValueError(f"Batch {active_jobs} on {machine.name}: qubits {physical} overlap or do not exist.")
+        return physical
+
     def _start_jobs(
         self,
         now: float,
@@ -200,16 +226,15 @@ class BatchExecutor:
         try:
             jobs_dict = {name: scheduler_job[name].job_info for name in active_jobs}
 
-            # Layout strategy hook: None means Qiskit Pass Manager runs native heuristic
-            initial_layout = self.layout_strategy.get_initial_layout(machine.quantum_machine, jobs_dict)
-            pass_manager = build_pass_manager(machine, seed=seed, initial_layout=initial_layout)
+            # None means Qiskit's pass manager chooses the layout
+            initial_layout = self._initial_layout(machine, active_jobs, scheduler_job)
             batch_seed = derive_seed(seed, batch_id)
 
             joint_circuits, reg_meta = self.circuit_composer.compose_joint_cutting_batch(jobs_dict)
             # Identical joint circuits are compiled and simulated once. The machine still
             # runs every one of them: time, qubit-time and gate counts below are per run.
             unique_circuits, unique_index = merge_identical(joint_circuits)
-            isa_composed = pass_manager.run(unique_circuits)
+            isa_composed = compile_joint_circuits(machine, unique_circuits, seed=seed, initial_layout=initial_layout)
 
             # Joint circuits run one after another; each keeps only its own qubits busy
             unique_durations = [
@@ -333,7 +358,7 @@ class BatchExecutor:
                     machine,
                     jobs_dict,
                     seed=seed,
-                    initial_layout=self.layout_strategy.get_initial_layout(machine.quantum_machine, jobs_dict),
+                    initial_layout=self._initial_layout(machine, active_jobs, scheduler_job),
                 )
             except QiskitError as e:
                 return batch_record, None, f"Batch {batch_id} preparation failed: {e}", None

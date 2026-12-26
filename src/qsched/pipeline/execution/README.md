@@ -9,7 +9,7 @@ The [`src/qsched/pipeline/execution/`](.) module manages the discrete-event exec
 | File | Primary Responsibility |
 | :--- | :--- |
 | [`orchestrator.py`](orchestrator.py) | **ExecutionPhase**: Core engine managing virtual timeline (`now`), min-heap event queue, and machine state transitions. |
-| [`interfaces.py`](interfaces.py) | **Layout strategy**: `LayoutStrategy`, the physical layout of each batch; the base class leaves it to Qiskit, subclass it to place batches yourself. |
+| [`interfaces.py`](interfaces.py) | **Layout strategy**: `LayoutStrategy`, the physical layout of each batch whose qubits the scheduling algorithm did not place (`SchedulerJobInfo.initial_layout`); the base class leaves it to Qiskit, subclass it to place batches yourself. |
 | [`job_dispatcher.py`](job_dispatcher.py) | **Dispatcher**: Evaluates arrival times, DAG dependencies, strict/backfill policies, and cascade error handling. |
 | [`batch_executor.py`](batch_executor.py) | **Batch Executor**: Coordinates multi-programming batch preparation and execution against Qiskit Aer. |
 | [`circuit_composer.py`](circuit_composer.py) | **Composer**: Packs independent circuits or QPD subexperiments onto a shared QPU register. |

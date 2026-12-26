@@ -3,6 +3,7 @@ for every algorithm."""
 
 import time
 
+import pytest
 from mqt.bench import BenchmarkLevel, get_benchmark
 from qiskit_ibm_runtime.fake_provider import FakeBelemV2, FakeBogotaV2
 
@@ -47,8 +48,6 @@ def test_standard_path_uses_layout_and_alap_schedule():
 def test_machine_optimization_level_drives_engine_and_estimates(monkeypatch):
     """build_pass_manager takes the level from the machine, so the engine's batches and the
     algorithms' estimates (estimators.compile_jobs) compile at the same level."""
-    import pytest
-
     from qsched.algorithms import estimators
     from qsched.pipeline.execution import circuit_composer
 
@@ -90,6 +89,58 @@ def test_layout_strategy_is_called_on_both_paths():
     assert ("plain",) in layout.calls           # standard path
     assert ("big_sub_A",) in layout.calls       # joint path
     assert results["big"].status == "SUCCEEDED"
+
+
+def _placed_batch(layouts: dict[str, tuple[int, ...] | None]) -> tuple[dict, dict]:
+    """big_sub_A (2 qubits, cut) and plain (2 qubits, whole) in one batch on belem."""
+    children = SchedulingCutterHelper.cut_job(_ghz("big", 4), cluster_sizes=[2, 2])
+    schedule = {"plain": SchedulerJobInfo(job_info=_ghz("plain", 2)), **children}
+    for name, job in schedule.items():
+        job.assigned_machine = "bogota" if name == "big_sub_B" else "belem"
+        job.dispatch_order = 0
+        job.initial_layout = layouts.get(name)
+    machines = {
+        "belem": _belem(),
+        "bogota": MachineCharacteristic(name="bogota", quantum_machine=FakeBogotaV2(), capacity=5),
+    }
+    return schedule, machines
+
+
+def test_the_algorithms_placement_is_used_on_both_paths(monkeypatch):
+    """Joint path: cut subcircuits come first in the composite, and later circuits lack the uncut job."""
+    from qsched.pipeline.execution import circuit_composer
+
+    layouts = []
+    original = circuit_composer.build_pass_manager
+
+    def recording(machine, *, seed, initial_layout=None):
+        layouts.append((machine.name, initial_layout))
+        return original(machine, seed=seed, initial_layout=initial_layout)
+
+    monkeypatch.setattr(circuit_composer, "build_pass_manager", recording)
+    schedule, machines = _placed_batch({"plain": (0, 1), "big_sub_A": (4, 3)})
+    strategy = RecordingLayout()
+    results = ExecutionPhase(layout_strategy=strategy, reporter=TimelineReporter()).execute(machines, schedule, seed=0)
+    assert all(result.status == "SUCCEEDED" for result in results.values())
+    assert ("belem", [4, 3, 0, 1]) in layouts and ("belem", [4, 3]) in layouts
+    assert strategy.calls == [("big_sub_B",)]      # asked only where the algorithm chose nothing
+
+    layouts.clear()
+    alone = {"plain": SchedulerJobInfo(_ghz("plain", 2), "belem", 0, initial_layout=(3, 4))}
+    ExecutionPhase(reporter=TimelineReporter()).execute({"belem": _belem()}, alone, seed=0)
+    assert layouts == [("belem", [3, 4])]
+
+
+@pytest.mark.parametrize("layouts", [
+    {"plain": (0, 1)},                             # only one job of the batch placed
+    {"plain": (0, 1), "big_sub_A": (1, 2)},        # overlapping
+    {"plain": (0, 1), "big_sub_A": (3, 7)},        # no such qubit
+    {"plain": (0, 1, 2), "big_sub_A": (3, 4)},     # wrong width
+])
+def test_an_impossible_placement_is_an_error_not_a_failed_batch(layouts):
+    schedule, machines = _placed_batch(layouts)
+    with pytest.raises(ValueError, match="Batch"):
+        ExecutionPhase(reporter=TimelineReporter()).execute(machines, schedule, seed=0)
 
 
 class CuttingAlgorithm:

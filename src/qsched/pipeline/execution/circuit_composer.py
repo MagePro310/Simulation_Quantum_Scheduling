@@ -53,8 +53,8 @@ def build_pass_manager(
     The machine's optimization_level (execution.optimization_level, 1 by default) with
     ALAP scheduling: idle periods become explicit delays, which the backend noise model
     turns into relaxation errors, and the circuit's duration is read from the same
-    schedule on both paths. `initial_layout` comes from the execution phase's
-    LayoutStrategy (None lets Qiskit choose).
+    schedule on both paths. `initial_layout` comes from the scheduling algorithm or the
+    execution phase's LayoutStrategy (None lets Qiskit choose).
     """
     return generate_preset_pass_manager(
         optimization_level=machine.optimization_level,
@@ -63,6 +63,27 @@ def build_pass_manager(
         scheduling_method="alap",
         initial_layout=initial_layout,
     )
+
+
+def compile_joint_circuits(
+    machine: MachineCharacteristic,
+    circuits: list[QuantumCircuit],
+    *,
+    seed: int,
+    initial_layout: InitialLayout = None,
+) -> list[QuantumCircuit]:
+    """Compile the joint circuits of a batch, all of them with the batch's one layout.
+
+    Uncut jobs run in the first joint circuit only, on its last qubits, so the later circuits
+    are narrower: they take the part of a layout list that covers their qubits.
+    """
+    if not isinstance(initial_layout, list):
+        return build_pass_manager(machine, seed=seed, initial_layout=initial_layout).run(circuits)
+    managers = {
+        width: build_pass_manager(machine, seed=seed, initial_layout=initial_layout[:width])
+        for width in {circuit.num_qubits for circuit in circuits}
+    }
+    return [managers[circuit.num_qubits].run(circuit) for circuit in circuits]
 
 
 def merge_identical(circuits: list[QuantumCircuit]) -> tuple[list[QuantumCircuit], list[int]]:
@@ -125,7 +146,7 @@ class CircuitPreparation:
             machine: Quantum machine specification with target backend.
             jobs: Dictionary of uncut JobInfo objects to pack together, in qubit order.
             seed: Random seed for transpiler reproducibility.
-            initial_layout: Physical layout from the LayoutStrategy, or None.
+            initial_layout: Physical layout of the composite circuit, or None.
 
         Returns:
             PreparedBatch container with merged circuit, transpiled circuit, and bit mappings.

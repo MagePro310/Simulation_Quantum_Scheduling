@@ -22,7 +22,8 @@ class LayoutStrategy:
     ) -> InitialLayout:
         """Physical qubit mapping, or None for Qiskit's default heuristic (what this base returns).
 
-        Called for every batch on both execution paths. Layout indices refer to the
+        Called on both execution paths for every batch whose qubits the scheduling algorithm
+        did not place itself (`SchedulerJobInfo.initial_layout`). Layout indices refer to the
         composite circuit's virtual qubits: on the standard path, jobs in `jobs`
         order; on the joint path, cut subcircuits first, then uncut jobs, each group
         in `jobs` order (see CircuitPreparation).
