@@ -16,6 +16,7 @@ import analysis_stats
 import cells
 import generalise
 import mechanisms
+import placement
 import proxies
 import strengths
 import summarize
@@ -531,3 +532,42 @@ def test_cell_ranks_name_the_leader_and_whom_the_cells_separate_from_it(tmp_path
     assert makespan["C"]["rank"] == 3 and not makespan["C"]["top_group"]
     assert makespan["A"]["top_group"] and makespan["B"]["top_group"]  # each wins half of the cells
     assert makespan["A"]["low"] < makespan["A"]["rank"] < makespan["A"]["high"]
+
+
+def _placement_row(algorithm, seed, *, placed, level=1, **values):
+    switch = {} if placed else {algorithm: {"qubit_placement": False}}
+    return _row(algorithm, seed, **values) | {
+        "factors": json.dumps({"execution.optimization_level": level, "scheduling.algorithm_params": switch}),
+        "workload_fingerprint": f"w{seed}", "crosstalk_exposure": "0", "cluster_qubit_utilization": "0.5",
+    }
+
+
+def test_placement_is_compared_on_the_same_workload_and_level(tmp_path):
+    runs = []
+    for seed in range(1, 9):
+        runs += [
+            _placement_row("QOS", seed, placed=True, makespan=2.0, fidelity=0.9, latency=1),
+            _placement_row("QOS", seed, placed=False, makespan=1.0, fidelity=0.8, latency=1),
+            _placement_row("QOS", seed, placed=True, level=3, makespan=2.0, fidelity=0.9, latency=1),
+        ]  # level 3 has no other side
+    path = tmp_path / "runs.csv"
+    with path.open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=[*COLUMNS, "workload_fingerprint"])
+        writer.writeheader()
+        writer.writerows(runs)
+    rows = summarize.load(path)
+    pairs = placement.pairs_of([r for r in rows if placement._as_default(r)], [r for r in rows if not placement._as_default(r)])
+    assert list(pairs) == [("e", "optimization_level=1", "QOS")]
+
+    found = {r["metric"]: r for r in placement.table(pairs, 0.05)}
+    assert found["makespan"]["advantage"] == pytest.approx(-np.log(2))  # twice as long
+    assert found["makespan"]["better"] == "without"
+    assert found["average_fidelity"]["advantage"] == pytest.approx(0.1)
+    assert found["average_fidelity"]["better"] == "with"
+    assert (found["average_fidelity"]["unit"], found["average_fidelity"]["units"]) == ("seed", 8)
+
+
+def test_placement_refuses_to_pair_different_workloads():
+    row = _placement_row("QOS", 1, placed=True, makespan=1, fidelity=1, latency=1)
+    with pytest.raises(ValueError, match="different workloads"):
+        placement.pairs_of([row], [row | {"workload_fingerprint": "other"}])

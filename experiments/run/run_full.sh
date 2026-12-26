@@ -13,7 +13,8 @@
 #   bash experiments/run/run_full.sh                      # SUITE=full, the results
 #   SUITE=latency bash experiments/run/run_full.sh        # decision times, one run at a time
 #   SUITE=costs_check bash experiments/run/run_full.sh    # parts I and J: every cell once, then commit the
-#   SUITE=costs OTHER_COMMITS=reuse bash experiments/run/run_full.sh   # predictions; reuses 7680 runs of full
+#   SUITE=costs OTHER_COMMITS=reuse bash experiments/run/run_full.sh   # predictions; reuses 6720 runs of full
+#   SUITE=placement bash experiments/run/run_full.sh      # qubit placement on and off; after full, same store
 #
 #   WORKERS=30 bash experiments/run/run_full.sh           # set the parallelism
 #   SWEEPS="scaling cutting" bash experiments/run/run_full.sh   # simulate a subset
@@ -160,10 +161,9 @@ if [[ -n "$(git status --porcelain -- "${SOURCES[@]}" 2>/dev/null)" ]]; then
     [[ "${ALLOW_DIRTY:-0}" == "1" ]] || die "uncommitted changes in code, matrix, predictions or models: commit them (or ALLOW_DIRTY=1)"
     echo "WARNING: running with uncommitted changes (ALLOW_DIRTY=1)"
 fi
-for model in checkpoints/FidelityGNN/model.pt checkpoints/SCIM_MILQ_RL/model.zip checkpoints/QFOR/model.zip; do
+for model in checkpoints/FidelityGNN/model.pt checkpoints/SCIM_MILQ_RL/model.zip; do
     [[ -f "$model" ]] || die "missing trained model $model (see experiments/train/README.md)"
 done
-ls -d checkpoints/DRLQ/machines_*/ >/dev/null 2>&1 || die "missing DRLQ models in checkpoints/DRLQ/machines_<N>/"
 
 FREE_GB=$(df -Pk "$STORE" | awk 'NR == 2 {print int($4 / 1048576)}')
 (( FREE_GB >= MIN_DISK_GB )) || die "${FREE_GB} GiB free in $STORE, ${MIN_DISK_GB} needed (MIN_DISK_GB to change)"
@@ -242,7 +242,11 @@ if [[ "$SUITE" == "check" ]]; then
     python experiments/run/estimate_time.py --store "$STORE" --workers "$WORKERS" | tee "$OUT/estimate.txt"
     [[ "${PIPESTATUS[0]}" == "0" ]] || die "estimate_time.py failed"
 fi
-python experiments/analysis/analyze.py "$OUT/runs.csv" --store "$STORE" || die "analyze.py failed"
+if [[ "$SUITE" == "placement" ]]; then    # each algorithm against itself, not a ranking
+    python experiments/analysis/placement.py "$OUT/runs.csv" || die "placement.py failed"
+else
+    python experiments/analysis/analyze.py "$OUT/runs.csv" --store "$STORE" || die "analyze.py failed"
+fi
 if [[ "$SUITE" =~ ^(check|full|costs_check|costs)$ ]]; then
     python experiments/analysis/strengths.py "$OUT/runs.csv" || die "strengths.py failed"
 fi
@@ -264,7 +268,7 @@ EOF
 # ---------------------------------------------------------------------
 step "Archive"
 ARCHIVE="$(dirname "$OUT")/$(basename "$OUT")_${STAMP}.tar.gz"
-CONTENT=(runs.csv summary.csv ranks.csv group_ranks.csv study.yaml environment.txt analysis strengths estimate.txt
+CONTENT=(runs.csv summary.csv ranks.csv group_ranks.csv study.yaml environment.txt analysis strengths placement.csv estimate.txt
          summarize_stdout.txt "$(basename "$LOG")")
 EXISTING=()
 for item in "${CONTENT[@]}"; do [[ -e "$OUT/$item" ]] && EXISTING+=("$item"); done
