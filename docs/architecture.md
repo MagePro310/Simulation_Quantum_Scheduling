@@ -266,7 +266,7 @@ comes from the algorithm's constraints, never from the engine overriding them.
   (`SchedulingCutterHelper.cut_job`), with its console output held back during timing.
 - Generation time, PreSchedule's included, goes to `cutting_time` (its own CSV column).
 - An algorithm may define `prepare(machines)`, which `SchedulePhase` calls before the clock
-  starts. The four learned algorithms load their model (and torch/SB3) there, and that
+  starts. The two learned algorithms load their model (and torch/SB3) there, and that
   time goes to `setup_time` (CSV column), not latency. Keep anything that depends on the
   jobs inside `execute`.
 
@@ -345,13 +345,13 @@ Runs go to `experiments/results/store/`. `collect.py` and the analysis write to
 - **Some runs are not reproducible across processes.** `build_pass_manager` keeps Qiskit's
   `VF2PostLayout` (noise-aware layout refinement after routing) on purpose. When two
   layouts score exactly the same error (physical qubits used symmetrically), which one it
-  picks depends on hash and iteration order in the process, so it changes with
-  `PYTHONHASHSEED` and even with unrelated code changes. The two layouts differ in gate
+  picks depends on iteration order in the process, so it changes from one process to the
+  next, even with the same code and a fixed `PYTHONHASHSEED`. The two layouts differ in gate
   durations and noise, so fidelity and batch duration change, and algorithms whose
   estimates compile the same way (`estimators.compile_jobs`, e.g. QGroup and QuFlex) can
-  schedule differently. Seen on `configs/qft_experiment.yaml` with `FFD_v2`, `QGroup` and
-  `QuFlex` (two possible outcomes each); the other algorithms and configs were stable
-  over repeated 96-run comparisons.
+  schedule differently. Seen with `FFD_v2`, `QGroup`, `QuFlex` and `SCIM_MILQ_Meta`, on
+  runs with and without cuts; no algorithm is known to be exempt. Largest makespan
+  difference seen with an unchanged schedule: 0.076% (`SCIM_MILQ_Meta`, 18 repeats of one run).
   Compare such cases by their set of outcomes, not by a single run.
 - **Reconstruction needs all 2ⁿ Z strings** of the parent's n qubits (fast Walsh-Hadamard
   transforms, `circuit_reconstructor.py`), which limits how large a cut circuit can be.

@@ -12,8 +12,10 @@
 #   # analysis.yaml, commit them; only then:
 #   bash experiments/run/run_full.sh                      # SUITE=full, the results
 #   SUITE=latency bash experiments/run/run_full.sh        # decision times, one run at a time
-#   SUITE=costs_check bash experiments/run/run_full.sh    # parts I and J: every cell once, then commit the
-#   SUITE=costs OTHER_COMMITS=reuse bash experiments/run/run_full.sh   # predictions; reuses 6720 runs of full
+#   # parts I and J, with STORE=<the store that has the current runs of full> (README.md: not
+#   # results/store if some algorithms changed since; reuse takes their old runs without a warning)
+#   SUITE=costs_check OTHER_COMMITS=reuse bash experiments/run/run_full.sh   # every cell once, then commit
+#   SUITE=costs OTHER_COMMITS=reuse bash experiments/run/run_full.sh   # the predictions; reuses 6720 runs of full
 #   SUITE=placement bash experiments/run/run_full.sh      # qubit placement on and off; after full, same store
 #
 #   WORKERS=30 bash experiments/run/run_full.sh           # set the parallelism

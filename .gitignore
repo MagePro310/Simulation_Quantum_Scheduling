@@ -35,5 +35,6 @@ checkpoints/**/dataset.pt
 *.synctex.gz
 
 *.pdf
-# figures of the paper, copied from experiments/results/full/analysis
+# figures of the paper, copied from experiments/results/full_placement/analysis
+# (decision_time.pdf: latency_placement/analysis)
 !paper/figures/*.pdf

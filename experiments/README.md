@@ -365,13 +365,6 @@ nohup bash experiments/run/run_full.sh > run_full.out 2>&1 &   # SUITE=full
 SUITE=latency bash experiments/run/run_full.sh                 # afterwards, with nothing else running
 ```
 
-Suite `costs` goes the same way, in the store that has the runs of `full`:
-
-```bash
-SUITE=costs_check bash experiments/run/run_full.sh             # then commit the predictions
-SUITE=costs OTHER_COMMITS=reuse bash experiments/run/run_full.sh
-```
-
 When only some algorithms changed since `full`, the others' runs can be kept: copy the store without
 the changed ones, then run every suite in the copy (as done for the four that place qubits).
 
@@ -385,6 +378,18 @@ SUITE=placement bash experiments/run/run_full.sh
 SUITE=latency STORE=experiments/results/store_latency_placement CHECK_STORE=experiments/results/store_placement \
     OUT=experiments/results/latency_placement bash experiments/run/run_full.sh    # all algorithms, nothing else running
 ```
+
+Suite `costs` goes the same way as `full`, in the store that has the current runs of `full`:
+
+```bash
+export STORE=experiments/results/store_placement OTHER_COMMITS=reuse
+SUITE=costs_check OUT=experiments/results/costs_check_placement bash experiments/run/run_full.sh   # then commit the predictions
+SUITE=costs bash experiments/run/run_full.sh
+```
+
+Not in `results/store`: its runs of the four algorithms above are from before they placed qubits and
+have the same run keys, so `OTHER_COMMITS=reuse` would take them without a warning. If `full` was run
+from scratch with the current code, its store is the right one and `STORE` can be left out.
 
 `full` and `latency` start only if the check has no failed run and was computed by the same code,
 settings, models and `generate.yaml` (`FORCE=1` overrides). `full` also asks for 20 GiB of free disk
