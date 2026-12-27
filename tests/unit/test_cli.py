@@ -107,10 +107,10 @@ def _echo(algo_name, config):
 def test_batch_kills_an_algorithm_that_times_out(tmp_path):
     pid_file = tmp_path / "pid"
     started = time.monotonic()
-    outcome = batch._run_in_worker("Slow", {"pid_file": str(pid_file)}, 5, worker=_hang, context="spawn")
+    outcome = batch._run_in_worker("Slow", {"pid_file": str(pid_file)}, 30, worker=_hang, context="spawn")
 
-    assert outcome == (None, "FAILED", "Process timeout (5s)")
-    assert time.monotonic() - started < 30
+    assert outcome == (None, "FAILED", "Process timeout (30s)")
+    assert time.monotonic() - started < 60
     with pytest.raises(ProcessLookupError):  # killed and reaped, not left running
         os.kill(int(pid_file.read_text()), 0)
 

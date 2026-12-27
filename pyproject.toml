@@ -76,6 +76,8 @@ skip_covered = true
 # (disallow_untyped_defs). Tests and experiment scripts are not.
 python_version = "3.12"
 files = ["src/qsched"]
+# The default SQLite cache crashes ("Bus error") on network file systems, such as a FUSE /home
+sqlite_cache = false
 check_untyped_defs = true
 disallow_untyped_defs = true
 disallow_incomplete_defs = true
