@@ -40,6 +40,8 @@
 #   CHECK_STORE    store with the check suite's runs (default: STORE; experiments/results/store
 #                  for SUITE=latency)
 #   OTHER_COMMITS  stored runs computed by another commit: refuse (default), rerun or reuse
+#   RERUN          regular expression on run ids: those stored runs of another commit are computed
+#                  again, whatever OTHER_COMMITS says of the rest (README.md: a fix that affects few runs)
 #   OUT            where the suite's tables go (default: experiments/results/<SUITE>)
 #   SWEEPS         space-separated names of the sweeps to simulate (default: all of the suite);
 #                  the analysis reads every run the store has
@@ -85,6 +87,7 @@ OUT="${OUT:-$RESULTS/$SUITE}"
 STORE="${STORE:-$RESULTS/store}"
 CHECK_STORE="${CHECK_STORE:-$STORE}"
 OTHER_COMMITS="${OTHER_COMMITS:-refuse}"
+RERUN="${RERUN:-}"
 SWEEPS="${SWEEPS:-}"
 TIMEOUT="${TIMEOUT:-}"
 RETRIES="${RETRIES:-1}"
@@ -220,6 +223,7 @@ SELECTION=(--suite "$SUITE" --store "$STORE")
 ARGS=("${SELECTION[@]}" --workers "$WORKERS" --heartbeat "$HEARTBEAT" --other-commits "$OTHER_COMMITS")
 for sweep in $SWEEPS; do ARGS+=(--sweep "$sweep"); done
 [[ -n "$TIMEOUT" ]] && ARGS+=(--timeout "$TIMEOUT")
+[[ -n "$RERUN" ]] && ARGS+=(--rerun "$RERUN")
 
 step "Plan"
 python experiments/run/run_experiments.py "${ARGS[@]}" --dry-run || die "cannot plan suite $SUITE"

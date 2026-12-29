@@ -44,42 +44,45 @@ class CutPlan:
     labels[q] is the index of the subcircuit holding qubit q (0 for the first size).
     overhead is the QPD sampling overhead (0.0 when no gate is cut, by convention).
     num_subexperiments is the number of subexperiment circuits each subcircuit runs.
+    variance_factor is the sum of the squared QPD coefficients (1.0 when no gate is cut): with
+    equal shots per subexperiment, the reconstruction's variance is at most this many times the
+    uncut circuit's bound.
     """
 
     labels: tuple[int, ...]
     overhead: float
     num_subexperiments: int
     num_cuts: int
+    variance_factor: float = 1.0
 
 
-_GATE_COST_CACHE: dict[tuple, tuple[float, int]] = {}
+_GATE_COST_CACHE: dict[tuple, tuple[float, int, float]] = {}
 
 
-def _gate_cost(operation: Instruction) -> tuple[float, int]:
-    """(QPD sampling overhead, number of QPD terms) for cutting one two-qubit gate."""
+def _gate_cost(operation: Instruction) -> tuple[float, int, float]:
+    """(QPD sampling overhead, number of QPD terms, sum of squared coefficients) for cutting one two-qubit gate."""
     key = (operation.name, tuple(float(p) for p in operation.params))
     if key not in _GATE_COST_CACHE:
         basis = QPDBasis.from_instruction(operation)
-        _GATE_COST_CACHE[key] = (float(basis.overhead), len(basis.maps))
+        _GATE_COST_CACHE[key] = (float(basis.overhead), len(basis.maps), math.fsum(c * c for c in basis.coeffs))
     return _GATE_COST_CACHE[key]
 
 
-def _two_qubit_gates(circuit: QuantumCircuit) -> list[tuple[int, int, float, int]]:
-    """(qubit a, qubit b, overhead, QPD terms) for every two-qubit gate."""
+def _two_qubit_gates(circuit: QuantumCircuit) -> list[tuple[int, int, float, int, float]]:
+    """(qubit a, qubit b, overhead, QPD terms, squared coefficients) for every two-qubit gate."""
     gates = []
     for instruction in circuit.data:
         operation = instruction.operation
         if operation.name in NON_GATES or len(instruction.qubits) != 2:
             continue
         a, b = (circuit.find_bit(q).index for q in instruction.qubits)
-        overhead, terms = _gate_cost(operation)
-        gates.append((a, b, overhead, terms))
+        gates.append((a, b, *_gate_cost(operation)))
     return gates
 
 
-def _weights(num_qubits: int, gates: list[tuple[int, int, float, int]]) -> np.ndarray:
+def _weights(num_qubits: int, gates: list[tuple[int, int, float, int, float]]) -> np.ndarray:
     weights = np.zeros((num_qubits, num_qubits))
-    for a, b, overhead, _ in gates:
+    for a, b, overhead, _, _ in gates:
         weights[a, b] += math.log(overhead)
         weights[b, a] += math.log(overhead)
     return weights
@@ -162,10 +165,11 @@ def plan_cut(circuit: QuantumCircuit, sizes: list[int]) -> CutPlan:
     else:
         labels = _local_search(weights, sizes)
 
-    cut = [(overhead, terms) for a, b, overhead, terms in gates if labels[a] != labels[b]]
+    cut = [costs for a, b, *costs in gates if labels[a] != labels[b]]
     return CutPlan(
         labels=tuple(labels),
-        overhead=float(math.prod(o for o, _ in cut)) if cut else 0.0,
-        num_subexperiments=int(math.prod(t for _, t in cut)) if cut else 1,
+        overhead=float(math.prod(overhead for overhead, _, _ in cut)) if cut else 0.0,
+        num_subexperiments=int(math.prod(terms for _, terms, _ in cut)) if cut else 1,
         num_cuts=len(cut),
+        variance_factor=float(math.prod(squares for _, _, squares in cut)),
     )

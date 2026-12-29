@@ -329,7 +329,7 @@ class SCIM_MILQ_Meta:
             return None
         info = job.job_info
         runs = max(plan.num_subexperiments, 1)
-        shots = SchedulingCutterHelper.subexperiment_shots(info.shots, plan.overhead, runs)
+        shots = SchedulingCutterHelper.subexperiment_shots(info.shots, plan.variance_factor)
         whole_depth = max(_restrict(info.require_circuit(), list(range(len(plan.labels)))).depth(), 1)
         pieces = []
         for index in range(len(sizes)):

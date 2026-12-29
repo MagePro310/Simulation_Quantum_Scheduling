@@ -174,9 +174,13 @@ comes from the algorithm's constraints, never from the engine overriding them.
 ### Cut jobs
 
 - `scheduling.cut_shots` sets the shots of each QPD subexperiment: `job` (default) the job's
-  own, `gamma` γ/ρ times as many (1.5 per cut CNOT, 2 per cut wire), which gives the
-  reconstruction the uncut circuit's variance bound. `SchedulingCutterHelper` applies it to
-  every cut, mandatory or by choice.
+  own, `gamma` ζ times as many, which gives the reconstruction the uncut circuit's variance
+  bound. ζ is the sum of the squared QPD coefficients, a product over the cuts: 1.5 per cut
+  CNOT, 2 per cut wire, 1 + sin²(θ/2)/2 per controlled phase of angle θ. It equals γ/ρ only when
+  all coefficients have the same size, and is larger otherwise (a 3-qubit `qftentangled` split
+  (2, 1): γ/ρ = 0.76, ζ = 2.01); before 2026-12-30 the code used γ/ρ, so its `gamma` runs that
+  cut a QFT have too few shots. `SchedulingCutterHelper` applies it to every cut, mandatory or
+  by choice.
 - When the last subcircuit finishes, `ReconstructionHandler` adds a new result under the
   parent's name. A parent's `execution_time` is the merged busy time of its subcircuits.
 - `MetricsCalculator` counts only jobs with no parent, so a cut circuit counts once.

@@ -1,6 +1,8 @@
 """Cut placement picks the cheapest qubits for each subcircuit; the cut budget refuses
 cuts that would need too many subexperiments."""
 
+import math
+
 import pytest
 from qiskit import QuantumCircuit
 
@@ -55,9 +57,22 @@ def test_plan_matches_the_actual_cut():
     plan = SchedulingCutterHelper.estimate_cut(job, [5, 1])
     children = CircuitCutter().cut_by_partition_sizes(job, [5, 1])
     assert job.cutting_overhead == pytest.approx(plan.overhead)
+    assert job.cutting_context.variance_factor == pytest.approx(plan.variance_factor) == pytest.approx(1.5)
     assert sorted(child.num_qubits for child in children.values()) == [1, 5]
     for child in children.values():
         assert len(child.subexperiments) == plan.num_subexperiments
+
+
+@pytest.mark.parametrize("angle", [math.pi, math.pi / 2, math.pi / 4, -0.3])
+def test_a_controlled_phase_multiplies_the_variance_by_less_than_a_cnot(angle):
+    circuit = QuantumCircuit(2)
+    circuit.cp(angle, 0, 1)
+    plan = plan_cut(circuit, [1, 1])
+    assert plan.variance_factor == pytest.approx(1 + math.sin(angle / 2) ** 2 / 2)
+    assert plan.variance_factor >= plan.overhead / plan.num_subexperiments - 1e-9  # equal for coefficients of one size
+    circuit = QuantumCircuit(2)
+    circuit.h(0)
+    assert plan_cut(circuit, [1, 1]).variance_factor == 1.0
 
 
 def test_budget_refuses_a_dense_cut_before_generating_anything():

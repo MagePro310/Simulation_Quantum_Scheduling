@@ -1,11 +1,12 @@
 """Three settings that change what a shot count costs: execution.batch_overhead (a fixed time per
 batch), a list of workload.generator.shots (jobs with different counts) and scheduling.cut_shots
-(subexperiments run gamma/rho times the shots). All leave a default run as it was."""
+(subexperiments run as many times the shots as their cut multiplies the variance). All leave a default run as it was."""
 
 import math
 
 import pytest
 
+from helpers import benchmark_job
 from qsched.algorithms.estimators import processing_time
 from qsched.core.schedule_result import ResultOfSchedule
 from qsched.core.simulation_config import SimulationConfig
@@ -71,7 +72,7 @@ def test_drawn_shots_differ_between_jobs_and_leave_the_widths_alone():
 
 
 @pytest.mark.parametrize(("algorithm", "cut_type", "factor"), [
-    ("RoundRobin", "gate", 9 / 6), ("CutAndShoot", "gate", 9 / 6), ("RoundRobin", "wire", 16 / 8),
+    ("RoundRobin", "gate", 1.5), ("CutAndShoot", "gate", 1.5), ("RoundRobin", "wire", 2.0),
 ])
 def test_gamma_shots_scale_with_the_variance_of_the_cut(algorithm, cut_type, factor):
     results = [
@@ -99,10 +100,40 @@ def test_gamma_shots_leave_uncut_jobs_alone():
 def test_scim_milq_estimates_a_planned_cut_with_the_shots_it_will_run():
     from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper as Helper
 
-    assert Helper.subexperiment_shots(1000, 81.0, 36) == 1000  # outside a session: the job's own
+    job = benchmark_job("j", 3, "qftentangled", shots=1000)
+    plan = Helper.estimate_cut(job, [2, 1])
+    assert Helper.subexperiment_shots(1000, plan.variance_factor) == 1000  # outside a session: the job's own
     with Helper.session(cut_shots="gamma"):
-        assert Helper.subexperiment_shots(1000, 81.0, 36) == math.ceil(1000 * 1.5**2)
-        assert Helper.subexperiment_shots(1000, 0.0, 1) == 1000
+        planned = Helper.subexperiment_shots(1000, plan.variance_factor)
+        assert {child.job_info.shots for child in Helper.cut_job(job, [2, 1]).values()} == {planned}
+        assert planned == math.ceil(1000 * plan.variance_factor) > 2000
+        assert Helper.subexperiment_shots(1000, 1.0) == 1000  # nothing cut
+
+
+@pytest.mark.parametrize(("benchmark", "qubits", "sizes", "shots"), [
+    ("ghz", 6, [5, 1], 1536),           # one CNOT
+    ("dj", 6, [3, 3], 3456),            # three CNOTs
+    ("grover", 2, [1, 1], 1536),        # a controlled phase of pi, whose 1.5 is not exact in floating point
+    ("qftentangled", 3, [2, 1], 2061),  # coefficients of different size: gamma/rho would be 0.76, i.e. 1024
+])
+def test_gamma_shots_follow_the_squared_coefficients(benchmark, qubits, sizes, shots):
+    from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper as Helper
+
+    job = benchmark_job("j", qubits, benchmark, shots=1024)
+    with Helper.session(cut_shots="gamma"):
+        assert {child.job_info.shots for child in Helper.cut_job(job, sizes).values()} == {shots}
+
+
+def test_gamma_shots_give_a_cut_the_variance_bound_of_the_whole_circuit():
+    """The bound of the paper's proposition, worst case over the subexperiments' values: sum a^2 / shots <= 1 / s."""
+    from qsched.pipeline.schedule.cutting.schedule_cutter_helper import SchedulingCutterHelper as Helper
+
+    job = benchmark_job("j", 3, "qftentangled", shots=1024)
+    with Helper.session(cut_shots="gamma"):
+        child = next(iter(Helper.cut_job(job, [2, 1]).values())).job_info
+    squares = [weight**2 for weight, _ in job.cutting_context.coefficients]
+    assert len(squares) == len(child.subexperiments) == 216
+    assert sum(squares) / child.shots <= 1 / 1024 < sum(squares) / (child.shots - 1)
 
 
 def test_invalid_settings_are_refused():

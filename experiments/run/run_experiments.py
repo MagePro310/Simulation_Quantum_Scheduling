@@ -443,30 +443,41 @@ def choose(parser: argparse.ArgumentParser, sweeps: list[dict], names: list[str]
     return [sweep for sweep in sweeps if names is None or sweep["name"] in names]
 
 
+def _matching_keys(runs: list[dict], pattern: str | None) -> set[str]:
+    """The run keys whose run_id has a match of `pattern` (none if None); ValueError if there is no such run."""
+    if pattern is None:
+        return set()
+    keys = {run["run_key"] for run in runs if re.search(pattern, run["run_id"])}
+    if not keys:
+        raise ValueError(f"--rerun {pattern!r} matches no run id (e.g. {runs[0]['run_id'] if runs else 'none'})")
+    return keys
+
+
 def pending_runs(
-    runs: list[dict], stored: dict[str, dict], commit: str, *, retry_failed: bool, other_commits: str
+    runs: list[dict], stored: dict[str, dict], commit: str, *, retry_failed: bool, other_commits: str,
+    rerun: str | None = None,
 ) -> list[dict]:
     """The runs still to compute, each once.
 
-    Raises ValueError if runs to reuse were computed by another commit than `commit`,
-    unless other_commits is "rerun" (compute them again) or "reuse".
+    Stored runs of another commit than `commit` are computed again if their run_id matches the
+    regular expression `rerun`. The others raise ValueError, unless other_commits is "rerun"
+    (compute them again too) or "reuse".
     """
     unique = unique_runs(runs)
+    again = _matching_keys(runs, rerun)
     finished = [
         run for run in unique
         if succeeded(stored.get(run["run_key"])) or (run["run_key"] in stored and not retry_failed)
     ]
     stale = {run["run_key"] for run in finished if stored[run["run_key"]]["git_commit"] != commit}
-    if stale and other_commits == "refuse":
-        found = {stored[key]["git_commit"] for key in stale}
+    if other_commits == "refuse" and (kept := stale - again):
+        found = {stored[key]["git_commit"] for key in kept}
         raise ValueError(
-            f"{len(stale)} of these runs are in the store from another commit ({', '.join(sorted(found))}; "
+            f"{len(kept)} of these runs are in the store from another commit ({', '.join(sorted(found))}; "
             f"now {commit}). Choose --other-commits rerun (compute them again) or reuse (the code "
-            "that changed does not affect them), or give another --store."
+            "that changed does not affect them; --rerun names those it does), or give another --store."
         )
-    skip = {run["run_key"] for run in finished}
-    if other_commits == "rerun":
-        skip -= stale
+    skip = {run["run_key"] for run in finished} - (stale if other_commits == "rerun" else stale & again)
     return [run for run in unique if run["run_key"] not in skip]
 
 
@@ -502,6 +513,11 @@ def main() -> int:
         "--other-commits", choices=("refuse", "rerun", "reuse"), default="refuse",
         help="what to do with stored runs computed by another commit (default: refuse to start)",
     )
+    parser.add_argument(
+        "--rerun", metavar="REGEX",
+        help="compute the stored runs of another commit whose run id matches again, whatever --other-commits says "
+             "of the rest (a run id is SWEEP__SCENARIO__BENCHMARK__FACTORS__sSEED__ALGORITHM)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="list the runs and exit")
     parser.add_argument(
         "--heartbeat", type=float, default=60,
@@ -517,7 +533,8 @@ def main() -> int:
 
     def plan() -> list[dict]:
         pending = pending_runs(
-            runs, store.rows(), commit, retry_failed=not args.no_retry, other_commits=args.other_commits
+            runs, store.rows(), commit, retry_failed=not args.no_retry, other_commits=args.other_commits,
+            rerun=args.rerun,
         )
         _print_plan(args, runs, pending, timeout, commit)
         return pending

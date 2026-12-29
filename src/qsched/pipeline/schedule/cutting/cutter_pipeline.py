@@ -119,6 +119,11 @@ class CuttingContext:
     num_wire_cuts: int = 0
     reconstructed: bool = False  # the parent's result was built (ReconstructionHandler)
 
+    @property
+    def variance_factor(self) -> float:
+        """Sum of the squared QPD coefficients (CutPlan.variance_factor)."""
+        return math.fsum(weight * weight for weight, _ in self.coefficients)
+
 
 class CircuitCutter:
     """Orchestrates circuit cutting into subcircuits into caller-specified partition sizes."""

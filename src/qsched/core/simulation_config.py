@@ -107,8 +107,9 @@ class SchedulingConfig:
     # (Adaptive_FFD, QuFlex, SCIM_MILQ_Meta, ResourceAware) are always gate cuts.
     cut_type: str = "gate"
     # Shots of each QPD subexperiment of a cut job: 'job' runs the job's own shots, which leaves
-    # the reconstruction up to gamma/rho times the variance of the uncut circuit; 'gamma' runs
-    # gamma/rho times as many (1.5 per cut CNOT, 2 per cut wire), which gives the uncut circuit's.
+    # the reconstruction up to A times the variance bound of the uncut circuit, A being the sum
+    # of the squared QPD coefficients (1.5 per cut CNOT, 2 per cut wire, 1 + sin^2(t/2)/2 per
+    # controlled phase of angle t); 'gamma' runs A times as many, which gives the uncut bound.
     cut_shots: str = "job"
     # Constructor arguments per algorithm name, e.g. {"MILQ": {"time_limit": 300}}.
     # run_pipeline passes them when the algorithm is given by name.

@@ -73,7 +73,7 @@ Suite `costs` adds two parts that change what A-H assume about a batch and a cut
 | Part | Hypothesis | Experiments | Design | New runs |
 |---|---|---|---|---|
 | **I** Batch costs | With shot counts 16 times apart, packing gains less (the longer partner goes on alone) and balancing by estimated time starts to pay. A fixed 1.8 s per batch leaves packing's *relative* gain as it is, takes away that of splitting shots, and makes cutting by choice relatively cheaper | `job_shots`, `batch_overhead`, `composite_costs` | shots {256, 1024, 4096} and overhead 1.8 s, each alone on `narrow` and `many_jobs` x ghz, 20 seeds; both together on E's 12 cells, 10 seeds | 5600 |
-| **J** Cut shots | With the shots its variance needs (γ/ρ times as many), a cut takes proportionally longer and loses less fidelity, but not enough for cutting by choice to beat the whole circuit | `cut_shots`, `cut_shots_by_choice`, `composite_cut_shots` | `gamma` against `job` on `oversized` x {ghz, dj} and `base` x {ghz, vqe_real_amp}, 20 seeds; on E's 12 cells, 10 seeds | 5600 |
+| **J** Cut shots | With the shots its variance needs (ζ times as many, the sum of the squared QPD coefficients: 1.5 per cut CNOT), a cut takes proportionally longer and loses less fidelity, but not enough for cutting by choice to beat the whole circuit | `cut_shots`, `cut_shots_by_choice`, `composite_cut_shots` | `gamma` against `job` on `oversized` x {ghz, dj} and `base` x {ghz, vqe_real_amp}, 20 seeds; on E's 12 cells, 10 seeds | 5600 |
 
 I and J were designed after `full` had been read; their predictions (`suite_cases.costs` in
 `analysis.yaml`) are fixed before their own runs and corrected for multiple tests among
@@ -387,6 +387,19 @@ SUITE=costs_check OUT=experiments/results/costs_check_placement bash experiments
 SUITE=costs bash experiments/run/run_full.sh
 ```
 
+When a fix changes only some runs of the current store, `RERUN` names them by run id
+(`SWEEP__SCENARIO__BENCHMARK__FACTORS__sSEED__ALGORITHM`); the rest is reused, and the last row of a
+run counts. On 2026-12-30 the shots of `cut_shots: gamma` went from γ/ρ to ζ times the job's
+(`docs/architecture.md`, "Cut jobs"). Only cuts of controlled phases change, so only the workloads of
+part J with a 3-qubit QFT job, which are all of `mixed` and `mixed_queue` and none of `mixed_cut`:
+560 runs. All 28 algorithms are computed again, since some weigh the cuts they do not make.
+
+```bash
+STORE=experiments/results/store_placement OTHER_COMMITS=reuse SUITE=costs \
+    RERUN='^composite_cut_shots__mixed(_queue)?__qftentangled__' \
+    bash experiments/run/run_full.sh      # the plan must say "to run: 560"
+```
+
 Not in `results/store`: its runs of the four algorithms above are from before they placed qubits and
 have the same run keys, so `OTHER_COMMITS=reuse` would take them without a warning. If `full` was run
 from scratch with the current code, its store is the right one and `STORE` can be left out.
@@ -400,7 +413,7 @@ suite), records the hardware in `environment.txt`, runs the suite with one retry
 runs, then `collect.py`, `summarize.py`, `analyze.py` and `strengths.py`, and packs the results into
 `experiments/results/<suite>_<timestamp>.tar.gz`. By default it uses the physical cores minus two, or
 one worker per 2 GiB of available RAM if that is fewer. Settings are environment variables (`WORKERS`,
-`STORE`, `OTHER_COMMITS`, `SWEEPS`, `TIMEOUT`, `THREADS`, `HEARTBEAT`, `PACK_JSON`, ...; see the
+`STORE`, `OTHER_COMMITS`, `RERUN`, `SWEEPS`, `TIMEOUT`, `THREADS`, `HEARTBEAT`, `PACK_JSON`, ...; see the
 script's header). Each run is limited to one OpenMP/BLAS/Rayon thread by default, so parallel runs do
 not oversubscribe the CPU; the simulated results are the same either way.
 

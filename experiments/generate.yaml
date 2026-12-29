@@ -278,8 +278,9 @@ suites:
         execution.batch_overhead: [0.0, 1.8]
 
     # J. A-H run each subexperiment of a cut job with the job's own shots, which leaves the
-    # reconstruction up to gamma/rho times the variance of the uncut circuit (1.5 per cut CNOT).
-    # `gamma` runs that many times the shots: the fair price of a cut, in time and in fidelity.
+    # reconstruction up to A times the variance bound of the uncut circuit, A being the sum of the
+    # squared QPD coefficients (1.5 per cut CNOT; docs/architecture.md, "Cut jobs"). `gamma` runs A
+    # times the shots: the fair price of a cut, in time and in fidelity.
     - name: cut_shots             # 2240 runs, 1120 new: every job is cut
       scenarios: [oversized]
       benchmarks: [ghz, dj]

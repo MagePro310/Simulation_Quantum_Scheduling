@@ -42,9 +42,10 @@ def _runs(*keys):
     return [{"run_key": key, "run_id": f"e__{i}", "coordinates": {"experiment": "e"}} for i, key in enumerate(keys)]
 
 
-def _pending(runs, stored, *, retry_failed=True, other_commits="refuse"):
+def _pending(runs, stored, *, retry_failed=True, other_commits="refuse", rerun=None):
     found = run_experiments.pending_runs(
-        runs, {row["run_key"]: row for row in stored}, "abc", retry_failed=retry_failed, other_commits=other_commits
+        runs, {row["run_key"]: row for row in stored}, "abc", retry_failed=retry_failed, other_commits=other_commits,
+        rerun=rerun,
     )
     return [run["run_key"] for run in found]
 
@@ -106,6 +107,18 @@ def test_runs_of_another_commit_are_never_reused_silently():
     assert _pending(runs, stored, other_commits="rerun") == ["old"]
     assert _pending(runs, stored, other_commits="reuse") == []
     assert _pending(_runs("ok"), stored) == []  # an old run the suite does not use is no obstacle
+
+
+def test_runs_a_fix_affects_are_computed_again_by_run_id_and_only_once():
+    runs = _runs("a", "b", "c", "b")  # run ids e__0 ... e__3: b's second id matches too
+    stored = [_result("a", commit="before"), _result("b", commit="before"), _result("c")]
+    assert _pending(runs, stored, other_commits="reuse", rerun="__3$") == ["b"]
+    assert _pending(runs, stored, other_commits="reuse", rerun="__2$") == []  # c is of this commit already
+    with pytest.raises(ValueError, match="1 of these runs"):
+        _pending(runs, stored, rerun="__3$")
+    assert _pending(runs, stored, rerun="__[013]$") == ["a", "b"]
+    with pytest.raises(ValueError, match="matches no run id"):
+        _pending(runs, stored, other_commits="reuse", rerun="nothing")
 
 
 def test_the_store_keeps_the_last_attempt_and_admits_one_writer(tmp_path):

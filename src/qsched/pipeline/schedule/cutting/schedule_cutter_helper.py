@@ -93,17 +93,19 @@ class SchedulingCutterHelper:
         return active.cut_type if active is not None else cls.cut_type
 
     @classmethod
-    def subexperiment_shots(cls, shots: int | None, overhead: float, num_subexperiments: int) -> int:
+    def subexperiment_shots(cls, shots: int | None, variance_factor: float) -> int:
         """Shots of each subexperiment of a cut job that asked for `shots` (scheduling.cut_shots).
 
-        'job': the same. 'gamma': x overhead / subexperiments (gamma/rho), rounded up, so that
-        the reconstructed expectation values have the uncut circuit's variance bound.
+        'job': the same. 'gamma': x `variance_factor`, the sum of the squared QPD coefficients
+        (`CutPlan`, `CuttingContext`), rounded up, so that the reconstructed expectation values
+        have the uncut circuit's variance bound.
         """
         shots = shots or DEFAULT_SHOTS
         active = _ACTIVE_SESSION.get()
-        if active is None or active.cut_shots == "job" or not overhead:
+        if active is None or active.cut_shots == "job":
             return shots
-        return max(shots, math.ceil(shots * overhead / num_subexperiments))
+        # Rounded first: 1.5 computed as 1.5000000000000002 must not cost one shot more
+        return max(shots, math.ceil(round(shots * variance_factor, 6)))
 
     @classmethod
     def _record_generation_time(cls, elapsed: float) -> None:
@@ -283,9 +285,10 @@ class SchedulingCutterHelper:
 
     @classmethod
     def _wrap_children(cls, s_job: SchedulerJobInfo, children_jobs: dict[str, JobInfo]) -> dict[str, SchedulerJobInfo]:
+        context = s_job.job_info.cutting_context
         for child in children_jobs.values():
-            if child.subexperiments:
-                child.shots = cls.subexperiment_shots(child.shots, child.cutting_overhead, len(child.subexperiments))
+            if child.subexperiments and context is not None:
+                child.shots = cls.subexperiment_shots(child.shots, context.variance_factor)
         sub_sizes = [c.num_qubits for c in children_jobs.values()]
         logger.info(
             "  -> Generated %d subcircuits: %s qubits (overhead: %g)",
