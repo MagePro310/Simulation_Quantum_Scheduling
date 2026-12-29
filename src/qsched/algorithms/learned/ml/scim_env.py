@@ -21,12 +21,14 @@ feasible first-fit-decreasing schedule and edits it:
 Why the default departs from the paper. Its reward charges the whole cost of the
 current schedule at every step, so each extra step costs about C again: a policy that
 terminates at once collects -C_0, and any edit that saves less than half the cost
-lowers the return. On the validation workloads terminating at once had the highest
-return on all of them, even where one move cut the cost by 22% (seed 20006: -20.6
-against -32.1). PPO learned exactly that: the policy trained on "cost" terminates at
-step 1 and returns the FFD start unchanged (checkpoints/SCIM_MILQ_RL/paper_reward/,
-22 validation rollouts over 900k steps all identical). With "improvement" the return of
-an episode is the relative cost saved by the schedule `SCIM_MILQ_RL.execute` returns
+lowers the return. On all 20 validation workloads terminating at once returns more than
+any feasible single Move followed by Terminate; the best such Move saves at most 7.8% of
+the cost (seed 20007: -6.9 against -12.7). PPO learned exactly that: the policy trained
+on "cost" terminates at step 1 and returns the FFD start unchanged
+(checkpoints/SCIM_MILQ_RL/paper_reward/). In 18 of its 22 validation rollouts it does so
+on every workload; in the other 4 (200k-350k steps) it repeats an invalid action for 1000
+steps on one of them, which changes nothing either. With "improvement" the return of an
+episode is the relative cost saved by the schedule `SCIM_MILQ_RL.execute` returns
 (the latest feasible one), so editing pays exactly when it helps. An infeasible
 intermediate state earns nothing until the schedule is feasible again, since execute
 would fall back to the latest feasible one.
