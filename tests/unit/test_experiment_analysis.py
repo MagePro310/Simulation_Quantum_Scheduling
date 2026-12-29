@@ -394,7 +394,9 @@ PACKERS = {"P1": 1, "P2": 2, "P3": 3, "P4": 4, "P5": 5, "P6": 6}  # jobs per bat
 
 
 def _agreement(rows):
-    return {(r["proxy"], r["outcome"], r["experiment"]): r for r in proxies.proxy_agreement(mechanisms.index_rows(rows, STUDY), STUDY, 0.05)}
+    """The rows that pool the scenarios of an experiment."""
+    records = proxies.proxy_agreement(mechanisms.index_rows(rows, STUDY), STUDY, 0.05)
+    return {(r["proxy"], r["outcome"], r["experiment"]): r for r in records if r["scenario"] == "all"}
 
 
 def test_a_proxy_that_orders_every_block_as_measured_agrees_in_all_of_them():
@@ -410,6 +412,14 @@ def test_a_proxy_read_the_wrong_way_round_is_counted_against():
     rows = _case_rows("base", {a: 10 * n for a, n in PACKERS.items()}, seeds=3, jobs_per_batch=PACKERS)
     found = _agreement(rows)[("jobs_per_batch", "makespan", "all")]
     assert found["tau_mean"] == pytest.approx(-1.0) and (found["agree"], found["against"]) == (0.0, 1.0)
+
+
+def test_a_proxy_that_reverses_in_one_scenario_shows_there_and_cancels_in_the_pooled_row():
+    rows = _case_rows("base", {a: 10 / n for a, n in PACKERS.items()}, seeds=3, jobs_per_batch=PACKERS)
+    rows += _case_rows("noisy", {a: 10 * n for a, n in PACKERS.items()}, seeds=3, jobs_per_batch=PACKERS)
+    records = proxies.proxy_agreement(mechanisms.index_rows(rows, STUDY), STUDY, 0.05)
+    tau = {r["scenario"]: r["tau_mean"] for r in records if (r["proxy"], r["outcome"], r["experiment"]) == ("jobs_per_batch", "makespan", "e")}
+    assert tau == pytest.approx({"all": 0.0, "base": 1.0, "noisy": -1.0})
 
 
 def test_blocks_without_spread_or_with_too_few_complete_runs_are_left_out():

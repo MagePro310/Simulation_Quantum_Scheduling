@@ -1202,48 +1202,48 @@ Kết quả được trình bày theo năm câu hỏi nghiên cứu. Các bảng
 
 \begin{table*}[t]
   \centering
-  \caption{Đối đầu trên các kịch bản tổng hợp (E): hạng trung bình trên $12$ ô ($3$ kịch bản $\times$ $4$ họ mạch, mỗi ô có trọng số như nhau; $1$ là tốt nhất), và số ô mà giải thuật nằm trong nhóm đứng đầu của ô đó. Hạng in đậm: nhóm đứng đầu trên cả $12$ ô, tức giải thuật dẫn đầu và các giải thuật không tách được khỏi nó (\cref{subsec:stats}); kiểm định ghép cặp theo ô, nên một giải thuật ngoài nhóm có thể có hạng trung bình tốt hơn một giải thuật trong nhóm. Cột ``Trung bình'': $\overline{F}$ tuyệt đối, trung bình của $12$ ô, kèm nửa độ rộng khoảng tin cậy $95\%$ (tính từ phương sai trên $30$ seed của từng ô). Cột ``Pareto'': số ô (trên $12$) mà giải thuật nằm trên biên Pareto $\cmax$--$\overline{F}$ của ô đó, dựng trên giá trị trung bình chưa chuẩn hoá; $^\star$: giải thuật nằm trên biên chung, chuẩn hoá trong từng thể hiện workload (\cref{subsec:objectives}). Cột ``Quyết định'' theo \cref{tab:decisions}. \algo{SEF} và \algo{FDF} cho kết quả gần như trùng nhau trên E (khác nhau ở $16$ trên $360$ khối về makespan, tối đa $0{,}5$\,ms, và ở $32$ khối về fidelity, tối đa $0{,}0024$). Nguồn: \texttt{strengths/composite.csv}, \texttt{analysis/pareto.csv}.}
+  \caption{Đối đầu trên các kịch bản tổng hợp (E): hạng trung bình trên $12$ ô ($3$ kịch bản $\times$ $4$ họ mạch, mỗi ô có trọng số như nhau; $1$ là tốt nhất), và số ô mà giải thuật nằm trong nhóm đứng đầu của ô đó. Hạng in đậm: nhóm đứng đầu trên cả $12$ ô, tức giải thuật dẫn đầu và các giải thuật không tách được khỏi nó (\cref{subsec:stats}); kiểm định ghép cặp theo ô, nên một giải thuật ngoài nhóm có thể có hạng trung bình tốt hơn một giải thuật trong nhóm. Cột ``Tỉ số'': makespan chia cho makespan tốt nhất trong cùng khối, trung bình nhân trên $360$ khối (\cref{subsec:objectives}). Cột ``Trung bình'': $\overline{F}$ tuyệt đối, trung bình của $12$ ô, kèm nửa độ rộng khoảng tin cậy $95\%$ (tính từ phương sai trên $30$ seed của từng ô). Cột ``Pareto'': số ô (trên $12$) mà giải thuật nằm trên biên Pareto $\cmax$--$\overline{F}$ của ô đó, dựng trên giá trị trung bình chưa chuẩn hoá; $^\star$: giải thuật nằm trên biên chung, chuẩn hoá trong từng thể hiện workload (\cref{subsec:objectives}). Cột ``Quyết định'' theo \cref{tab:decisions}. \algo{SEF} và \algo{FDF} cho kết quả gần như trùng nhau trên E (khác nhau ở $16$ trên $360$ khối về makespan, tối đa $0{,}5$\,ms, và ở $32$ khối về fidelity, tối đa $0{,}0024$). Nguồn: \texttt{strengths/composite.csv}, \texttt{analysis/pareto.csv}.}
   \label{tab:rq1}
   \scriptsize
-  \begin{tabular}{@{}l l c c c c c c@{}}
+  \begin{tabular}{@{}l l c c c c c c c@{}}
     \toprule
-                &            & \multicolumn{2}{c}{$\cmax$} & \multicolumn{3}{c}{$\overline{F}$} & \\
-    \cmidrule(lr){3-4}\cmidrule(lr){5-7}
-    Giải thuật  & Quyết định & Hạng & Ô đứng đầu & Hạng & Ô đứng đầu & Trung bình & Pareto \\
+                &            & \multicolumn{3}{c}{$\cmax$} & \multicolumn{3}{c}{$\overline{F}$} & \\
+    \cmidrule(lr){3-5}\cmidrule(lr){6-8}
+    Giải thuật  & Quyết định & Hạng & Tỉ số & Ô đứng đầu & Hạng & Ô đứng đầu & Trung bình & Pareto \\
     \midrule
-    \multicolumn{8}{@{}l}{\textit{Cơ sở (CS)}} \\
-    \algo{FFD} & pack & $8{,}2$ & 1 & $19{,}7$ & 0 & $0{,}6393\pm0{,}0054$ & 2 \\
-    \algo{FFD\_v2} & split & $19{,}0$ & 1 & $21{,}1$ & 0 & $0{,}6331\pm0{,}0054$ & 1 \\
-    \algo{Adaptive\_FFD} & split & $10{,}1$ & 1 & $21{,}4$ & 0 & $0{,}6345\pm0{,}0053$ & 2 \\
-    \algo{LPT} & balance & $11{,}7$ & 1 & $14{,}5$ & 0 & $0{,}6460\pm0{,}0057$ & 3 \\
+    \multicolumn{9}{@{}l}{\textit{Cơ sở (CS)}} \\
+    \algo{FFD} & pack & $8{,}2$ & $1{,}48$ & 1 & $19{,}7$ & 0 & $0{,}6393\pm0{,}0054$ & 2 \\
+    \algo{FFD\_v2} & split & $19{,}0$ & $5{,}41$ & 1 & $21{,}1$ & 0 & $0{,}6331\pm0{,}0054$ & 1 \\
+    \algo{Adaptive\_FFD} & split & $10{,}1$ & $1{,}63$ & 1 & $21{,}4$ & 0 & $0{,}6345\pm0{,}0053$ & 2 \\
+    \algo{LPT} & balance & $11{,}7$ & $1{,}65$ & 1 & $14{,}5$ & 0 & $0{,}6460\pm0{,}0057$ & 3 \\
     \midrule
-    \multicolumn{8}{@{}l}{\textit{Tham chiếu (TC)}} \\
-    \algo{Greedy} & balance & $9{,}4$ & 0 & $16{,}0$ & 0 & $0{,}6443\pm0{,}0055$ & 2 \\
-    \algo{Random} & balance & $19{,}9$ & 0 & $18{,}3$ & 0 & $0{,}6370\pm0{,}0057$ & 0 \\
-    \algo{RoundRobin} & balance & $12{,}6$ & 0 & $17{,}7$ & 0 & $0{,}6413\pm0{,}0056$ & 2 \\
-    \algo{ParallelRoundRobin} & pack & $8{,}4$ & 2 & $15{,}9$ & 0 & $0{,}6444\pm0{,}0055$ & 2 \\
-    \algo{BestFidelity} & select & $22{,}6$ & 0 & $\mathbf{3{,}8}$ & 6 & $0{,}6679\pm0{,}0054$ & 8$^\star$ \\
-    \algo{SEF} & select & $25{,}3$ & 0 & $\mathbf{4{,}0}$ & 8 & $0{,}6652\pm0{,}0055$ & 6 \\
-    \algo{FDF} & select & $25{,}3$ & 0 & $\mathbf{4{,}0}$ & 8 & $0{,}6652\pm0{,}0055$ & 6 \\
-    \algo{QuCloudPlus} & pack & $9{,}5$ & 3 & $20{,}5$ & 0 & $0{,}6341\pm0{,}0055$ & 2 \\
-    \algo{Vanilla} & pack & $12{,}9$ & 0 & $17{,}6$ & 0 & $0{,}6420\pm0{,}0055$ & 1 \\
-    \algo{CutOnly} & split & $22{,}0$ & 0 & $18{,}9$ & 0 & $0{,}6365\pm0{,}0054$ & 0 \\
-    \algo{ShotwiseOnly} & split & $\mathbf{7{,}8}$ & 6 & $17{,}3$ & 0 & $0{,}6419\pm0{,}0054$ & 4 \\
+    \multicolumn{9}{@{}l}{\textit{Tham chiếu (TC)}} \\
+    \algo{Greedy} & balance & $9{,}4$ & $1{,}54$ & 0 & $16{,}0$ & 0 & $0{,}6443\pm0{,}0055$ & 2 \\
+    \algo{Random} & balance & $19{,}9$ & $2{,}29$ & 0 & $18{,}3$ & 0 & $0{,}6370\pm0{,}0057$ & 0 \\
+    \algo{RoundRobin} & balance & $12{,}6$ & $1{,}63$ & 0 & $17{,}7$ & 0 & $0{,}6413\pm0{,}0056$ & 2 \\
+    \algo{ParallelRoundRobin} & pack & $8{,}4$ & $1{,}50$ & 2 & $15{,}9$ & 0 & $0{,}6444\pm0{,}0055$ & 2 \\
+    \algo{BestFidelity} & select & $22{,}6$ & $2{,}89$ & 0 & $\mathbf{3{,}8}$ & 6 & $0{,}6679\pm0{,}0054$ & 8$^\star$ \\
+    \algo{SEF} & select & $25{,}3$ & $3{,}92$ & 0 & $\mathbf{4{,}0}$ & 8 & $0{,}6652\pm0{,}0055$ & 6 \\
+    \algo{FDF} & select & $25{,}3$ & $3{,}92$ & 0 & $\mathbf{4{,}0}$ & 8 & $0{,}6652\pm0{,}0055$ & 6 \\
+    \algo{QuCloudPlus} & pack & $9{,}5$ & $1{,}49$ & 3 & $20{,}5$ & 0 & $0{,}6341\pm0{,}0055$ & 2 \\
+    \algo{Vanilla} & pack & $12{,}9$ & $1{,}77$ & 0 & $17{,}6$ & 0 & $0{,}6420\pm0{,}0055$ & 1 \\
+    \algo{CutOnly} & split & $22{,}0$ & $5{,}75$ & 0 & $18{,}9$ & 0 & $0{,}6365\pm0{,}0054$ & 0 \\
+    \algo{ShotwiseOnly} & split & $\mathbf{7{,}8}$ & $1{,}44$ & 6 & $17{,}3$ & 0 & $0{,}6419\pm0{,}0054$ & 4 \\
     \midrule
-    \multicolumn{8}{@{}l}{\textit{Cài đặt lại (CL)}} \\
-    \algo{QGroup} & pack & $12{,}6$ & 0 & $15{,}2$ & 0 & $0{,}6455\pm0{,}0056$ & 0 \\
-    \algo{QuFlex} & pack & $12{,}0$ & 2 & $14{,}0$ & 0 & $0{,}6470\pm0{,}0055$ & 2 \\
-    \algo{MILQ} & pack & $6{,}6$ & 1 & $17{,}7$ & 0 & $0{,}6411\pm0{,}0057$ & 5 \\
-    \algo{SCIM\_MILQ\_Meta} & pack & $\mathbf{3{,}3}$ & 10 & $22{,}2$ & 0 & $0{,}6336\pm0{,}0055$ & 5$^\star$ \\
-    \algo{SCIM\_MILQ\_RL} & pack & $8{,}1$ & 1 & $19{,}9$ & 0 & $0{,}6389\pm0{,}0054$ & 2 \\
-    \algo{QCOEM} & balance & $17{,}4$ & 0 & $10{,}0$ & 0 & $0{,}6526\pm0{,}0057$ & 0 \\
-    \algo{ResourceAware} & split & $18{,}9$ & 0 & $14{,}2$ & 0 & $0{,}6452\pm0{,}0055$ & 0 \\
-    \algo{FidelityGNN} & select & $14{,}7$ & 0 & $7{,}9$ & 0 & $0{,}6570\pm0{,}0055$ & 7$^\star$ \\
-    \algo{CutAndShoot} & split & $20{,}3$ & 0 & $18{,}9$ & 0 & $0{,}6362\pm0{,}0054$ & 1 \\
-    \algo{NoTaDS} & split & $25{,}0$ & 1 & $\mathbf{7{,}1}$ & 4 & $0{,}6607\pm0{,}0055$ & 3 \\
-    \algo{FitCut} & split & $12{,}8$ & 2 & $14{,}6$ & 2 & $0{,}6534\pm0{,}0052$ & 3$^\star$ \\
-    \algo{Qonductor} & select & $18{,}4$ & 0 & $5{,}0$ & 2 & $0{,}6639\pm0{,}0054$ & 10$^\star$ \\
-    \algo{QOS} & pack & $11{,}3$ & 3 & $9{,}0$ & 1 & $0{,}6570\pm0{,}0056$ & 7$^\star$ \\
+    \multicolumn{9}{@{}l}{\textit{Cài đặt lại (CL)}} \\
+    \algo{QGroup} & pack & $12{,}6$ & $1{,}64$ & 0 & $15{,}2$ & 0 & $0{,}6455\pm0{,}0056$ & 0 \\
+    \algo{QuFlex} & pack & $12{,}0$ & $1{,}58$ & 2 & $14{,}0$ & 0 & $0{,}6470\pm0{,}0055$ & 2 \\
+    \algo{MILQ} & pack & $6{,}6$ & $1{,}44$ & 1 & $17{,}7$ & 0 & $0{,}6411\pm0{,}0057$ & 5 \\
+    \algo{SCIM\_MILQ\_Meta} & pack & $\mathbf{3{,}3}$ & $1{,}35$ & 10 & $22{,}2$ & 0 & $0{,}6336\pm0{,}0055$ & 5$^\star$ \\
+    \algo{SCIM\_MILQ\_RL} & pack & $8{,}1$ & $1{,}47$ & 1 & $19{,}9$ & 0 & $0{,}6389\pm0{,}0054$ & 2 \\
+    \algo{QCOEM} & balance & $17{,}4$ & $2{,}04$ & 0 & $10{,}0$ & 0 & $0{,}6526\pm0{,}0057$ & 0 \\
+    \algo{ResourceAware} & split & $18{,}9$ & $3{,}89$ & 0 & $14{,}2$ & 0 & $0{,}6452\pm0{,}0055$ & 0 \\
+    \algo{FidelityGNN} & select & $14{,}7$ & $1{,}72$ & 0 & $7{,}9$ & 0 & $0{,}6570\pm0{,}0055$ & 7$^\star$ \\
+    \algo{CutAndShoot} & split & $20{,}3$ & $4{,}75$ & 0 & $18{,}9$ & 0 & $0{,}6362\pm0{,}0054$ & 1 \\
+    \algo{NoTaDS} & split & $25{,}0$ & $10{,}48$ & 1 & $\mathbf{7{,}1}$ & 4 & $0{,}6607\pm0{,}0055$ & 3 \\
+    \algo{FitCut} & split & $12{,}8$ & $1{,}36$ & 2 & $14{,}6$ & 2 & $0{,}6534\pm0{,}0052$ & 3$^\star$ \\
+    \algo{Qonductor} & select & $18{,}4$ & $1{,}99$ & 0 & $5{,}0$ & 2 & $0{,}6639\pm0{,}0054$ & 10$^\star$ \\
+    \algo{QOS} & pack & $11{,}3$ & $1{,}59$ & 3 & $9{,}0$ & 1 & $0{,}6570\pm0{,}0056$ & 7$^\star$ \\
     \bottomrule
   \end{tabular}
 \end{table*}
@@ -1276,7 +1276,7 @@ Về makespan, \algo{SCIM\_MILQ\_Meta} có hạng trung bình $3{,}3$ (khoảng 
 Về fidelity, nhóm đứng đầu gồm \algo{BestFidelity} ($3{,}8$), \algo{FDF} và \algo{SEF} ($4{,}0$), và \algo{NoTaDS} ($7{,}1$). Ai trong ba chính sách đầu đứng thứ nhất thay đổi khi bỏ một họ mạch, vì hiệu hạng giữa chúng nhỏ. \algo{NoTaDS} không tách được ($p_{\mathrm{Holm}}=0{,}13$) không phải vì hạng của nó sát ba chính sách này, mà vì hạng đó dao động mạnh giữa các ô (từ $1{,}3$ đến $13{,}7$). Ngược lại, \algo{Qonductor} đứng thứ tư ($5{,}0$) nhưng thua \algo{BestFidelity} khá đều qua các ô, nên tách được khỏi nó ($p_{\mathrm{Holm}}=0{,}03$). Sáu hạng đầu thuộc về năm giải thuật \emph{chọn máy} (\algo{BestFidelity}, \algo{FDF}, \algo{SEF}, \algo{Qonductor} và \algo{FidelityGNN}, $7{,}9$) và \algo{NoTaDS}; cả sáu chạy mỗi lô một job. Hai bảng xếp hạng gần như đối xứng. Năm giải thuật kém nhất về fidelity (\algo{SCIM\_MILQ\_RL}, \algo{QuCloudPlus}, \algo{FFD\_v2}, \algo{Adaptive\_FFD}, \algo{SCIM\_MILQ\_Meta}) đều gộp hoặc cắt. Năm giải thuật kém nhất về makespan gồm ba chính sách chọn máy (\algo{SEF}, \algo{FDF}, \algo{BestFidelity}) và hai giải thuật cắt chủ động (\algo{NoTaDS}, \algo{CutOnly}).
 
 \paragraph{Đánh đổi}
-Đánh đổi giữa hai mục tiêu không cân xứng. Trên toàn bộ E, makespan chuẩn hoá (\cref{subsec:objectives}; \texttt{analysis/pareto.csv}) trải từ $1{,}35$ đến $10{,}5$ lần makespan tốt nhất của workload, còn fidelity chuẩn hoá chỉ trải từ $0{,}92$ đến $0{,}98$ lần fidelity tốt nhất. Biên Pareto chung gồm sáu giải thuật, kèm cặp (makespan; fidelity) chuẩn hoá của mỗi giải thuật:
+Đánh đổi giữa hai mục tiêu không cân xứng. Trên toàn bộ E, makespan chuẩn hoá (cột ``Tỉ số'' của \cref{tab:rq1}) trải từ $1{,}35$ đến $10{,}5$ lần makespan tốt nhất của workload, còn fidelity chuẩn hoá chỉ trải từ $0{,}92$ đến $0{,}98$ lần fidelity tốt nhất. Biên Pareto chung gồm sáu giải thuật, kèm cặp (makespan; fidelity) chuẩn hoá của mỗi giải thuật:
 
 \begin{center}
   \small
@@ -1379,25 +1379,25 @@ Hai cặp lấy từ bài gốc không được tính. Với \algo{CutAndShoot}-
 
 \begin{table*}[t]
   \centering
-  \caption{Đồng thuận giữa proxy và kết quả đo (post-hoc). Trong mỗi khối (một ô ở một seed: cùng workload, cùng thiết lập), các lịch của các giải thuật được xếp theo proxy và theo kết quả đo; $\tau$ là Kendall $\tau$ giữa hai thứ tự, nhân với dấu của quan hệ mà proxy được đọc theo (lỗi cao thì fidelity thấp, nhiều job mỗi lô thì makespan ngắn, \ldots), nên $\tau>0$ là proxy xếp đúng như người dùng nó giả định. ``Đồng thuận'' và ``Ngược'': tỉ lệ khối có $\tau$ có ý nghĩa ($p<0{,}05$) theo chiều giả định và theo chiều ngược lại. Tất cả: $1420$ khối của mọi thí nghiệm; A: các khối của thí nghiệm một cơ chế (\texttt{mechanisms}); E: các khối tổng hợp. Khối mà proxy hoặc kết quả như nhau ở mọi giải thuật bị bỏ qua. \textsuperscript{a}$U$ có makespan ở mẫu số (\cref{eq:util}), nên một phần đồng thuận là do định nghĩa. Nguồn: \texttt{analysis/proxies.csv} (\texttt{experiments/analysis/proxies.py}).}
+  \caption{Đồng thuận giữa proxy và kết quả đo (post-hoc). Trong mỗi khối (một ô ở một seed: cùng workload, cùng thiết lập), các lịch của các giải thuật được xếp theo proxy và theo kết quả đo; $\tau$ là Kendall $\tau$ giữa hai thứ tự, nhân với dấu của quan hệ mà proxy được đọc theo (lỗi cao thì fidelity thấp, nhiều job mỗi lô thì makespan ngắn, \ldots), nên $\tau>0$ là proxy xếp đúng như người dùng nó giả định. ``Đồng thuận'' và ``Ngược'': tỉ lệ khối có $\tau$ có ý nghĩa ($p<0{,}05$) theo chiều giả định và theo chiều ngược lại. Tất cả: $1420$ khối của mọi thí nghiệm; A: các khối của thí nghiệm một cơ chế (\texttt{mechanisms}), kèm riêng hai case mà proxy hiệu chuẩn xếp ngược ($20$ khối mỗi case); E: các khối tổng hợp. Khối mà proxy hoặc kết quả như nhau ở mọi giải thuật bị bỏ qua. \textsuperscript{a}$U$ có makespan ở mẫu số (\cref{eq:util}), nên một phần đồng thuận là do định nghĩa. Nguồn: \texttt{analysis/proxies.csv} (\texttt{experiments/analysis/proxies.py}).}
   \label{tab:rq2-proxy}
   \scriptsize
   \setlength{\tabcolsep}{3pt}
-  \begin{tabular}{@{}L{40mm} L{30mm} c ccc cc@{}}
+  \begin{tabular}{@{}L{40mm} L{30mm} c ccc ccc c@{}}
     \toprule
-                &           &    & \multicolumn{3}{c}{Tất cả} & A & E \\
-    \cmidrule(lr){4-6}\cmidrule(lr){7-7}\cmidrule(lr){8-8}
-    Proxy & Dùng bởi & Đo & $\tau$ TB & Đồng thuận & Ngược & $\tau$ TB & $\tau$ TB \\
+                &           &    & \multicolumn{3}{c}{Tất cả} & \multicolumn{3}{c}{A ($\tau$ TB)} & E \\
+    \cmidrule(lr){4-6}\cmidrule(lr){7-9}\cmidrule(lr){10-10}
+    Proxy & Dùng bởi & Đo & $\tau$ TB & Đồng thuận & Ngược & $11$ case & \texttt{uneven\_sizes} & \texttt{uneven\_speed} & $\tau$ TB \\
     \midrule
-    Lỗi hiệu chuẩn của máy được dùng & chọn máy & $\overline{F}$ & $0{,}28$ & $58\%$ & $2\%$ & $0{,}21$ & $0{,}32$ \\
-    Xác suất thành công ước lượng $\prod(1-\varepsilon)$ & \algo{BestFidelity}, \algo{QCOEM}, \algo{Qonductor}, \algo{QOS}, \algo{NoTaDS}, \algo{SCIM\_MILQ\_RL} & $\overline{F}$ & $0{,}29$ & $54\%$ & $2\%$ & $0{,}12$ & $0{,}44$ \\
-    Mức phơi nhiễm xuyên kênh & -- & $\overline{F}$ & $0{,}34$ & $65\%$ & $2\%$ & $0{,}33$ & $0{,}25$ \\
-    Số job mỗi lô & gộp & $\overline{F}$ & $0{,}40$ & $75\%$ & $0\%$ & $0{,}34$ & $0{,}38$ \\
-    Mức sử dụng $U$ & \algo{FitCut} & $\overline{F}$ & $0{,}38$ & $76\%$ & $1\%$ & $0{,}33$ & $0{,}43$ \\
+    Lỗi hiệu chuẩn của máy được dùng & chọn máy & $\overline{F}$ & $0{,}28$ & $58\%$ & $2\%$ & $0{,}21$ & $-0{,}30$ & $-0{,}36$ & $0{,}32$ \\
+    Xác suất thành công ước lượng $\prod(1-\varepsilon)$ & \algo{BestFidelity}, \algo{QCOEM}, \algo{Qonductor}, \algo{QOS}, \algo{NoTaDS}, \algo{SCIM\_MILQ\_RL} & $\overline{F}$ & $0{,}29$ & $54\%$ & $2\%$ & $0{,}12$ & $-0{,}28$ & $-0{,}30$ & $0{,}44$ \\
+    Mức phơi nhiễm xuyên kênh & -- & $\overline{F}$ & $0{,}34$ & $65\%$ & $2\%$ & $0{,}33$ & $-0{,}21$ & $0{,}54$ & $0{,}25$ \\
+    Số job mỗi lô & gộp & $\overline{F}$ & $0{,}40$ & $75\%$ & $0\%$ & $0{,}34$ & $-0{,}12$ & $0{,}50$ & $0{,}38$ \\
+    Mức sử dụng $U$ & \algo{FitCut} & $\overline{F}$ & $0{,}38$ & $76\%$ & $1\%$ & $0{,}33$ & $-0{,}25$ & $0{,}51$ & $0{,}43$ \\
     \midrule
-    Số lô trên máy bận nhất & AS & $\cmax$ & $0{,}48$ & $86\%$ & $0\%$ & $0{,}56$ & $0{,}50$ \\
-    Số job mỗi lô & gộp & $\cmax$ & $0{,}15$ & $26\%$ & $5\%$ & $0{,}12$ & $0{,}16$ \\
-    Mức sử dụng $U$\textsuperscript{a} & \algo{FitCut} & $\cmax$ & $0{,}68$ & $100\%$ & $0\%$ & $0{,}61$ & $0{,}74$ \\
+    Số lô trên máy bận nhất & AS & $\cmax$ & $0{,}48$ & $86\%$ & $0\%$ & $0{,}56$ & $0{,}63$ & $0{,}57$ & $0{,}50$ \\
+    Số job mỗi lô & gộp & $\cmax$ & $0{,}15$ & $26\%$ & $5\%$ & $0{,}12$ & $0{,}26$ & $0{,}35$ & $0{,}16$ \\
+    Mức sử dụng $U$\textsuperscript{a} & \algo{FitCut} & $\cmax$ & $0{,}68$ & $100\%$ & $0\%$ & $0{,}61$ & $0{,}71$ & $0{,}45$ & $0{,}74$ \\
     \bottomrule
   \end{tabular}
 \end{table*}
@@ -1411,7 +1411,7 @@ Proxy thời gian đáng tin hơn proxy fidelity. Số lô trên máy bận nh�
 \paragraph{Proxy fidelity}
 Các proxy fidelity đều đúng chiều khi lấy trung bình nhưng yếu ($\tau$ từ $0{,}28$ đến $0{,}40$). Proxy đơn giản nhất, số job mỗi lô, lại tốt nhất ($\tau=0{,}40$, đồng thuận $75\%$). Hai proxy dựa trên hiệu chuẩn là lỗi của máy được dùng và ESP. Chúng đảo chiều có hệ thống khi các máy khác nhau về kích thước hay tốc độ:
 trong \texttt{uneven\_sizes}, chúng xếp ngược ở lần lượt $60\%$ và $55\%$ khối, còn trong \texttt{uneven\_speed} là $80\%$ và $65\%$ khối.
-Ở hai case này, lịch dùng nhiều thời gian hơn trên máy có lỗi hiệu chuẩn cao hơn lại cho fidelity cao hơn. Một cách giải thích phù hợp với dữ liệu là lỗi của cả máy không phải lỗi của các qubit mà mạch dùng. Một mạch nhỏ không cần SWAP chạy trên các qubit đầu tiên của máy (\cref{subsec:bg}), và chất lượng của chúng không đi theo mức lỗi chung của máy. Trong \texttt{uneven\_sizes}, Sydney ($27$ qubit) có trung vị lỗi cổng hai qubit và trung vị lỗi đo đều cao hơn Vigo ($5$ qubit), nhưng cặp qubit $(0,1)$ của nó có xác suất thành công $0{,}93$, so với $0{,}89$ của Vigo. Trong \texttt{uneven\_quality}, ba máy cùng cỡ nhưng lỗi khác hẳn nhau, cả hai proxy xếp đúng ở mọi khối.
+Ở hai case này, lịch dùng nhiều thời gian hơn trên máy có lỗi hiệu chuẩn cao hơn lại cho fidelity cao hơn. Một cách giải thích phù hợp với dữ liệu là lỗi của cả máy không phải lỗi của các qubit mà mạch dùng. Một mạch nhỏ không cần SWAP chạy trên các qubit đầu tiên của máy (\cref{subsec:bg}), và chất lượng của chúng không đi theo mức lỗi chung của máy. Trong \texttt{uneven\_sizes}, Sydney ($27$ qubit) có trung vị lỗi cổng hai qubit và trung vị lỗi đo đều cao hơn Vigo ($5$ qubit), nhưng cặp qubit $(0,1)$ của nó có xác suất thành công $0{,}93$, so với $0{,}89$ của Vigo. Cũng ở case này, ba proxy fidelity còn lại có $\tau$ trung bình âm (từ $-0{,}12$ đến $-0{,}25$), phù hợp với việc gộp có hạng tốt nhất trên cả hai mục tiêu (\cref{tab:rq3-decisions}); ở \texttt{uneven\_speed}, chúng vẫn xếp đúng ($\tau$ từ $0{,}50$ đến $0{,}54$). Trong \texttt{uneven\_quality}, ba máy cùng cỡ nhưng lỗi khác hẳn nhau, cả hai proxy xếp đúng ở mọi khối.
 
 ESP vì vậy là proxy phụ thuộc điều kiện nhất. $\tau$ của nó là $0{,}44$ trên E nhưng chỉ $0{,}12$ trên A, $0{,}14$ trên B và $0{,}05$ trên D. Các khối của ba phần này trong \cref{tab:rq2-proxy} chỉ dùng mạch GHZ (bốn case họ mạch của phần A không nằm trong cột A). Trong B, nơi chênh lệch fidelity đến từ nhiễu xuyên kênh, mức phơi nhiễm xuyên kênh có tỉ lệ đồng thuận cao nhất ($83\%$), dù $\tau$ trung bình của nó ($0{,}45$) chỉ ngang số job mỗi lô ($0{,}46$) và mức sử dụng ($0{,}47$).
 
@@ -1460,30 +1460,31 @@ ESP vì vậy là proxy phụ thuộc điều kiện nhất. $\tau$ của nó l�
 
 \begin{table*}[t]
   \centering
-  \caption{Hạng trung bình theo quyết định chính (\cref{tab:decisions}) trên mỗi case của A ($1$ là tốt nhất). Nguồn: \texttt{strengths/strengths.md}, mục Decisions; \texttt{strengths/strengths.csv}.}
+  \caption{Hạng trung bình theo quyết định chính (\cref{tab:decisions}) trên mỗi case của A ($1$ là tốt nhất). Cột ``Dẫn đầu'': giải thuật có hạng tốt nhất trong $28$ giải thuật (đồng hạng thì ghi cả), hạng của nó, và trong ngoặc là số giải thuật của nhóm đứng đầu (\cref{subsec:stats}). Nguồn: \texttt{strengths/strengths.md}, mục Decisions và Leaders of each case; \texttt{strengths/strengths.csv}.}
   \label{tab:rq3-decisions}
   \scriptsize
-  \begin{tabular}{@{}l cccc cccc@{}}
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}l ccccl ccccl@{}}
     \toprule
-         & \multicolumn{4}{c}{$\cmax$} & \multicolumn{4}{c}{$\overline{F}$} \\
-    \cmidrule(lr){2-5}\cmidrule(lr){6-9}
-    Case & Gộp & Cân bằng & Chọn máy & Chia & Gộp & Cân bằng & Chọn máy & Chia \\
+         & \multicolumn{5}{c}{$\cmax$} & \multicolumn{5}{c}{$\overline{F}$} \\
+    \cmidrule(lr){2-6}\cmidrule(lr){7-11}
+    Case & Gộp & Cân bằng & Chọn máy & Chia & Dẫn đầu & Gộp & Cân bằng & Chọn máy & Chia & Dẫn đầu \\
     \midrule
-    \texttt{base} & $\mathbf{9{,}1}$ & $12{,}5$ & $18{,}4$ & $20{,}1$ & $14{,}5$ & $15{,}3$ & $\mathbf{6{,}0}$ & $19{,}3$ \\
-    \texttt{narrow} & $\mathbf{8{,}3}$ & $14{,}1$ & $19{,}7$ & $19{,}2$ & $15{,}6$ & $14{,}1$ & $\mathbf{5{,}3}$ & $19{,}1$ \\
-    \texttt{wide} & $\mathbf{9{,}1}$ & $12{,}4$ & $18{,}8$ & $19{,}9$ & $14{,}6$ & $15{,}5$ & $\mathbf{7{,}3}$ & $18{,}2$ \\
-    \texttt{oversized} & $\mathbf{8{,}6}$ & $17{,}7$ & $25{,}0$ & $13{,}3$ & $15{,}5$ & $20{,}4$ & $\mathbf{4{,}1}$ & $16{,}1$ \\
-    \texttt{few\_jobs} & $\mathbf{10{,}9}$ & $11{,}8$ & $18{,}2$ & $18{,}4$ & $13{,}4$ & $16{,}2$ & $\mathbf{7{,}5}$ & $19{,}2$ \\
-    \texttt{many\_jobs} & $\mathbf{7{,}3}$ & $13{,}4$ & $19{,}7$ & $20{,}9$ & $15{,}2$ & $13{,}8$ & $\mathbf{4{,}8}$ & $20{,}2$ \\
-    \texttt{uneven\_quality} & $\mathbf{8{,}8}$ & $12{,}4$ & $19{,}5$ & $19{,}8$ & $15{,}2$ & $14{,}8$ & $\mathbf{8{,}1}$ & $17{,}5$ \\
-    \texttt{uneven\_sizes} & $\mathbf{7{,}4}$ & $16{,}7$ & $20{,}7$ & $18{,}0$ & $\mathbf{7{,}9}$ & $21{,}2$ & $19{,}2$ & $15{,}6$ \\
-    \texttt{large} & $\mathbf{8{,}1}$ & $17{,}3$ & $21{,}8$ & $16{,}1$ & $\mathbf{13{,}5}$ & $15{,}1$ & $14{,}7$ & $15{,}2$ \\
-    \texttt{large\_good} & $\mathbf{8{,}6}$ & $17{,}4$ & $21{,}5$ & $15{,}7$ & $13{,}4$ & $18{,}6$ & $\mathbf{8{,}0}$ & $17{,}3$ \\
-    \texttt{uneven\_speed} & $\mathbf{7{,}5}$ & $17{,}5$ & $22{,}0$ & $16{,}6$ & $16{,}5$ & $11{,}7$ & $\mathbf{8{,}1}$ & $17{,}7$ \\
-    \texttt{circuit\_chain} & $\mathbf{10{,}0}$ & $13{,}4$ & $20{,}1$ & $17{,}4$ & $15{,}0$ & $15{,}6$ & $\mathbf{6{,}0}$ & $18{,}4$ \\
-    \texttt{circuit\_dense} & $\mathbf{9{,}1}$ & $13{,}7$ & $18{,}5$ & $19{,}3$ & $15{,}4$ & $16{,}6$ & $\mathbf{7{,}0}$ & $16{,}8$ \\
-    \texttt{circuit\_deep} & $\mathbf{9{,}5}$ & $15{,}0$ & $20{,}6$ & $16{,}6$ & $17{,}1$ & $16{,}3$ & $\mathbf{4{,}8}$ & $16{,}2$ \\
-    \texttt{circuit\_very\_deep} & $\mathbf{9{,}6}$ & $15{,}5$ & $20{,}9$ & $16{,}0$ & $18{,}4$ & $13{,}5$ & $\mathbf{5{,}7}$ & $15{,}8$ \\
+    \texttt{base} & $\mathbf{9{,}1}$ & $12{,}5$ & $18{,}4$ & $20{,}1$ & \algo{MILQ}, \algo{SCIM\_MILQ\_Meta} $3{,}9$ (3) & $14{,}5$ & $15{,}3$ & $\mathbf{6{,}0}$ & $19{,}3$ & \algo{BestFidelity} $1{,}6$ (1) \\
+    \texttt{narrow} & $\mathbf{8{,}3}$ & $14{,}1$ & $19{,}7$ & $19{,}2$ & \algo{SCIM\_MILQ\_Meta} $3{,}9$ (4) & $15{,}6$ & $14{,}1$ & $\mathbf{5{,}3}$ & $19{,}1$ & \algo{BestFidelity}, \algo{SEF}, \algo{FDF} $2{,}5$ (4) \\
+    \texttt{wide} & $\mathbf{9{,}1}$ & $12{,}4$ & $18{,}8$ & $19{,}9$ & \algo{SCIM\_MILQ\_Meta} $4{,}9$ (12) & $14{,}6$ & $15{,}5$ & $\mathbf{7{,}3}$ & $18{,}2$ & \algo{BestFidelity} $1{,}2$ (1) \\
+    \texttt{oversized} & $\mathbf{8{,}6}$ & $17{,}7$ & $25{,}0$ & $13{,}3$ & \algo{FFD} $3{,}5$ (7) & $15{,}5$ & $20{,}4$ & $\mathbf{4{,}1}$ & $16{,}1$ & \algo{BestFidelity}, \algo{SEF}, \algo{FDF} $2{,}1$ (3) \\
+    \texttt{few\_jobs} & $\mathbf{10{,}9}$ & $11{,}8$ & $18{,}2$ & $18{,}4$ & \algo{SCIM\_MILQ\_Meta} $5{,}4$ (5) & $13{,}4$ & $16{,}2$ & $\mathbf{7{,}5}$ & $19{,}2$ & \algo{BestFidelity} $2{,}9$ (2) \\
+    \texttt{many\_jobs} & $\mathbf{7{,}3}$ & $13{,}4$ & $19{,}7$ & $20{,}9$ & \algo{SCIM\_MILQ\_Meta} $1{,}8$ (1) & $15{,}2$ & $13{,}8$ & $\mathbf{4{,}8}$ & $20{,}2$ & \algo{BestFidelity} $1{,}6$ (2) \\
+    \texttt{uneven\_quality} & $\mathbf{8{,}8}$ & $12{,}4$ & $19{,}5$ & $19{,}8$ & \algo{ShotwiseOnly} $2{,}1$ (1) & $15{,}2$ & $14{,}8$ & $\mathbf{8{,}1}$ & $17{,}5$ & \algo{BestFidelity}, \algo{SEF} $1{,}5$ (2) \\
+    \texttt{uneven\_sizes} & $\mathbf{7{,}4}$ & $16{,}7$ & $20{,}7$ & $18{,}0$ & \algo{QuCloudPlus} $3{,}2$ (6) & $\mathbf{7{,}9}$ & $21{,}2$ & $19{,}2$ & $15{,}6$ & \algo{QOS} $2{,}2$ (3) \\
+    \texttt{large} & $\mathbf{8{,}1}$ & $17{,}3$ & $21{,}8$ & $16{,}1$ & \algo{ShotwiseOnly} $1{,}0$ (1) & $\mathbf{13{,}5}$ & $15{,}1$ & $14{,}7$ & $15{,}2$ & \algo{NoTaDS} $1{,}4$ (2) \\
+    \texttt{large\_good} & $\mathbf{8{,}6}$ & $17{,}4$ & $21{,}5$ & $15{,}7$ & \algo{ShotwiseOnly} $1{,}0$ (1) & $13{,}4$ & $18{,}6$ & $\mathbf{8{,}0}$ & $17{,}3$ & \algo{QOS} $1{,}6$ (1) \\
+    \texttt{uneven\_speed} & $\mathbf{7{,}5}$ & $17{,}5$ & $22{,}0$ & $16{,}6$ & \algo{ShotwiseOnly} $1{,}0$ (1) & $16{,}5$ & $11{,}7$ & $\mathbf{8{,}1}$ & $17{,}7$ & \algo{QOS} $1{,}1$ (1) \\
+    \texttt{circuit\_chain} & $\mathbf{10{,}0}$ & $13{,}4$ & $20{,}1$ & $17{,}4$ & \algo{ShotwiseOnly} $2{,}7$ (3) & $15{,}0$ & $15{,}6$ & $\mathbf{6{,}0}$ & $18{,}4$ & \algo{BestFidelity} $2{,}6$ (3) \\
+    \texttt{circuit\_dense} & $\mathbf{9{,}1}$ & $13{,}7$ & $18{,}5$ & $19{,}3$ & \algo{ShotwiseOnly} $1{,}3$ (1) & $15{,}4$ & $16{,}6$ & $\mathbf{7{,}0}$ & $16{,}8$ & \algo{NoTaDS} $1{,}9$ (2) \\
+    \texttt{circuit\_deep} & $\mathbf{9{,}5}$ & $15{,}0$ & $20{,}6$ & $16{,}6$ & \algo{ShotwiseOnly} $1{,}4$ (1) & $17{,}1$ & $16{,}3$ & $\mathbf{4{,}8}$ & $16{,}2$ & \algo{BestFidelity}, \algo{SEF}, \algo{FDF} $2{,}4$ (3) \\
+    \texttt{circuit\_very\_deep} & $\mathbf{9{,}6}$ & $15{,}5$ & $20{,}9$ & $16{,}0$ & \algo{ShotwiseOnly} $1{,}4$ (1) & $18{,}4$ & $13{,}5$ & $\mathbf{5{,}7}$ & $15{,}8$ & \algo{BestFidelity}, \algo{SEF}, \algo{FDF} $4{,}0$ (6) \\
     \bottomrule
   \end{tabular}
 \end{table*}
@@ -1527,7 +1528,7 @@ Chọn máy có hạng fidelity tốt nhất ở $13$ case. Mức lợi lớn nh
 
 Trên máy $27$ qubit, chọn qubit quan trọng hơn chọn máy. \algo{NoTaDS} và \algo{QOS}, hai giải thuật đặt mỗi job lên layout ít lỗi nhất, có hai hạng fidelity cao nhất ở \texttt{large} ($1{,}4$ và $1{,}6$), còn \algo{QOS} dẫn đầu ở ba case kia có máy cỡ này (\texttt{uneven\_sizes}, \texttt{large\_good} và \texttt{uneven\_speed}). Cả hai không gộp job nào ở \texttt{large}, nên fidelity này không đến từ việc gộp. Nhận xét này là post-hoc; \cref{app:placement} đo riêng phần đóng góp của việc chọn qubit.
 
-Cân bằng và chia không đứng đầu ở case nào khi tính theo nhóm. Tuy vậy, nhãn ``chia'' che mất một giải thuật mạnh: \algo{ShotwiseOnly}, chia shot mà không cắt, dẫn đầu makespan ở $8$ trong $15$ case (\texttt{uneven\_quality}, \texttt{large}, \texttt{large\_good}, \texttt{uneven\_speed} và bốn case họ mạch). Nó vừa gộp vừa trải shot của một job lên các máy còn rảnh.
+Cân bằng và chia không đứng đầu ở case nào khi tính theo nhóm. Tuy vậy, nhãn ``chia'' che mất một giải thuật mạnh: \algo{ShotwiseOnly}, chia shot mà không cắt, dẫn đầu makespan ở $8$ trong $15$ case (cột ``Dẫn đầu'' của \cref{tab:rq3-decisions}: \texttt{uneven\_quality}, \texttt{large}, \texttt{large\_good}, \texttt{uneven\_speed} và bốn case họ mạch). Nó vừa gộp vừa trải shot của một job lên các máy còn rảnh.
 
 \paragraph{Các dự đoán không được xác nhận}
 Bốn dự đoán không được xác nhận. Ở hai dự đoán, cơ chế thay đổi như dự kiến, nhưng hiệu ứng lên kết quả quá nhỏ để phát hiện.
@@ -1775,7 +1776,7 @@ Kết quả này gợi ý rằng một giải thuật mới nên được đánh
 
 \begin{table*}[t]
   \centering
-  \caption{Hướng dẫn lựa chọn giải thuật theo điều kiện của workload. Cột thứ hai là các kịch bản cho bằng chứng (\cref{tab:scenarios}). Khuyến nghị lấy từ các giải thuật dẫn đầu từng case (\texttt{strengths/strengths.md}, mục Leaders of each case) và từng ô của E, riêng các con số ở dòng thứ hai tính từ các lần chạy của A (post-hoc), hai dòng cuối lấy từ \cref{fig:overall} và \cref{fig:latency}, và chỉ áp dụng trong phạm vi đã kiểm tra: QPU $5$--$27$ qubit, mạch tối đa $10$ qubit, cùng $1024$ shot cho mọi job, thời gian ảo trên mô phỏng có nhiễu, không có chi phí cố định cho mỗi lô. Khi chi phí này lớn so với thời lượng của lô, không nên dùng \algo{ShotwiseOnly} (\cref{subsec:rq4}).}
+  \caption{Hướng dẫn lựa chọn giải thuật theo điều kiện của workload. Cột thứ hai là các kịch bản cho bằng chứng (\cref{tab:scenarios}). Khuyến nghị lấy từ các giải thuật dẫn đầu từng case (\cref{tab:rq3-decisions}; \texttt{strengths/strengths.md}, mục Leaders of each case) và từng ô của E, riêng các con số ở dòng thứ hai tính từ các lần chạy của A (post-hoc), hai dòng cuối lấy từ \cref{fig:overall} và \cref{fig:latency}, và chỉ áp dụng trong phạm vi đã kiểm tra: QPU $5$--$27$ qubit, mạch tối đa $10$ qubit, cùng $1024$ shot cho mọi job, thời gian ảo trên mô phỏng có nhiễu, không có chi phí cố định cho mỗi lô. Khi chi phí này lớn so với thời lượng của lô, không nên dùng \algo{ShotwiseOnly} (\cref{subsec:rq4}).}
   \label{tab:guide}
   \small
   \begin{tabular}{@{}L{48mm}L{50mm}L{72mm}@{}}

@@ -15,7 +15,8 @@ tells nothing and is left out; so are timed-out runs and runs that lost jobs.
 
 Writes <csv dir>/analysis/proxies.csv: per proxy, outcome and experiment (and `all`), the
 number of blocks, mean and median tau, and the share of blocks with a significant tau of the
-assumed sign (`agree`) and of the other sign (`against`).
+assumed sign (`agree`) and of the other sign (`against`). Each experiment has a row that pools
+its scenarios (`scenario` = `all`) and one row per scenario.
 
     python experiments/analysis/proxies.py experiments/results/full/runs.csv
 """
@@ -112,28 +113,30 @@ def block_tau(rows: list[dict], proxy: Proxy, study: dict) -> tuple[float, float
 
 
 def proxy_agreement(index: Index, study: dict, alpha: float) -> list[dict]:
-    """Per proxy and experiment (and `all`): how often the proxy orders a block's schedules right."""
-    found: dict[tuple[Proxy, str], list[tuple[float, float]]] = defaultdict(list)
-    for cell in index.values():
+    """Per proxy, experiment and scenario (each also `all`): how often the proxy orders a block's schedules right."""
+    found: dict[tuple[Proxy, str, str], list[tuple[float, float]]] = defaultdict(list)
+    for (scenario, *_), cell in index.items():
         experiment = next(iter(next(iter(cell.values())).values()))["experiment"]
         for seed in sorted({s for by_seed in cell.values() for s in by_seed}, key=int):
             rows = [by_seed[seed] for by_seed in cell.values() if seed in by_seed]
             for proxy in PROXIES:
                 result = block_tau(rows, proxy, study)
                 if result is not None:
-                    found[proxy, experiment].append(result)
-                    found[proxy, "all"].append(result)
+                    for group in (("all", "all"), (experiment, "all"), (experiment, scenario)):
+                        found[proxy, *group].append(result)
     order = {name: i for i, name in enumerate(dict.fromkeys(p.name for p in PROXIES))}
-    records = [_summary(proxy, experiment, results, alpha) for (proxy, experiment), results in found.items()]
-    return sorted(records, key=lambda r: (r["outcome"], order[r["proxy"]], r["experiment"] != "all", r["experiment"]))
+    records = [_summary(*group, results, alpha) for group, results in found.items()]
+    return sorted(records, key=lambda r: (
+        r["outcome"], order[r["proxy"]], r["experiment"] != "all", r["experiment"], r["scenario"] != "all", r["scenario"],
+    ))
 
 
-def _summary(proxy: Proxy, experiment: str, results: list[tuple[float, float]], alpha: float) -> dict:
+def _summary(proxy: Proxy, experiment: str, scenario: str, results: list[tuple[float, float]], alpha: float) -> dict:
     taus = np.array([tau for tau, _ in results])
     significant = np.array([p < alpha for _, p in results])
     return {
         "proxy": proxy.name, "outcome": proxy.outcome, "sign": proxy.sign, "experiment": experiment,
-        "blocks": len(results), "tau_mean": float(taus.mean()), "tau_median": float(np.median(taus)),
+        "scenario": scenario, "blocks": len(results), "tau_mean": float(taus.mean()), "tau_median": float(np.median(taus)),
         "agree": float(np.mean(significant & (taus > 0))), "against": float(np.mean(significant & (taus < 0))),
     }
 
