@@ -130,7 +130,7 @@ This repository's own heuristics (analysis group `ours`).
 
 ## Reimplemented papers: Batch and Window Cluster Schedulers
 
-Papers that schedule a batch of jobs across a cluster of independent QPUs, the problem this simulator studies (analysis group `reimplemented`). Most take the whole batch at once; `QuFlex`, `SCIM_MILQ_*`, `QCOEM`, `Qonductor`, `QOS`, `MTMB` and `QCRAFT_Shotwise` schedule a window or round of waiting jobs, which here is the batch. `MTMB` and `QCRAFT_Shotwise` joined after the predictions had been tested, so no prediction covers them (`experiments/README.md`, "The algorithms"). Two papers, Cut&Shoot and FitCut, schedule only the pieces (or shot shares) of **one** circuit at a time: running `CutAndShoot` and `FitCut` on a batch is this repository's extension, not the papers' setting (`NoTaDS` also reports one circuit at a time, but states its problem for a list of circuits). A paper that places each job alone as it arrives, without ever comparing waiting jobs, is out of scope.
+Papers that schedule a batch of jobs across a cluster of independent QPUs, the problem this simulator studies (analysis group `reimplemented`). Most take the whole batch at once; `QuFlex`, `SCIM_MILQ_*`, `QCOEM`, `Qonductor`, `QOS`, `MTMB` and `QCRAFT_Shotwise` schedule a window or round of waiting jobs, which here is the batch. `MTMB` and `QCRAFT_Shotwise` joined after the predictions had been tested, so no prediction covers them (`experiments/README.md`, "The algorithms"). Two papers, Cut&Shoot and FitCut, schedule only the pieces (or shot shares) of **one** circuit at a time: running `CutAndShoot` and `FitCut` on a batch is this repository's extension, not the papers' setting, so the experiments left both out on 2026-12-31 (`experiments/README.md`, "The algorithms"); their code stays registered (`NoTaDS` also reports one circuit at a time, but states its problem for a list of circuits). A paper that places each job alone as it arrives, without ever comparing waiting jobs, is out of scope.
 
 ### `QGroup`
 - **Module**: `algorithms/optimizers/qgroup.py` — Orenstein & Chaudhary, QCE 2024
@@ -183,7 +183,7 @@ Papers that schedule a batch of jobs across a cluster of independent QPUs, the p
 - **Parameters & Model**: `w = 0.7` (`w = 0` gives round-robin skipping non-fitting devices). `predictor="exact"` (class default) uses `estimators.success_probability`; `predictor="gnn"` (used by the configs and the experiments) loads a 40-feature gate-DAG GraphSAGE (3 + 1 residual, GraphNorm, `mean|max|sum` readout, MLP `(512, 256, 128)`) from `checkpoints/FidelityGNN/model.pt`.
 - **Notes**: Checkpoint achieves test `R^2 = 0.987`, `RMSE = 0.033` (on 20 validation workloads the chosen devices' true fidelity is `0.0021` below `exact`).
 
-### `CutAndShoot`
+### `CutAndShoot` (not in the experiments)
 - **Module**: `algorithms/heuristics/cut_and_shoot.py` — Bisicchia et al., IEEE TQE 2026 (extended from QCE 2024)
 - **Core idea**: Cuts every eligible root circuit via the shared cutter (`cut_jobs`), allocates fragment shots using a Sec. III-B policy, then distributes each fragment's shots uniformly across every fitting machine. Queues are FIFO with a parent's fragments kept together, and carry no one-at-a-time dependencies, so the engine batches consecutive queued pieces that fit together (multi-programming).
 - **Parameters**: `fragment_shot_policy` (`"multiplier"` default, plus `"divider"`, qubit- and 2q-gate-driven proportional/exponential with `alpha = 0.8`); uniform shot split and merge.
@@ -195,7 +195,7 @@ Papers that schedule a batch of jobs across a cluster of independent QPUs, the p
 - **Parameters & Estimates**: `l_ij` = mapomatic's least noisy layout of piece `i` on device `j` (`placement.best_placement`), with which the engine compiles the piece; `Q_ij = 1 - estimators.success_probability` of the piece compiled with it, `A_i = normalized(qubits * 2q_depth)`, `eta_i = subexperiments`, `t_i` from pre-compilation gate levels (`t1 = 1, t2 = 10`).
 - **Paper differences**: Uses gate cuts instead of wire cuts. Because `tau = tau_min = max(eta * t)` is infeasible when jobs outnumber devices, a first ILP finds the smallest common feasible `tau` (adjusted by `tau_slack` or overridden by `tau`).
 
-### `FitCut`
+### `FitCut` (not in the experiments)
 - **Module**: `algorithms/heuristics/fitcut.py` — Kan et al., QCE 2024 (`arXiv:2405.04514`, no reference code)
 - **Core idea**: Builds a two-qubit gate graph, finds Louvain communities with `q_C <= 0.5 * max_capacity` (Eq. 4), performs bottom-up community moves reducing `(Obj_nc, Obj_ru)` lexicographically (Alg. 3), inserts wire cuts between partitions, and places pieces with Weighted Closest-First (Alg. 1: smallest fitting worker, then count balancing).
 - **Notes**: Because `PreSchedulePhase` already gate-cuts oversized jobs, `FitCut` re-cuts their parents with `cut_marked_wires` and replaces the gate-cut pieces unless over the wire cut budget (`8` subexperiments per wire, logged in `cuts[name]["kept_gate_cut"]`). Fitting jobs run whole, one piece per machine in input order. The paper's input is one large circuit; here Weighted Closest-First places the pieces and the uncut jobs of the whole batch, and it is all that is left of `FitCut` when every job fits a machine.

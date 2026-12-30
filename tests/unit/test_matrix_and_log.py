@@ -83,7 +83,7 @@ def test_the_matrix_lists_28_registered_algorithms_once():
     from qsched.algorithms import ALGORITHM_MODULES
 
     algorithms = load_matrix()["algorithms"]
-    assert len(algorithms) == len(set(algorithms)) == 30
+    assert len(algorithms) == len(set(algorithms)) == 28
     assert set(algorithms) <= set(ALGORITHM_MODULES)
 
 

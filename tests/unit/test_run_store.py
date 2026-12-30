@@ -69,17 +69,17 @@ def test_whatever_changes_a_result_is_another_run():
 def test_the_experiments_read_exactly_the_runs_the_full_suite_generates(full):
     generated = run_experiments.expand(load_matrix(), "full")
     assert {run["run_key"] for run in generated} == {run["run_key"] for run in full}
-    assert len(run_store.unique_runs(generated)) == 42600
+    assert len(run_store.unique_runs(generated)) == 39760
 
 
 def test_experiments_share_the_runs_at_the_default_settings(full):
     uses = Counter(run["run_key"] for run in full)
     thrice = {key for key, n in uses.items() if n == 3}
-    assert len(thrice) == 2 * 20 * 30  # mixed x {ghz, grover} x 20 seeds: composite, transpiler and one more
+    assert len(thrice) == 2 * 20 * 28  # mixed x {ghz, grover} x 20 seeds: composite, transpiler and one more
     assert len({run["run_id"] for run in full}) == len(full)
 
 
-@pytest.mark.parametrize(("suite", "runs"), [("smoke", 60), ("check", 2160), ("latency", 750), ("placement", 3880)])
+@pytest.mark.parametrize(("suite", "runs"), [("smoke", 56), ("check", 2016), ("latency", 700), ("placement", 3880)])
 def test_the_size_of_the_other_suites(suite, runs):
     assert len(run_store.unique_runs(run_experiments.expand(load_matrix(), suite))) == runs
 
@@ -191,7 +191,7 @@ def test_collect_refuses_an_experiment_no_sweep_generates(tmp_path, monkeypatch,
     monkeypatch.setattr(sys, "argv", ["collect.py", "--suite", "smoke", "--store", str(tmp_path), "--out", str(tmp_path)])
     with pytest.raises(SystemExit):
         collect.main()
-    assert "no sweep of suite smoke generates 30 of these runs" in capsys.readouterr().err
+    assert "no sweep of suite smoke generates 28 of these runs" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------- estimate_time.py
@@ -203,7 +203,7 @@ def _check_rows(run_ids, seconds=10.0, status="SUCCESS", commit="abc"):
 def test_another_suite_costs_its_check_runs_times_its_seeds():
     matrix = load_matrix()
     check, latency = ([r["run_id"] for r in run_experiments.expand(matrix, s)] for s in ("check", "latency"))
-    assert estimate_time.suite_seconds(_check_rows(check), latency) == (750 * 10.0, 0)  # scaling's cells
+    assert estimate_time.suite_seconds(_check_rows(check), latency) == (700 * 10.0, 0)  # scaling's cells
     rows = {r: row for r, row in _check_rows(check).items() if not r.endswith("n4_medium5__ghz__base__s1001__FFD")}
     assert estimate_time.suite_seconds(rows, latency)[1] == 5  # one cell unmeasured, 5 seeds
 
@@ -240,7 +240,7 @@ def test_the_costs_suite_takes_its_reference_runs_from_full():
     matrix = load_matrix()
     full = {r["run_key"] for r in run_experiments.expand(matrix, "full")}
     costs = {r["run_key"] for r in run_experiments.expand(matrix, "costs")}
-    assert (len(costs), len(costs - full)) == (19200, 12000)
+    assert (len(costs), len(costs - full)) == (17920, 11200)
 
 
 def test_a_setting_added_later_changes_a_runs_key_only_away_from_its_default():

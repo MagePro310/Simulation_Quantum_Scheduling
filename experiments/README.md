@@ -109,7 +109,7 @@ highest; `region_choice: room` takes the one that leaves the largest connected s
 no prediction: a trial of 130 runs came first, in which `room` had the shorter makespan and a
 slightly lower fidelity. The default was fixed before the trial and stays.
 
-A-H, all with 30 algorithms: 42600 runs. A-C change **one** characteristic at a time against a reference
+A-H, all with 28 algorithms: 39760 runs. A-C change **one** characteristic at a time against a reference
 case on the same seeds, so an effect has one cause. E's scenarios differ in jobs, machines and
 widths at once: they say who wins, and A-C say why. The headline ranking comes from E alone,
 whose 12 cells (3 scenarios x 4 families) are balanced; most of A is ghz, so adding it would
@@ -263,36 +263,42 @@ Only one `run_experiments.py` can write to a store at a time.
 
 ## The algorithms
 
-`generate.yaml` lists the 30 `algorithms` every sweep runs, unless it lists its own.
+`generate.yaml` lists the 28 `algorithms` every sweep runs, unless it lists its own.
 `analysis.yaml` splits them into `algorithm_groups`:
 
 | Group | Algorithms | Why grouped |
 |---|---|---|
 | `ours` | FFD, FFD_v2, Adaptive_FFD, LPT | This repository's own heuristics |
 | `baseline_policies` | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly | The simple policies the papers compare against (`planned_pairs` tests each paper against its own) |
-| `reimplemented` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS, MTMB, QCRAFT_Shotwise | Papers that solve this problem: a batch, or a window of waiting jobs, on a heterogeneous cluster of independent QPUs; Cut&Shoot and FitCut do so for the pieces of one circuit |
+| `reimplemented` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, NoTaDS, Qonductor, QOS, MTMB, QCRAFT_Shotwise | Papers that solve this problem: a batch, or a window of waiting jobs, on a heterogeneous cluster of independent QPUs |
 
 The groups say how well an algorithm's paper fits the problem, not how well it performs.
-An algorithm is included only if one call of its paper's scheduler spreads several units of work over
-the machines: a batch or window of jobs or, for `CutAndShoot` and `FitCut`, the pieces and shot shares
-of one circuit (scheduling a whole batch with these two is this repository's extension). Four online
-schedulers whose papers place each job alone as it arrives (Ravi, Appel, DRLQ, QFOR) were removed
-on 2026-12-25, after `full` had been read: a post-hoc change, to be reported as one. The run store
-may still hold their runs; `collect.py` ignores them. `MTMB` and `QCRAFT_Shotwise`, two papers of the
+A paper's algorithm is included only if one call of its scheduler places a set of jobs, a batch or a
+window, on the machines. Two post-hoc changes, made after `full` had been read and to be reported as
+such, removed the algorithms that do not:
+
+- on 2026-12-25, four online schedulers whose papers place each job alone as it arrives (Ravi, Appel,
+  DRLQ, QFOR);
+- on 2026-12-31, `CutAndShoot` and `FitCut`, whose papers spread the pieces and shot shares of one
+  circuit. How several circuits share the machines was this repository's extension, so their results
+  could not be credited to the papers. Their code and tests stay, and so do `Vanilla`, `CutOnly` and
+  `ShotwiseOnly`, Cut&Shoot's baselines, as reference policies.
+
+The run store may still hold their runs; `collect.py` ignores them. `MTMB` and `QCRAFT_Shotwise`, two papers of the
 same scope that the first list had missed, joined it on 2026-12-30, after the predictions had been
 tested. They are ranked and compared like the others, but `unpredicted` in `analysis.yaml` keeps them
-out of the predictions (`pack` and `all` there mean the other 28), which stay the ones committed
-before the runs.
+out of the predictions (`pack` and `all` there mean the other 26). Those stay the ones committed before
+the runs, except that each removed algorithm left the `who` of its predictions.
 `collect.py` refuses groups that miss an algorithm or have it twice.
 
 ### Leaving algorithms out
 
 To see which conclusions depend on some algorithms, analyse the runs without them (post-hoc, nothing
-is simulated). The paper does this for `CutAndShoot` and `FitCut`, and again with `Vanilla`, `CutOnly`
-and `ShotwiseOnly`, which are here only as Cut&Shoot's baselines:
+is simulated). The paper does this for `Vanilla`, `CutOnly` and `ShotwiseOnly`, which are here only as
+Cut&Shoot's baselines:
 
 ```bash
-python experiments/tools/drop_algorithms.py experiments/results/full_28 OUT_DIR CutAndShoot FitCut
+python experiments/tools/drop_algorithms.py experiments/results/full OUT_DIR Vanilla CutOnly ShotwiseOnly
 python experiments/analysis/summarize.py OUT_DIR/runs.csv    # then analyze.py and strengths.py
 ```
 
@@ -316,12 +322,12 @@ The models are committed with the code. To retrain them, see `train/README.md`. 
 
 | Suite | Content | Runs |
 |---|---|---|
-| `smoke` | `base` with ghz, seeds 1001-1002: does the pipeline work? | 60, about 1 minute on a laptop |
-| `check` | Every cell of `full` once, on seed 1001: failures, time, do the conditions act as intended? | 2160 |
-| `full` | The results | 42600 |
-| `costs_check` | Every cell of `costs` once, on seed 1001 | 1500 |
-| `costs` | Parts I and J. The runs at the default settings are runs of `full` and come from its store (`OTHER_COMMITS=reuse`) | 19200, 12000 of them new |
-| `latency` | n {4, 8, 16, 32, 64} on three machines, seeds 1-5, **one run at a time** in a store of its own: the decision times of D | 750 |
+| `smoke` | `base` with ghz, seeds 1001-1002: does the pipeline work? | 56, about 1 minute on a laptop |
+| `check` | Every cell of `full` once, on seed 1001: failures, time, do the conditions act as intended? | 2016 |
+| `full` | The results | 39760 |
+| `costs_check` | Every cell of `costs` once, on seed 1001 | 1400 |
+| `costs` | Parts I and J. The runs at the default settings are runs of `full` and come from its store (`OTHER_COMMITS=reuse`) | 17920, 11200 of them new |
+| `latency` | n {4, 8, 16, 32, 64} on three machines, seeds 1-5, **one run at a time** in a store of its own: the decision times of D | 700 |
 
 A row of `full`'s `runs.csv` is a run as one experiment uses it, so there are more rows than runs.
 `latency` is separate because decision times measured while other runs share the CPU are not
@@ -463,7 +469,7 @@ Sizing:
 - **Time.** `check` measures it: `estimate.txt` scales each cell's time to the seeds of `full`.
   On the development laptop (Ryzen 5 5600H, 5 workers, other work in parallel), the cells of A-C took
   2.2 core-hours per seed (928 runs), so about 45 for their 20 seeds. The longest runs were
-  CutAndShoot with `vqe_real_amp` on `base` (129 s) and ShotwiseOnly with dj on `oversized` (95 s).
+  CutAndShoot (removed since) with `vqe_real_amp` on `base` (129 s) and ShotwiseOnly with dj on `oversized` (95 s).
   D-H were not measured as a whole; `mixed_cut` with dj is slow for every algorithm (FFD 13-265 s by
   seed), and grover with the budget of 1296 takes 2-7 minutes for the algorithms that cut.
 - **Timeout.** 3600 s per run (`--timeout` overrides). A run that times out is recorded

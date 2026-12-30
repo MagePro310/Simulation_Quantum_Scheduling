@@ -109,8 +109,9 @@ experiments:
       vary:
         workload.generator.shots: [[256, 1024, 4096]]
         execution.batch_overhead: [1.8]
-    # Expected: CutAndShoot still does not beat Vanilla in fidelity over the 12 cells (planned
-    # pair), and its makespan gets worse; if it does beat it, cutting by choice buys fidelity with time.
+    # Expected, as fixed before the runs: CutAndShoot (removed on 2026-12-31, see algorithm_groups) still
+    # does not beat Vanilla in fidelity over the 12 cells, and its makespan gets worse; if it does beat
+    # it, cutting by choice buys fidelity with time.
     - name: composite_cut_shots   # J
       question: "Does cutting by choice pay once a cut gets the shots its variance needs?"
       scenarios: [mixed, mixed_queue, mixed_cut]
@@ -152,16 +153,18 @@ experiments:
 # compare against (src/qsched/algorithms/baselines/reference_policies.py). reimplemented: papers
 # that solve this problem, a batch on a heterogeneous cluster of independent QPUs (D1 = T or W,
 # D2 = C in the paper's tab:lit-problem; a W paper schedules each window or round as such a batch).
-# Cut&Shoot and FitCut spread the pieces of one circuit (D1 = 1): a whole batch is our extension.
 # Post-hoc (2026-12-25, after `full` had been read): Ravi, Appel, DRLQ and QFOR were removed, because
 # their papers place one job at a time as it arrives and never see a batch (D1 = O). Qonductor and QOS,
 # which look at several waiting jobs at once, moved here from the former group online_adapted.
+# Post-hoc (2026-12-31): CutAndShoot and FitCut were removed too. Their papers spread the pieces of one
+# circuit (D1 = 1), so how several circuits share the machines was this repository's extension, not the
+# papers' algorithm. Vanilla, CutOnly and ShotwiseOnly, Cut&Shoot's baselines, stay as reference policies.
 # The predictions below lost the removed algorithms from their `who` and nothing else.
 # Every algorithm of generate.yaml is in exactly one group (collect.py checks it).
 algorithm_groups:
   ours: [FFD, FFD_v2, Adaptive_FFD, LPT]
   baseline_policies: [Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly]
-  reimplemented: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS, MTMB, QCRAFT_Shotwise]
+  reimplemented: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, NoTaDS, Qonductor, QOS, MTMB, QCRAFT_Shotwise]
 
 # Ranked like algorithm_groups, but may overlap them; members are group or algorithm names
 extra_groups:
@@ -190,11 +193,6 @@ planned_pairs:
   - [FidelityGNN, RoundRobin]    # FidelityGNN's baselines: Round-Robin, Oracle
   - [FidelityGNN, BestFidelity]
   - [NoTaDS, BestFidelity]       # NoTaDS's baseline: the uncut circuit on the best device
-  - [NoTaDS, CutAndShoot]
-  - [FitCut, CutAndShoot]
-  - [CutAndShoot, Vanilla]       # Cut&Shoot's baselines (TQE 2026): its own ablations
-  - [CutAndShoot, CutOnly]
-  - [CutAndShoot, ShotwiseOnly]
   - [Qonductor, Greedy]   # Qonductor's baseline: FCFS (the paper does not say how it picks a machine)
   - [MTMB, BestFidelity]  # MTMB's baselines: Fidelity-Only, Waiting Time-Only
   - [MTMB, Greedy]
@@ -206,7 +204,7 @@ gantt:
   scenario: mixed
   benchmark: ghz
   seed: 1
-  algorithms: [FFD, LPT, QGroup, MILQ, QOS, CutAndShoot]
+  algorithms: [FFD, LPT, QGroup, MILQ, QOS, CutOnly]
 
 # The decision an algorithm mainly differs by; each algorithm in one. strengths.md reports the
 # jobs per batch and cutting overhead each one really has, to check this list.
@@ -214,7 +212,7 @@ decisions:
   pack:    [FFD, Vanilla, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QOS, ParallelRoundRobin, QuCloudPlus, MTMB]  # several jobs per machine
   balance: [LPT, Greedy, RoundRobin, Random, QCOEM]                              # spread the load, one job at a time
   select:  [BestFidelity, SEF, FDF, FidelityGNN, Qonductor]                      # pick the machine by quality or speed
-  split:   [FFD_v2, Adaptive_FFD, CutAndShoot, CutOnly, ShotwiseOnly, NoTaDS, FitCut, ResourceAware, QCRAFT_Shotwise]   # cut circuits or split shots by choice
+  split:   [FFD_v2, Adaptive_FFD, CutOnly, ShotwiseOnly, NoTaDS, ResourceAware, QCRAFT_Shotwise]   # cut circuits or split shots by choice
 
 # Ranked and compared like the others, but outside every prediction: both joined the list on 2026-12-30,
 # after the predictions had been tested on the other 28. `pack` and `all` in an `expect` leave them out,
@@ -333,7 +331,7 @@ cases:
     reference: base
     question: "Medium chain circuits: cuts just fit the budget"
     expect:
-      - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {cutting_overhead: up}}
+      - {who: [FFD_v2, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {cutting_overhead: up}}
   - name: circuit_dense   # qpeexact's cuts cost half to three times ghz's by width: no prediction for them
     scenario: base
     benchmark: qpeexact
@@ -348,14 +346,14 @@ cases:
     question: "Deep circuits: noise dominates, and only 2-qubit circuits can still be cut, dearly"
     expect:
       - {who: [BestFidelity, SEF, FidelityGNN, Qonductor], metric: average_fidelity, direction: better, through: {gates_per_job: up}}
-      - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {cutting_overhead: up}}
+      - {who: [FFD_v2, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {cutting_overhead: up}}
   - name: circuit_very_deep
     scenario: base
     benchmark: grover
     reference: base
     question: "Very deep circuits: is there any fidelity left to save?"   # open: 2 qubits keep some, 5 none
     expect:
-      - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: better, through: {cutting_overhead: down}}
+      - {who: [FFD_v2, CutOnly, NoTaDS], metric: makespan, direction: better, through: {cutting_overhead: down}}
   # B. Crosstalk factor kappa (default 2): the schedules stay, the noise changes
   - name: narrow_k1
     scenario: narrow
@@ -411,7 +409,7 @@ cases:
     expect:
       - {who: [pack], metric: average_fidelity, direction: worse, through: {crosstalk_exposure: same}}
       - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {crosstalk_exposure: same}}
-  # C. Engine policies. FitCut finds its own (wire) cuts, so the settings of `cutting` pass it by
+  # C. Engine policies
   - name: many_jobs_backfill
     scenario: many_jobs
     benchmark: ghz
@@ -419,7 +417,7 @@ cases:
     factors: {execution.queue_policy: backfill}
     question: "Jobs may overtake a blocked one: whom does it help?"
     expect:
-      - {who: [Vanilla, CutAndShoot, CutOnly, ShotwiseOnly], metric: makespan, direction: better, through: {jobs_per_batch: up}}
+      - {who: [Vanilla, CutOnly, ShotwiseOnly], metric: makespan, direction: better, through: {jobs_per_batch: up}}
       - {who: [FFD, LPT, MILQ, QGroup], metric: makespan, direction: same, through: {jobs_per_batch: same}}
   - name: oversized_half
     scenario: oversized
@@ -524,7 +522,7 @@ suite_cases:
       expect:
         - {who: [pack], metric: makespan, direction: same, through: {busiest_batches: same}}   # fewer batches, each dearer by the same factor as RoundRobin's
         - {who: [ShotwiseOnly], metric: makespan, direction: worse, through: {busiest_batches: same}}   # three batches of a third of the shots pay three times
-        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: better, through: {busiest_batches: same}}   # slower than RoundRobin, but the 6 subexperiments of a cut share one overhead
+        - {who: [FFD_v2, CutOnly, NoTaDS], metric: makespan, direction: better, through: {busiest_batches: same}}   # slower than RoundRobin, but the 6 subexperiments of a cut share one overhead
     - name: many_jobs_overhead
       scenario: many_jobs
       benchmark: ghz
@@ -535,7 +533,7 @@ suite_cases:
       expect:
         - {who: [pack], metric: makespan, direction: same, through: {busiest_batches: same}}
         - {who: [ShotwiseOnly], metric: makespan, direction: worse, through: {busiest_batches: same}}
-        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: better, through: {busiest_batches: same}}
+        - {who: [FFD_v2, CutOnly, NoTaDS], metric: makespan, direction: better, through: {busiest_batches: same}}
 
     # J. The makespan predictions check the model (gamma shots take gamma times as long); what
     # the shots give back in fidelity is open
@@ -546,8 +544,8 @@ suite_cases:
       factors: {scheduling.cut_shots: gamma}
       question: "Cuts by choice of one CNOT, with 1.5 times the shots"
       expect:
-        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {batch_shots: up}}
-        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: average_fidelity, direction: better, through: {batch_shots: up}}
+        - {who: [FFD_v2, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {batch_shots: up}}
+        - {who: [FFD_v2, CutOnly, NoTaDS], metric: average_fidelity, direction: better, through: {batch_shots: up}}
         - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {batch_shots: same}}   # they cut nothing
     - name: chain_gamma
       scenario: base
@@ -556,8 +554,8 @@ suite_cases:
       factors: {scheduling.cut_shots: gamma}
       question: "Cuts by choice of up to three CNOTs, with up to 3.4 times the shots"
       expect:
-        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {batch_shots: up}}
-        - {who: [FFD_v2, CutAndShoot, CutOnly, NoTaDS], metric: average_fidelity, direction: better, through: {batch_shots: up}}
+        - {who: [FFD_v2, CutOnly, NoTaDS], metric: makespan, direction: worse, through: {batch_shots: up}}
+        - {who: [FFD_v2, CutOnly, NoTaDS], metric: average_fidelity, direction: better, through: {batch_shots: up}}
         - {who: [LPT, Greedy, BestFidelity, SEF, FDF], metric: average_fidelity, direction: same, through: {batch_shots: same}}
     - name: oversized_gamma
       scenario: oversized

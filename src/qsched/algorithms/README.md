@@ -38,9 +38,9 @@ One module per algorithm, grouped as in `experiments/analysis.yaml` (`algorithm_
 | reimplemented | [`optimizers/qcoem.py`](optimizers/qcoem.py) | QCOEM: NSGA-II/III + AASF selection (Pham et al., arXiv:2607.25358) |
 | reimplemented | [`heuristics/resource_aware.py`](heuristics/resource_aware.py) | ResourceAware: intact / cut-on-one / cut-across plans (Howe et al., arXiv:2610.30482) |
 | reimplemented | [`learned/fidelity_gnn.py`](learned/fidelity_gnn.py) | FidelityGNN: predicted fidelity vs load share (Fulginiti et al., arXiv:2609.09980) |
-| reimplemented | [`heuristics/cut_and_shoot.py`](heuristics/cut_and_shoot.py) | CutAndShoot: cutting + shot distribution (Bisicchia et al., IEEE TQE 2026) |
+| not in the experiments | [`heuristics/cut_and_shoot.py`](heuristics/cut_and_shoot.py) | CutAndShoot: cutting + shot distribution (Bisicchia et al., IEEE TQE 2026) |
 | reimplemented | [`optimizers/notads.py`](optimizers/notads.py) | NoTaDS: cut + ILP placement (Bhoumik et al., arXiv:2309.06005) |
-| reimplemented | [`heuristics/fitcut.py`](heuristics/fitcut.py) | FitCut: community-based wire cutting (Kan et al., QCE 2024) |
+| not in the experiments | [`heuristics/fitcut.py`](heuristics/fitcut.py) | FitCut: community-based wire cutting (Kan et al., QCE 2024) |
 | reimplemented | [`optimizers/qonductor.py`](optimizers/qonductor.py) | Qonductor: NSGA-II fidelity vs JCT (Giortamis et al., SC 2025) |
 | reimplemented | [`heuristics/qos.py`](heuristics/qos.py) | QOS: estimator, multi-programmer, scheduler (Giortamis et al., OSDI 2025) |
 | reimplemented (added later) | [`heuristics/mtmb.py`](heuristics/mtmb.py) | MTMB: the oldest job plus up to K similar ones (Zheng et al., CMC 2024) |
