@@ -232,31 +232,52 @@ Câu hỏi chính của một công trình phụ thuộc vào số job và số 
 
 \begin{table}[t]
   \centering
-  \caption{Câu hỏi chính theo số job và số máy, và mục bàn về nó.}
+  \caption{Câu hỏi chính theo số job và số máy (D2), và mục bàn về nó.}
   \label{tab:landscape}
   \footnotesize
   \setlength{\tabcolsep}{4pt}
-  \begin{tabular}{@{}l L{29mm} L{33mm}@{}}
+  \begin{tabular}{@{}l L{28mm} L{35mm}@{}}
     \toprule
-     & Một QPU & Nhiều QPU \\
+     & Một QPU ($D2=1Q$) & Nhiều QPU ($D2=C, M$) \\
     \midrule
     Một job & \emph{Biên dịch}: đặt mạch lên qubit nào? (\cref{subsec:bg}) & \emph{Phân phối một job}: chọn máy nào, chia mạch hoặc chia shot thế nào? (\cref{subsec:onejob}) \\
     \addlinespace
-    Nhiều job & \emph{Đa chương trình}: ghép mạch nào với nhau? (\cref{subsec:oneqpu}) & \emph{Lập lịch}: job nào chạy ở đâu, cùng job nào, theo thứ tự nào? (\cref{subsec:cluster}) \\
+    Nhiều job & \emph{Đa chương trình}: ghép mạch nào với nhau? (\cref{subsec:oneqpu}) & \emph{Lập lịch}: job nào chạy ở đâu, cùng job nào, theo thứ tự nào? (\cref{subsec:cluster}); gồm cụm độc lập ($C$) và có liên kết lượng tử ($M$). \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-Để so sánh các công trình chi tiết hơn, chúng tôi dùng bảy chiều. \Cref{tab:lit-problem} dùng lại các chiều D1, D4 và D6. Hai chiều D3 và D7 được thể hiện ở \cref{tab:tools}: D3 ở cột đa chương trình, D7 ở nguồn của thời gian chạy và fidelity.
+Để so sánh các công trình chi tiết hơn, chúng tôi dùng bảy chiều phân loại (D1--D7). Thay vì dồn cả bảy chiều vào một bảng duy nhất, mỗi chiều được trình bày ở bảng con trả lời đúng câu hỏi tương ứng (\cref{tab:dim-map}).
 \begin{description}
-  \item[D1 -- Đầu vào của một lần lập lịch.] \emph{Một mạch} (1): mỗi lần lập lịch chỉ phân phối các phần của một mạch, tức các mạch con cắt ra từ nó hoặc các phần shot của nó, lên nhiều máy. Đây là bài toán \emph{chia một mạch}, có hoặc không kèm chọn máy cho từng phần. \emph{Từng job} (O): bộ lập lịch trực tuyến quyết định cho từng job ngay khi nó đến. Đây là bài toán \emph{chọn máy} (machine selection) cho một job. \emph{Theo cửa sổ} (W): job đến theo thời gian nhưng được gom lại và lập lịch chung, theo cửa sổ, theo vòng hoặc trên hàng chờ. \emph{Cả tập job} (T): một tập job đã biết trước, được lập lịch một lần; đây là bài toán tĩnh.
+  \item[D1 -- Đầu vào của một lần lập lịch.] \emph{Một mạch} (1): mỗi lần lập lịch chỉ nhận một mạch duy nhất và phân phối nó lên nhiều máy. Đây là bài toán \emph{chia một mạch}, có hoặc không kèm chọn máy cho từng phần. \emph{Từng job} (O): bộ lập lịch trực tuyến quyết định cho từng job ngay khi nó đến. Đây là bài toán \emph{chọn máy} (machine selection) cho một job. \emph{Theo cửa sổ} (W): job đến theo thời gian nhưng được gom lại và lập lịch chung, theo cửa sổ, theo vòng hoặc trên hàng chờ. \emph{Cả tập job} (T): một tập job đã biết trước, được lập lịch một lần; đây là bài toán tĩnh.
   \item[D2 -- Mô hình tài nguyên.] Một QPU (1Q); cụm QPU độc lập (C), tức không có liên kết lượng tử giữa các QPU, dù chúng có thể trao đổi dữ liệu qua kênh cổ điển; hoặc các QPU nối với nhau bằng liên kết lượng tử (M).
   \item[D3 -- Đa chương trình.] Có cho phép nhiều mạch chạy đồng thời trên một QPU hay không.
-  \item[D4 -- Cắt/chia nhỏ mạch.] Không cắt; cắt \emph{bắt buộc}, chỉ khi mạch không vừa QPU nào; cắt \emph{chủ động} cả những mạch vừa một QPU, hoặc với mọi mạch, hoặc với những mạch mà bộ lập lịch chọn; hoặc chia theo hướng khác như phân tán qua cặp EPR, chia theo shot hay chia theo giai đoạn. Phép cắt chỉ dùng để giảm lỗi, tách khỏi việc lập lịch, không được tính.
-  \item[D5 -- Mục tiêu.] Thời gian (makespan, thời gian hoàn thành job, thời gian chờ), fidelity, mức sử dụng, chi phí lấy mẫu, chi phí tiền, hạn chót, cân bằng tải.
+  \item[D4 -- Cắt/chia nhỏ mạch.] Không cắt; cắt \emph{bắt buộc}, chỉ khi mạch không vừa QPU nào; cắt \emph{chủ động} cả những mạch vừa một QPU, hoặc với mọi mạch, hoặc với những mạch mà bộ lập lịch chọn; hoặc chia theo hướng khác như phân tán qua cặp EPR, chia theo shot hay chia theo giai đoạn. Phép cắt chỉ dùng để giảm lỗi, tách khỏi việc lập lịch, không được tính. Với $D1=1$ (phân phối một mạch lên nhiều QPU), D4 luôn khác ``không cắt'' và chỉ phân biệt cách chia; với các giá trị D1 còn lại, D4 là chiều độc lập.
+  \item[D5 -- Mục tiêu.] Thời gian (makespan, thời gian hoàn thành job, thời gian chờ), fidelity, mức sử dụng, chi phí lấy mẫu, chi phí tiền, hạn chót, cân bằng tải. Bài không lập bảng riêng cho hàm mục tiêu tối ưu; các metric đánh giá tương ứng mà $12$ công trình báo cáo nằm ở \cref{tab:lit-metric}.
   \item[D6 -- Phương pháp giải.] Heuristic (H), tối ưu chính xác ILP/MILP/SMT hoặc quy hoạch động (E), metaheuristic hoặc tiến hoá (M), học tăng cường (R).
   \item[D7 -- Môi trường đánh giá.] Phần cứng thật (HW); mô phỏng mạch có nhiễu, tức thực sự chạy mạch trên bộ mô phỏng (NS); mô phỏng hệ thống trừu tượng, trong đó job chỉ được mô tả bằng đặc trưng và fidelity hay thời gian được ước lượng giải tích (AS).
 \end{description}
+
+\begin{table}[t]
+  \centering
+  \caption{Ánh xạ bảy chiều phân loại (D1--D7) tới các bảng con trong bài. \Cref{tab:lit-workload,tab:lit-baseline} nằm ngoài D1--D7, lần lượt bổ sung quy mô thử nghiệm (G3) và baseline (G1).}
+  \label{tab:dim-map}
+  \footnotesize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}l L{25mm} L{43mm}@{}}
+    \toprule
+    Chiều & Vai trò & Nơi trình bày \\
+    \midrule
+    D1 & Chọn phạm vi, xếp nhóm & \Cref{tab:lit-problem} ($T, W$); \cref{tab:problem-types} ($1, O, W, T$) \\
+    D2 & Chọn phạm vi & \Cref{tab:landscape} ($1Q$ và $C, M$); $12$ bài ở \cref{tab:lit-problem} đều là $C$ \\
+    D3 & Đặc trưng kỹ thuật & \Cref{tab:tools} (cột Đa chương trình) \\
+    D4 & Kiểu cắt và mức thực thi & \Cref{tab:tools} (cột Cắt mạch, gồm chia shot) \\
+    D5 & Định hướng tối ưu & Không có bảng riêng; metric báo cáo tương ứng ở \cref{tab:lit-metric} \\
+    D6 & Phương pháp giải & \Cref{tab:lit-problem} (cột Phương pháp) \\
+    D7 & Nguồn số liệu, tái lập & \Cref{tab:tools} (quy chiếu HW/NS/AS); nhóm AS ở \cref{tab:repro} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \noindent Trong bài, \emph{tập job} là toàn bộ đầu vào của một lần lập lịch, còn \emph{lô} (batch) chỉ các job chạy đồng thời trên một máy.
 
@@ -351,15 +372,15 @@ Không công cụ hay khung nào khác trong \cref{tab:tools} có đủ ba đi�
 
 \begin{table*}[t]
   \centering
-  \caption{Môi trường dùng để đánh giá các công trình lập lịch lượng tử. Hai cột ``Số liệu lấy từ đâu'' cho biết thời gian chạy và fidelity là số đo hay số tính ra. Hai cột ``Kỹ thuật được xử lý tới đâu'' cho biết thực nghiệm có thực sự chạy đa chương trình và cắt mạch hay không; khi một bước bị bỏ qua, chi phí của nó không có trong kết quả.}
+  \caption{Môi trường dùng để đánh giá các công trình lập lịch lượng tử. Hai cột ``Số liệu lấy từ đâu'' (quy chiếu sang D7) cho biết thời gian chạy và fidelity là số đo hay số tính ra. Hai cột ``Kỹ thuật được xử lý tới đâu'' cho biết thực nghiệm có thực sự chạy đa chương trình (D3) và cắt mạch (D4) hay không; với $12$ công trình cài đặt lại, cột Cắt mạch ghi kèm kiểu cắt trong ngoặc. Khi một bước bị bỏ qua, chi phí của nó không có trong kết quả.}
   \label{tab:tools}
   \footnotesize
-  \setlength{\tabcolsep}{6pt}
-  \begin{tabular}{@{}l l l l l l@{}}
+  \setlength{\tabcolsep}{3.5pt}
+  \begin{tabular}{@{}l L{31mm} l l l L{34mm}@{}}
     \toprule
-     & & \multicolumn{2}{c}{Số liệu lấy từ đâu} & \multicolumn{2}{c@{}}{Kỹ thuật được xử lý tới đâu} \\
+     & & \multicolumn{2}{c}{Số liệu lấy từ đâu (D7)} & \multicolumn{2}{c@{}}{Kỹ thuật được xử lý tới đâu} \\
     \cmidrule(lr){3-4}\cmidrule(l){5-6}
-    Công cụ hoặc khung & Công trình dùng & Thời gian chạy & Fidelity & Đa chương trình & Cắt mạch \\
+    Công cụ hoặc khung & Công trình dùng & Thời gian chạy & Fidelity & Đa chương trình (D3) & Cắt mạch (D4) \\
     \midrule
     \multicolumn{6}{@{}l}{\emph{Công cụ dùng lại được}} \\
     iQuantum~\cite{nguyen2024iquantum} & -- & Tốc độ thiết bị & -- & -- & -- \\
@@ -369,35 +390,35 @@ Không công cụ hay khung nào khác trong \cref{tab:tools} có đủ ba đi�
     \midrule
     \multicolumn{6}{@{}l}{\emph{Khung tự xây trong 12 công trình được cài đặt lại}} \\
     SimPy & QGroup~\cite{orenstein2024qgroup} & Hiệu chuẩn & Ước lượng & Chỉ tính & -- \\
-    SimPy & QuFlex~\cite{kulkarni2025quflex} & Hiệu chuẩn & Ước lượng & Chỉ tính & Chỉ tách mạch\textsuperscript{a} \\
-    Kubernetes & QCOEM~\cite{pham2026qcoem} & Hiệu chuẩn & Ước lượng & -- & -- \\
-    Mô phỏng cụm QPU & Howe và cs.~\cite{howe2026resource} & Hiệu chuẩn & Ước lượng & Chỉ tính & Tách và tái tạo \\
-    Backend giả lập & Qonductor~\cite{giortamis2025qonductor} & Mô hình riêng & Đo trên mô phỏng & -- & --\textsuperscript{b} \\
-    Mô phỏng theo vết & QOS~\cite{giortamis2025qos} & Hiệu chuẩn & Đo trên phần cứng & Chạy mạch ghép\textsuperscript{c} & --\textsuperscript{b} \\
+    SimPy & QuFlex~\cite{kulkarni2025quflex} & Hiệu chuẩn & Ước lượng & Chỉ tính & Chỉ tách (tuỳ lịch)\textsuperscript{a} \\
+    Kubernetes & QCOEM~\cite{pham2026qcoem} & Hiệu chuẩn & Ước lượng\textsuperscript{b} & -- & -- \\
+    Mô phỏng cụm QPU & Howe và cs.~\cite{howe2026resource} & Hiệu chuẩn & Ước lượng\textsuperscript{b} & Chỉ tính & Tách, tái tạo (tuỳ lịch) \\
+    Backend giả lập & Qonductor~\cite{giortamis2025qonductor} & Mô hình riêng & Đo trên mô phỏng & -- & --\textsuperscript{c} \\
+    Mô phỏng theo vết & QOS~\cite{giortamis2025qos} & Hiệu chuẩn & Đo trên phần cứng & Chạy mạch ghép\textsuperscript{d} & --\textsuperscript{c} \\
     Backend giả lập & MTMB~\cite{zheng2024mtmb} & Hằng số & Đo trên mô phỏng & Chạy mạch ghép & -- \\
-    Công thức & MILQ~\cite{seitz2023milq} & Ngẫu nhiên & -- & Chỉ tính & Chỉ tách mạch\textsuperscript{d} \\
-    Công thức & SCIM MILQ~\cite{seitz2024scimmilq} & Mô hình riêng & Ước lượng & Chỉ tính & Chỉ tách mạch \\
+    Công thức & MILQ~\cite{seitz2023milq} & Ngẫu nhiên & -- & Chỉ tính & Chỉ tách (quá lớn)\textsuperscript{e} \\
+    Công thức & SCIM MILQ~\cite{seitz2024scimmilq} & Mô hình riêng & Ước lượng & Chỉ tính & Chỉ tách (tuỳ lịch) \\
     Công thức & Fulginiti và cs.~\cite{fulginiti2026fidelity} & -- & Ước lượng & -- & -- \\
-    QPU IBM & NoTaDS~\cite{bhoumik2023notads} & Mô hình riêng & Đo trên phần cứng & -- & Tách và tái tạo \\
-    QPU IBM & Bisicchia và cs.~\cite{bisicchia2026multiprogramming} & -- & Đo trên phần cứng\textsuperscript{e} & Chạy mạch ghép & -- \\
+    QPU IBM & NoTaDS~\cite{bhoumik2023notads} & Mô hình riêng & Đo trên phần cứng & -- & Tách, tái tạo (mọi mạch) \\
+    QPU IBM & Bisicchia và cs.~\cite{bisicchia2026multiprogramming} & -- & Đo trên phần cứng\textsuperscript{f} & Chạy mạch ghép & --\textsuperscript{g} \\
     \midrule
     \multicolumn{6}{@{}l}{\emph{Công trình khác}} \\
-    Công thức & FitCut~\cite{kan2024fitcut} & -- & -- & -- & Chỉ tách mạch\textsuperscript{f} \\
+    Công thức & FitCut~\cite{kan2024fitcut} & -- & -- & -- & Chỉ tách mạch\textsuperscript{h} \\
     Backend giả lập & Cut\&Shoot~\cite{bisicchia2026cutshoot} & Đo trên mô phỏng & Đo trên mô phỏng & -- & Tách và tái tạo \\
     Mô phỏng hàng đợi & Qoncord~\cite{wang2024qoncord} & Ngẫu nhiên & Gán sẵn & -- & -- \\
     Qiskit Aer & QuSplit~\cite{li2025qusplit} & -- & Đo trên mô phỏng & -- & -- \\
     QPU IBM & Moirai~\cite{li2024moirai} & Đo trên phần cứng & -- & -- & -- \\
     \midrule
-    \textbf{Môi trường của bài} & \textbf{Nghiên cứu này} & Hiệu chuẩn & Đo trên mô phỏng & Chạy mạch ghép & Tách và tái tạo \\
+    \textbf{Môi trường của bài} & \textbf{Nghiên cứu này} & Hiệu chuẩn & Đo trên mô phỏng & Chạy mạch ghép & Tách, tái tạo\newline (ba kiểu; chia shot) \\
     \bottomrule
   \end{tabular}
 
   \medskip
   \begin{minipage}{0.92\textwidth}
     \textbf{Thời gian chạy}. \emph{Tốc độ thiết bị}: tính từ một chỉ số chung của QPU, như CLOPS. \emph{Hiệu chuẩn}: tính từ thời lượng cổng của từng thiết bị. \emph{Mô hình riêng}: mô hình do khung tự chọn, như mô hình hồi quy. \emph{Ngẫu nhiên}: sinh ngẫu nhiên. \emph{Hằng số}: một giá trị cho mọi mạch. \emph{Đo}: bấm giờ khi chạy mạch, trên bộ mô phỏng hoặc trên phần cứng.\\
-    \textbf{Fidelity}. \emph{Đo}: chạy mạch rồi so kết quả với giá trị lý tưởng. \emph{Ước lượng}: tính từ dữ liệu hiệu chuẩn hoặc mô hình. \emph{Gán sẵn}: mỗi thiết bị giả định có một giá trị cho trước.\\
-    \textbf{Kỹ thuật}. \emph{Chỉ tính}: các mạch chia nhau qubit trong mô hình, nhưng tài liệu không nêu việc chạy mạch ghép. \emph{Chỉ tách mạch}: phép cắt chỉ dùng để tạo ra các job nhỏ cho bộ lập lịch; kết quả của chúng không được ghép lại, nên không biết phép cắt làm mất bao nhiêu độ chính xác. \emph{Tách và tái tạo}: kết quả các mạch con được ghép lại thành kết quả của mạch gốc. --: không có, hoặc tài liệu không nêu; với 12 công trình được cài đặt lại, FitCut và Cut\&Shoot, -- ở cột đa chương trình nghĩa là mỗi QPU chỉ chạy một mạch tại một thời điểm.\\
-    \textsuperscript{a}Có tái tạo, nhưng chỉ trong một thí nghiệm riêng, không qua bộ lập lịch. \textsuperscript{b}Có cắt mạch, nhưng chỉ ở bước giảm lỗi, trước khi lập lịch (\cref{tab:lit-problem}). \textsuperscript{c}Chỉ chạy trong một thí nghiệm riêng, không qua bộ lập lịch. \textsuperscript{d}Phần so sánh dùng sẵn mạch đủ nhỏ, không cắt mạch nào. \textsuperscript{e}So với kết quả khi chạy tuần tự từng mạch, theo mô tả của bài. \textsuperscript{f}Bài viết rằng có tái tạo nhưng không đưa số liệu.
+    \textbf{Fidelity}. \emph{Đo}: chạy mạch rồi so kết quả với giá trị lý tưởng. \emph{Ước lượng}: tính từ dữ liệu hiệu chuẩn hoặc mô hình. \emph{Gán sẵn}: mỗi thiết bị giả định có một giá trị cho trước. \emph{Quy chiếu với D7}: \emph{HW} ứng với ``Đo trên phần cứng'' (trừ QOS, vốn chỉ dùng lại vết các lần chạy đã thu thập để đánh giá bộ lập lịch; \cref{tab:repro}); \emph{NS} ứng với ``Đo trên mô phỏng'' (hoặc có chạy mạch mô phỏng có nhiễu ở chú thích~\textsuperscript{b}); \emph{AS} ứng với các bài chỉ dùng ``Ước lượng'' hoặc ``--'' mà không chạy mạch, cùng QOS ($6/12$ công trình cài đặt lại ở \cref{tab:repro}).\\
+    \textbf{Kỹ thuật}. \emph{Chỉ tính}: các mạch chia nhau qubit trong mô hình, nhưng tài liệu không nêu việc chạy mạch ghép. \emph{Chỉ tách}: phép cắt chỉ dùng để tạo ra các job nhỏ cho bộ lập lịch; kết quả của chúng không được ghép lại, nên không biết phép cắt làm mất bao nhiêu độ chính xác. \emph{Tách và tái tạo}: kết quả các mạch con được ghép lại thành kết quả của mạch gốc. \emph{Kiểu cắt} (D4, chỉ gắn cho $12$ công trình cài đặt lại và nghiên cứu này): gồm \emph{quá lớn} (chỉ cắt mạch không vừa QPU nào), \emph{mọi mạch} (cắt cả mạch vừa một QPU) và \emph{tuỳ lịch} (bộ lập lịch chọn mạch để cắt). Cột Cắt mạch không tính chia shot (tức chia số shot của một mạch cho nhiều QPU). --: không có, hoặc tài liệu không nêu; với $12$ công trình được cài đặt lại, FitCut và Cut\&Shoot, -- ở cột đa chương trình nghĩa là mỗi QPU chỉ chạy một mạch tại một thời điểm.\\
+    \textsuperscript{a}Có tái tạo, nhưng chỉ trong một thí nghiệm riêng, không qua bộ lập lịch. \textsuperscript{b}Có chạy mạch trên mô phỏng có nhiễu, nhưng fidelity báo cáo cho bộ lập lịch vẫn là ước lượng giải tích. \textsuperscript{c}Có cắt mạch, nhưng chỉ ở bước giảm lỗi, trước khi lập lịch; không phải quyết định cắt của bộ lập lịch. \textsuperscript{d}Chỉ chạy trong một thí nghiệm riêng, không qua bộ lập lịch. \textsuperscript{e}Phần so sánh dùng sẵn mạch đủ nhỏ, không cắt mạch nào. \textsuperscript{f}So với kết quả khi chạy tuần tự từng mạch, theo mô tả của bài. \textsuperscript{g}Không cắt mạch; chỉ chia shot của mỗi mạch cho các QPU. \textsuperscript{h}Bài viết rằng có tái tạo nhưng không đưa số liệu.
   \end{minipage}
 \end{table*}
 
@@ -426,37 +447,37 @@ Mỗi công trình báo cáo một tập metric riêng (\cref{tab:lit-metric}). 
 
 \begin{table*}[t]
   \centering
-  \caption{Bài toán và phương pháp gốc của 12 công trình được cài đặt lại. Các công trình được xếp nhóm theo đầu vào mà bộ lập lịch nhận trong \emph{một} lần gọi (D1).}
+  \caption{Bài toán và phương pháp gốc của 12 công trình được cài đặt lại (đều thuộc cụm QPU độc lập, $D2=C$). Các công trình được xếp nhóm theo đầu vào mà bộ lập lịch nhận trong \emph{một} lần gọi (D1).}
   \label{tab:lit-problem}
   \footnotesize
-  \setlength{\tabcolsep}{5pt}
-  \begin{tabular}{@{}l L{27mm} l l l l@{}}
+  \setlength{\tabcolsep}{6pt}
+  \begin{tabular}{@{}l L{34mm} l l l@{}}
     \toprule
-    Công trình & Tên trong bài & Nơi công bố & Cắt mạch, chia shot & Phương pháp & Mã nguồn \\
+    Công trình & Tên trong bài & Nơi công bố & Phương pháp (D6) & Mã nguồn \\
     \midrule
-    \multicolumn{6}{@{}l}{\emph{Nhận cả tập job: nhiều mạch, có đủ từ đầu ($D1=T$)}} \\
-    QGroup~\cite{orenstein2024qgroup} & \algo{QGroup} & QCE 2024 & không & tối ưu chính xác & không nêu \\
-    MILQ~\cite{seitz2023milq} & \algo{MILQ} & ISC 2024 & cắt khi quá lớn & tối ưu chính xác & công bố \\
-    Fulginiti và cs.~\cite{fulginiti2026fidelity} & \algo{FidelityGNN} & SFWM 2026 & không & heuristic & công bố \\
-    NoTaDS~\cite{bhoumik2023notads}\textsuperscript{a} & \algo{NoTaDS} & arXiv 2023 & cắt mọi mạch & tối ưu chính xác, heuristic & công bố \\
-    Howe và cs.~\cite{howe2026resource}\textsuperscript{b} & \algo{ResourceAware} & arXiv 2026 & cắt tuỳ lịch & heuristic & không nêu \\
+    \multicolumn{5}{@{}l}{\emph{Nhận cả tập job: nhiều mạch, có đủ từ đầu ($D1=T$)}} \\
+    QGroup~\cite{orenstein2024qgroup} & \algo{QGroup} & QCE 2024 & tối ưu chính xác (E) & không nêu \\
+    MILQ~\cite{seitz2023milq} & \algo{MILQ} & ISC 2024 & tối ưu chính xác (E) & công bố \\
+    Fulginiti và cs.~\cite{fulginiti2026fidelity} & \algo{FidelityGNN} & SFWM 2026 & heuristic (H) & công bố \\
+    NoTaDS~\cite{bhoumik2023notads}\textsuperscript{a} & \algo{NoTaDS} & arXiv 2023 & tối ưu chính xác (E), heuristic (H) & công bố \\
+    Howe và cs.~\cite{howe2026resource}\textsuperscript{b} & \algo{ResourceAware} & arXiv 2026 & heuristic (H) & không nêu \\
     \addlinespace
-    \multicolumn{6}{@{}l}{\emph{Nhận các mạch đang chờ: nhiều mạch đến dần, được gom theo cửa sổ hoặc theo vòng ($D1=W$)}} \\
-    QuFlex~\cite{kulkarni2025quflex} & \algo{QuFlex} & SCI 2025 & cắt tuỳ lịch & tối ưu chính xác, heuristic & không nêu \\
-    SCIM MILQ~\cite{seitz2024scimmilq} & \algo{SCIM\_MILQ\_Meta}, \algo{SCIM\_MILQ\_RL} & QCE 2024 & cắt tuỳ lịch & metaheuristic, học tăng cường & công bố \\
-    QCOEM~\cite{pham2026qcoem} & \algo{QCOEM} & CLOUD 2026 & không & metaheuristic & không nêu \\
-    Qonductor~\cite{giortamis2025qonductor} & \algo{Qonductor} & SC 2025 & chỉ cắt để giảm lỗi & metaheuristic & công bố \\
-    QOS~\cite{giortamis2025qos} & \algo{QOS} & OSDI 2025 & chỉ cắt để giảm lỗi & heuristic, metaheuristic & công bố \\
-    MTMB~\cite{zheng2024mtmb} & \algo{MTMB} & CMC 2024 & không & heuristic & không nêu \\
-    Bisicchia và cs.~\cite{bisicchia2026multiprogramming} & \algo{QCRAFT\_Shotwise} & IST 2026 & chia shot & heuristic & công bố \\
+    \multicolumn{5}{@{}l}{\emph{Nhận các mạch đang chờ: nhiều mạch đến dần, được gom theo cửa sổ hoặc theo vòng ($D1=W$)}} \\
+    QuFlex~\cite{kulkarni2025quflex} & \algo{QuFlex} & SCI 2025 & tối ưu chính xác (E), heuristic (H) & không nêu \\
+    SCIM MILQ~\cite{seitz2024scimmilq} & \algo{SCIM\_MILQ\_Meta}, \algo{SCIM\_MILQ\_RL} & QCE 2024 & metaheuristic (M), học tăng cường (R) & công bố \\
+    QCOEM~\cite{pham2026qcoem} & \algo{QCOEM} & CLOUD 2026 & metaheuristic (M) & không nêu \\
+    Qonductor~\cite{giortamis2025qonductor} & \algo{Qonductor} & SC 2025 & metaheuristic (M) & công bố \\
+    QOS~\cite{giortamis2025qos} & \algo{QOS} & OSDI 2025 & heuristic (H), metaheuristic (M) & công bố \\
+    MTMB~\cite{zheng2024mtmb} & \algo{MTMB} & CMC 2024 & heuristic (H) & không nêu \\
+    Bisicchia và cs.~\cite{bisicchia2026multiprogramming} & \algo{QCRAFT\_Shotwise} & IST 2026 & heuristic (H) & công bố \\
     \midrule
-    \textbf{Nghiên cứu này} (cả tập job) & $28$ giải thuật & -- & cả ba kiểu cắt, chia shot & cả bốn loại trên & công bố \\
+    \textbf{Nghiên cứu này} (cả tập job) & $28$ giải thuật & -- & cả bốn loại trên (E, H, M, R) & công bố \\
     \bottomrule
   \end{tabular}
 
   \medskip
   \begin{minipage}{0.92\textwidth}
-    \emph{Tên trong bài}: tên của bản cài đặt lại, dùng trong mọi bảng và hình kết quả. \emph{Cắt mạch, chia shot} (D4): có ba kiểu cắt, gồm \emph{khi quá lớn} (chỉ cắt mạch không vừa QPU nào), \emph{mọi mạch} (cắt cả mạch vừa một QPU) và \emph{tuỳ lịch} (bộ lập lịch chọn mạch để cắt). \emph{Chỉ cắt để giảm lỗi}: phép cắt nằm ở bước giảm lỗi, trước khi lập lịch, nên không thuộc ba kiểu này. \emph{Chia shot}: chia số shot của một mạch cho nhiều QPU. Đa chương trình (D3) của từng công trình nằm ở \cref{tab:tools}.\\
+    \emph{Tên trong bài}: tên của bản cài đặt lại, dùng trong mọi bảng và hình kết quả. Đa chương trình (D3), cắt mạch/chia shot (D4) và môi trường đánh giá (D7) của từng công trình nằm ở \cref{tab:tools}.\\
     \textsuperscript{a}Bài toán được phát biểu cho một danh sách mạch (Định nghĩa 1 của bài), nhưng mỗi thí nghiệm trong bài chỉ chạy một mạch. \textsuperscript{b}Cũng được thử với các job đến lần lượt.
   \end{minipage}
 \end{table*}
@@ -538,7 +559,7 @@ Mỗi công trình báo cáo một tập metric riêng (\cref{tab:lit-metric}). 
 
 \begin{table*}[t]
   \centering
-  \caption{Các đại lượng mà 12 công trình báo cáo trong phần đánh giá. Số liệu của chúng được đo hay được tính ra thì xem \cref{tab:tools}.}
+  \caption{Các đại lượng mà 12 công trình báo cáo trong phần đánh giá. Bảng liệt kê \emph{metric được báo cáo}, không nhất thiết trùng với hàm mục tiêu tối ưu (D5) của từng thuật toán (các mục tiêu đặc thù như chi phí tiền được ghi ở chú thích~\textsuperscript{b}). Số liệu được đo hay được tính ra thì xem \cref{tab:tools}.}
   \label{tab:lit-metric}
   \footnotesize
   \setlength{\tabcolsep}{5.3pt}
@@ -2684,7 +2705,7 @@ Việc cài đặt lại $12$ công trình (\cref{tab:lit-problem,tab:fidelity})
     Hạng mục & Số công trình & Công trình và chi tiết \\
     \midrule
     Bài nêu mã nguồn & $7/12$ & Xem cột Mã nguồn của \cref{tab:lit-problem}. \\
-    Bộ lập lịch chỉ được đánh giá bằng mô phỏng hệ thống trừu tượng (AS), không chạy mạch & $6/12$ & QGroup (phần cứng chỉ dùng để hiệu chỉnh mô hình thời gian), QuFlex (phần cứng chỉ dùng cho thí nghiệm cắt), MILQ, SCIM MILQ, Fulginiti và cs., QOS (phần cứng chỉ dùng cho bộ giảm lỗi, bộ ước lượng và bộ đa chương trình; bộ lập lịch đánh giá theo vết). Có chạy mạch: QCOEM và Howe và cộng sự (mô phỏng có nhiễu, nhưng fidelity báo cáo cho bộ lập lịch là ước lượng giải tích), Qonductor, MTMB (fidelity đo trên mô phỏng có nhiễu, còn thời gian chạy là hằng số), NoTaDS (phần cứng thật, suy ra từ tên thiết bị và Qiskit Runtime), Bisicchia và cộng sự (phần cứng thật). \\
+    Bộ lập lịch chỉ được đánh giá bằng mô phỏng hệ thống trừu tượng (AS), không chạy mạch & $6/12$ & Xem cột Thời gian chạy và Fidelity của \cref{tab:tools}. Riêng vai trò phần cứng phụ: QGroup (hiệu chỉnh mô hình thời gian), QuFlex (thí nghiệm cắt), QOS (bộ giảm lỗi, bộ ước lượng và bộ đa chương trình; bộ lập lịch đánh giá theo vết). Với NoTaDS, việc chạy phần cứng thật được suy ra từ tên thiết bị và Qiskit Runtime. \\
     Tham số bài bỏ ngỏ, chúng tôi phải chọn & $11/12$ & Mọi công trình trừ Bisicchia và cs.; ví dụ giới hạn thời gian của bộ giải, tham số của toán tử di truyền, kích thước mạch con khi cắt, seed. \\
     Thành phần không công bố, phải thay bằng thành phần khác & $2/12$ & Qonductor (bộ ước lượng hồi quy), Howe và cộng sự (mọi trọng số và hằng số của hàm điểm). \\
     Bài và mã nguồn của tác giả khác nhau & $3/12$ & QOS (trọng số mặc định), NoTaDS (trọng số của hàm mục tiêu), SCIM MILQ (dấu của phần thưởng). Giá trị cụ thể của hai công trình đầu ở \cref{tab:fidelity}. \\
