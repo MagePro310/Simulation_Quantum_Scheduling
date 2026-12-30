@@ -2,7 +2,7 @@
 
 A discrete-event simulator for scheduling quantum circuits on clusters of IBM fake backends, with
 **multi-programming** (several circuits sharing one QPU) and **circuit cutting** (QPD via
-`qiskit-addon-cutting`). It is a research benchmark: 28 scheduling algorithms, from bin packing to
+`qiskit-addon-cutting`). It is a research benchmark: 30 scheduling algorithms, from bin packing to
 MILP, evolutionary search and reinforcement learning, run on identical workloads and are compared
 on makespan, waiting time, fidelity and utilisation.
 
@@ -154,7 +154,7 @@ After that, [docs/architecture.md](docs/architecture.md) covers what the engine 
   and how to check that a change left results unchanged.
 - [docs/architecture.md](docs/architecture.md): the pipeline, the execution model, batch results
   and known pitfalls.
-- [docs/algorithms.md](docs/algorithms.md): the algorithm contract and what each of the 28
+- [docs/algorithms.md](docs/algorithms.md): the algorithm contract and what each of the 30
   algorithms implements.
 - [src/qsched/algorithms/README.md](src/qsched/algorithms/README.md): adding a new algorithm.
 - [experiments/README.md](experiments/README.md): running the experiment matrix.

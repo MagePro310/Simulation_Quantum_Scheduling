@@ -32,7 +32,7 @@ compared on identical workloads.
 | Term | Meaning |
 | --- | --- |
 | **Schedule** | For every job: its machine (`assigned_machine`), its place in that machine's queue (`dispatch_order`) and the jobs it must wait for (`depends_on`). In code a `SchedulerJobInfo`. |
-| **Layout / qubit placement** | Which physical qubit each qubit of a job starts on (`initial_layout`). Part of the schedule for the algorithms whose papers choose it (`NoTaDS`, `QOS`, `ResourceAware`, `QuCloudPlus`); Qiskit chooses it for the others. |
+| **Layout / qubit placement** | Which physical qubit each qubit of a job starts on (`initial_layout`). Part of the schedule for the algorithms whose papers choose it (`NoTaDS`, `QOS`, `ResourceAware`, `MTMB`, `QuCloudPlus`); Qiskit chooses it for the others. |
 | **Multi-programming / co-location** | Running several jobs on one QPU at once, on disjoint qubits, as one combined circuit. Uses idle qubits, but jobs can disturb each other (crosstalk, worse qubits). |
 | **Batch** | The set of jobs a QPU runs together at one time. A batch lasts as long as the combined circuit takes for its shots. |
 | **Virtual time** | Simulated device time, not wall-clock time. Batches start and end on a virtual clock; the Aer simulation that produces their counts takes however long it takes. |

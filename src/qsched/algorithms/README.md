@@ -11,10 +11,10 @@ Shared infrastructure:
 - [`registry.py`](registry.py): `SchedulingAlgorithm`, the `execute(scheduler_job, machines)` protocol (PEP 544), `@register_algorithm` (one exact, case-sensitive name per algorithm), `get_algorithm(name)`, `list_algorithms()`.
 - [`common.py`](common.py): helpers several algorithms share. To write the schedule, use `queue_batches` (jobs of a batch run together, each batch after the previous one) or `queue_one_at_a_time` (one job at a time per machine) rather than setting `assigned_machine` / `dispatch_order` / `depends_on` by hand. Also `arrival_order` (the job order of every FIFO algorithm), `round_robin`, `merge_dependencies`, `estimate_job_duration`.
 - [`estimators.py`](estimators.py): calibration-based estimates shared by the paper algorithms (compiles as the engine does): `processing_time`, `estimated_fidelity` (job compiled alone, 1.0 without calibration), `success_probability`, `compile_alone`, `compile_jobs`. Also which machines a job may go to: `fits`, and `fitting_machines`, which raises the "fits no machine" error naming the algorithm.
-- [`placement.py`](placement.py): where a job's qubits go on a device, for algorithms whose papers place them: `best_placement` (mapomatic's least noisy layout) and `region_placements` (one per connected region, best first). Set `job.initial_layout` to the chosen `Placement.layout`; every job of a batch then needs one, on different qubits. Leave it None and Qiskit places the batch.
+- [`placement.py`](placement.py): where a job's qubits go on a device, for algorithms whose papers place them: `best_placement` (mapomatic's least noisy layout) and `region_placements` (one per connected region, best first; `region_layout` for a region you choose). Set `job.initial_layout` to the chosen `Placement.layout`; every job of a batch then needs one, on different qubits. Leave it None and Qiskit places the batch.
 - [`utils/circuits.py`](../utils/circuits.py): `NON_GATES`, the operations left out of gate counts and depths (shared with the pipeline).
 - [`baselines/`](baselines/): this repository's heuristics (group `ours`) and the baseline policies (`FFD`, `FFD_v2`, `Adaptive_FFD`, `LPT`, `Greedy`, `Random`, `RoundRobin`, etc.).
-- [`heuristics/`](heuristics/): domain and shot-splitting heuristics (`CutAndShoot`, `FitCut`, `QOS`, `ResourceAware`).
+- [`heuristics/`](heuristics/): domain and shot-splitting heuristics (`CutAndShoot`, `FitCut`, `MTMB`, `QCRAFT_Shotwise`, `QOS`, `ResourceAware`).
 - [`optimizers/`](optimizers/): MILP/ILP, NSGA-II/III, and scatter-search optimizers (`MILQ`, `NoTaDS`, `QCOEM`, `QGroup`, `Qonductor`, `QuFlex`, `SCIM_MILQ_Meta`).
 - [`learned/`](learned/): the schedulers that use trained ML/RL models (`FidelityGNN`, `SCIM_MILQ_RL`).
   - [`learned/ml/`](learned/ml/): their networks, gym environments, datasets and training helpers (imported lazily, so other algorithms never load torch).
@@ -43,6 +43,8 @@ One module per algorithm, grouped as in `experiments/analysis.yaml` (`algorithm_
 | reimplemented | [`heuristics/fitcut.py`](heuristics/fitcut.py) | FitCut: community-based wire cutting (Kan et al., QCE 2024) |
 | reimplemented | [`optimizers/qonductor.py`](optimizers/qonductor.py) | Qonductor: NSGA-II fidelity vs JCT (Giortamis et al., SC 2025) |
 | reimplemented | [`heuristics/qos.py`](heuristics/qos.py) | QOS: estimator, multi-programmer, scheduler (Giortamis et al., OSDI 2025) |
+| reimplemented (added later) | [`heuristics/mtmb.py`](heuristics/mtmb.py) | MTMB: the oldest job plus up to K similar ones (Zheng et al., CMC 2024) |
+| reimplemented (added later) | [`heuristics/qcraft_shotwise.py`](heuristics/qcraft_shotwise.py) | QCRAFT_Shotwise: shots split over the QPUs, AL-FIFO batches on each (Bisicchia et al., IST 2026) |
 
 Trained checkpoints live in [`checkpoints/`](../../../checkpoints/) at the repository root; see
 [`docs/algorithms.md`](../../../docs/algorithms.md) for each algorithm's modelling choices.

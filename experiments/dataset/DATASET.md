@@ -147,3 +147,10 @@ machine, so they never need a mandatory cut.
 - `check`: mechanisms, circuits, crosstalk, backfill, cutting, scaling, composite, cut_budget, transpiler, crosstalk_mixed, backfill_mixed
 - `latency`: latency
 - `full`: mechanisms, circuits, crosstalk, backfill, cutting, scaling, composite, cut_budget, transpiler, crosstalk_mixed, backfill_mixed
+- `placement`: placement, placement_composite, placement_regions
+- `full_added`: mechanisms, circuits, crosstalk, backfill, cutting, scaling, composite, cut_budget, transpiler, crosstalk_mixed, backfill_mixed
+- `check_added`: mechanisms, circuits, crosstalk, backfill, cutting, scaling, composite, cut_budget, transpiler, crosstalk_mixed, backfill_mixed
+- `costs_added`: job_shots, batch_overhead, cut_shots, cut_shots_by_choice, composite, composite_costs, composite_cut_shots
+- `latency_added`: latency
+- `costs_check`: job_shots, batch_overhead, cut_shots, cut_shots_by_choice, composite, composite_costs, composite_cut_shots
+- `costs`: job_shots, batch_overhead, cut_shots, cut_shots_by_choice, composite, composite_costs, composite_cut_shots

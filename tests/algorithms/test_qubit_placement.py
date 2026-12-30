@@ -1,5 +1,5 @@
 """Where a job's qubits go: the placement helpers, QuCloud+'s mapping (arXiv:2207.14483, Sec. 4)
-and the four algorithms whose papers place qubits themselves."""
+and the algorithms whose papers place qubits themselves."""
 
 from itertools import combinations
 
@@ -11,13 +11,14 @@ from helpers import benchmark_job, cluster, scheduler_job
 from qsched.algorithms.baselines.qucloud_mapping import allocate, hierarchy_tree, map_workload, profile
 from qsched.algorithms.baselines.reference_policies import QuCloudPlus
 from qsched.algorithms.estimators import estimated_fidelity
+from qsched.algorithms.heuristics.mtmb import MTMB
 from qsched.algorithms.heuristics.qos import QOS
 from qsched.algorithms.heuristics.resource_aware import ResourceAware
 from qsched.algorithms.optimizers.notads import NoTaDS
 from qsched.algorithms.placement import Device, best_placement, region_placements
 from qsched.pipeline.input.benchmark_circuits import load_benchmark_circuit
 
-PLACING = (NoTaDS, QOS, QuCloudPlus, ResourceAware)
+PLACING = (MTMB, NoTaDS, QOS, QuCloudPlus, ResourceAware)
 
 
 def _device(backend_class) -> Device:

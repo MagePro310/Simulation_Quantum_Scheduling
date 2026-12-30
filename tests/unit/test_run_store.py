@@ -79,7 +79,7 @@ def test_experiments_share_the_runs_at_the_default_settings(full):
     assert len({run["run_id"] for run in full}) == len(full)
 
 
-@pytest.mark.parametrize(("suite", "runs"), [("smoke", 56), ("check", 2016), ("latency", 700), ("placement", 3880)])
+@pytest.mark.parametrize(("suite", "runs"), [("smoke", 56), ("check", 2016), ("latency", 700), ("placement", 3880), ("latency_added", 750)])
 def test_the_size_of_the_other_suites(suite, runs):
     assert len(run_store.unique_runs(run_experiments.expand(load_matrix(), suite))) == runs
 
@@ -161,6 +161,38 @@ def test_every_algorithm_is_in_one_group():
         collect.check_analysis({**analysis, "algorithm_groups": {**analysis["algorithm_groups"], "twice": ["LPT"]}}, matrix)
     with pytest.raises(ValueError, match="Nobody"):
         collect.check_analysis({**analysis, "extra_groups": {"new": ["Nobody"]}}, matrix)
+
+
+@pytest.mark.parametrize(
+    ("suite", "extended", "new"),
+    [("full_added", "full", 2840), ("check_added", "check", 144), ("costs_added", "costs", 800)],
+)
+def test_a_suite_with_added_algorithms_reuses_every_run_of_the_one_it_extends(suite, extended, new):
+    """Only MTMB and QCRAFT_Shotwise are simulated; `costs_added` shares its default settings with `full_added`."""
+    def keys(name):
+        return {run["run_key"]: run["algorithm"] for run in run_experiments.expand(load_matrix(), name)}
+
+    wider, stored = keys(suite), keys(extended)
+    assert stored.keys() <= wider.keys()
+    if suite == "costs_added":
+        stored |= keys("full_added")
+    added = {key: algorithm for key, algorithm in wider.items() if key not in stored}
+    assert len(added) == new and set(added.values()) == {"MTMB", "QCRAFT_Shotwise"}
+
+
+def test_added_algorithms_join_the_groups_and_pairs_of_their_own_suites_only():
+    matrix, analysis = load_matrix(), _analysis()
+    assert collect.with_additions(analysis, matrix, "full") == (analysis, matrix)
+    for suite in ("full_added", "check_added", "costs_added", "latency_added"):
+        wider, as_read = collect.with_additions(analysis, matrix, suite)
+        collect.check_analysis(wider, as_read)
+        assert set(as_read["algorithms"]) - set(matrix["algorithms"]) == {"MTMB", "QCRAFT_Shotwise"}
+        new_pairs = [pair for pair in wider["planned_pairs"] if pair not in analysis["planned_pairs"]]
+        assert new_pairs == analysis["additions"]["planned_pairs"]
+        assert {name for pair in new_pairs for name in pair} <= set(as_read["algorithms"])
+        read = collect.experiments_of(wider, matrix, suite)
+        generated = {run["run_key"] for run in run_experiments.expand(matrix, suite)}
+        assert {run["run_key"] for run in run_experiments.expand(matrix, suite, read)} == generated
 
 
 def test_a_suite_is_read_by_the_experiments_of_the_one_it_extends_or_by_its_own_sweeps():

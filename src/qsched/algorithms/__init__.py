@@ -39,6 +39,8 @@ ALGORITHM_MODULES: dict[str, str] = {
     "ShotwiseOnly": f"{_HEURISTICS}.cut_and_shoot",
     "Vanilla": f"{_HEURISTICS}.cut_and_shoot",
     "FitCut": f"{_HEURISTICS}.fitcut",
+    "MTMB": f"{_HEURISTICS}.mtmb",
+    "QCRAFT_Shotwise": f"{_HEURISTICS}.qcraft_shotwise",
     "QOS": f"{_HEURISTICS}.qos",
     "ResourceAware": f"{_HEURISTICS}.resource_aware",
     # optimizers
