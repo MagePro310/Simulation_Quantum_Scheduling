@@ -34,6 +34,7 @@ SUITE=latency bash experiments/run/run_full.sh         # 4. decision times, one 
 | `analysis/analyze.py` | Statistical tests and figures: Nemenyi critical differences, Wilcoxon + Holm, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt charts |
 | `analysis/strengths.py` | The cases: ranking and mechanisms of each, the predictions tested, the composite scenarios against what the cases predict |
 | `analysis/stability.py` | How far each assumption of RQ4 moves the ranking: a figure from the results of suites `full` and `costs` |
+| `analysis/scenario_tables.py` | The paper's appendix of results per scenario: every algorithm on each of them, as LaTeX tables |
 | `analysis/analysis_stats.py`, `analysis_plots.py`, `mechanisms.py`, `generalise.py` | What `analyze.py` and `strengths.py` call (not run directly) |
 | `analysis/placement.py` | What choosing the qubits is worth: each algorithm that does it against itself without (`placement.csv`) |
 | `train/` | Training scripts for the two learned algorithms, and the workloads they train on (see `train/README.md`) |
@@ -108,7 +109,7 @@ highest; `region_choice: room` takes the one that leaves the largest connected s
 no prediction: a trial of 130 runs came first, in which `room` had the shorter makespan and a
 slightly lower fidelity. The default was fixed before the trial and stays.
 
-A-H, all with 28 algorithms: 39760 runs. A-C change **one** characteristic at a time against a reference
+A-H, all with 30 algorithms: 42600 runs. A-C change **one** characteristic at a time against a reference
 case on the same seeds, so an effect has one cause. E's scenarios differ in jobs, machines and
 widths at once: they say who wins, and A-C say why. The headline ranking comes from E alone,
 whose 12 cells (3 scenarios x 4 families) are balanced; most of A is ghz, so adding it would
@@ -218,6 +219,9 @@ change made after seeing `full` is a post-hoc analysis: report it as one.
 
 - **`composites`**: each scenario of E lists the cases whose mechanisms it combines. The mean ranking of
   those cases predicts the scenario's; Kendall's tau says how well (`validation.csv`).
+- **Variation inside E**: how much of the ranking belongs to the algorithm and how much moves with the
+  scenario or the circuit family, and how alike the rankings of two scenarios or two families are
+  (`variation.csv`). Added after the results had been read; descriptive.
 - **Moderators**: each algorithm's gain over `RoundRobin`, regressed over the cells of A and E on the
   qubit load, the share of job pairs that fit on one machine and the share of jobs that must be
   cut (`moderators.csv`). Exploratory: the cells were chosen, not sampled.
@@ -259,14 +263,14 @@ Only one `run_experiments.py` can write to a store at a time.
 
 ## The algorithms
 
-`generate.yaml` lists the 28 `algorithms` every sweep runs, unless it lists its own.
+`generate.yaml` lists the 30 `algorithms` every sweep runs, unless it lists its own.
 `analysis.yaml` splits them into `algorithm_groups`:
 
 | Group | Algorithms | Why grouped |
 |---|---|---|
 | `ours` | FFD, FFD_v2, Adaptive_FFD, LPT | This repository's own heuristics |
 | `baseline_policies` | Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly | The simple policies the papers compare against (`planned_pairs` tests each paper against its own) |
-| `reimplemented` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS | Papers that solve this problem: a batch, or a window of waiting jobs, on a heterogeneous cluster of independent QPUs; Cut&Shoot and FitCut do so for the pieces of one circuit |
+| `reimplemented` | QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS, MTMB, QCRAFT_Shotwise | Papers that solve this problem: a batch, or a window of waiting jobs, on a heterogeneous cluster of independent QPUs; Cut&Shoot and FitCut do so for the pieces of one circuit |
 
 The groups say how well an algorithm's paper fits the problem, not how well it performs.
 An algorithm is included only if one call of its paper's scheduler spreads several units of work over
@@ -274,36 +278,12 @@ the machines: a batch or window of jobs or, for `CutAndShoot` and `FitCut`, the 
 of one circuit (scheduling a whole batch with these two is this repository's extension). Four online
 schedulers whose papers place each job alone as it arrives (Ravi, Appel, DRLQ, QFOR) were removed
 on 2026-12-25, after `full` had been read: a post-hoc change, to be reported as one. The run store
-may still hold their runs; `collect.py` ignores them.
+may still hold their runs; `collect.py` ignores them. `MTMB` and `QCRAFT_Shotwise`, two papers of the
+same scope that the first list had missed, joined it on 2026-12-30, after the predictions had been
+tested. They are ranked and compared like the others, but `unpredicted` in `analysis.yaml` keeps them
+out of the predictions (`pack` and `all` there mean the other 28), which stay the ones committed
+before the runs.
 `collect.py` refuses groups that miss an algorithm or have it twice.
-
-### Algorithms added later
-
-`MTMB` (Zheng et al., CMC 2024) and `QCRAFT_Shotwise` (Bisicchia et al., IST 2026) meet the same rule. They
-were added on 2026-12-30, after `full` and `costs` had been read: a post-hoc change, to be reported as
-one. The 28 `algorithms`, their groups, decisions and predictions stay as committed. The two run in suites
-that extend the original ones (`add_algorithms` in `generate.yaml`) and take the other 28 algorithms'
-runs from the store, so only theirs are simulated:
-
-| Suite | Extends | Runs | New |
-|---|---|---|---|
-| `check_added` | `full`, on seed 1001 | 2160 | 144 |
-| `full_added` | `full` | 42600 | 2840 |
-| `costs_added` | `costs` | 19200 | 800 after `full_added` |
-| `latency_added` | `latency` | 750 | 50 |
-
-```bash
-export STORE=experiments/results/store_placement OTHER_COMMITS=reuse   # the store with the current runs of full
-SUITE=check_added bash experiments/run/run_full.sh      # finds failures early
-SUITE=full_added bash experiments/run/run_full.sh
-SUITE=costs_added bash experiments/run/run_full.sh
-SUITE=latency_added STORE=experiments/results/store_latency_placement bash experiments/run/run_full.sh  # nothing else running
-```
-
-Their tables go to folders of their own (`results/full_added/`, ...), where the two join the group
-`reimplemented` and four planned pairs are added (`additions` in `analysis.yaml`). Ranks there are among 30
-algorithms and Holm corrects for four more pairs, so numbers can differ from those of `full`. The
-predictions are not tested again: `strengths.py` does not run for these suites.
 
 ### Leaving algorithms out
 
@@ -336,13 +316,12 @@ The models are committed with the code. To retrain them, see `train/README.md`. 
 
 | Suite | Content | Runs |
 |---|---|---|
-| `smoke` | `base` with ghz, seeds 1001-1002: does the pipeline work? | 56, about 1 minute on a laptop |
-| `check` | Every cell of `full` once, on seed 1001: failures, time, do the conditions act as intended? | 2016 |
-| `full` | The results | 39760 |
-| `costs_check` | Every cell of `costs` once, on seed 1001 | 1400 |
-| `costs` | Parts I and J. The runs at the default settings are runs of `full` and come from its store (`OTHER_COMMITS=reuse`) | 17920, 11200 of them new |
-| `latency` | n {4, 8, 16, 32, 64} on three machines, seeds 1-5, **one run at a time** in a store of its own: the decision times of D | 700 |
-| `check_added`, `full_added`, `costs_added`, `latency_added` | The same cells with two more algorithms ([Algorithms added later](#algorithms-added-later)) | 3834 new in all |
+| `smoke` | `base` with ghz, seeds 1001-1002: does the pipeline work? | 60, about 1 minute on a laptop |
+| `check` | Every cell of `full` once, on seed 1001: failures, time, do the conditions act as intended? | 2160 |
+| `full` | The results | 42600 |
+| `costs_check` | Every cell of `costs` once, on seed 1001 | 1500 |
+| `costs` | Parts I and J. The runs at the default settings are runs of `full` and come from its store (`OTHER_COMMITS=reuse`) | 19200, 12000 of them new |
+| `latency` | n {4, 8, 16, 32, 64} on three machines, seeds 1-5, **one run at a time** in a store of its own: the decision times of D | 750 |
 
 A row of `full`'s `runs.csv` is a run as one experiment uses it, so there are more rows than runs.
 `latency` is separate because decision times measured while other runs share the CPU are not
@@ -424,7 +403,7 @@ When a fix changes only some runs of the current store, `RERUN` names them by ru
 run counts. On 2026-12-30 the shots of `cut_shots: gamma` went from γ/ρ to ζ times the job's
 (`docs/architecture.md`, "Cut jobs"). Only cuts of controlled phases change, so only the workloads of
 part J with a 3-qubit QFT job, which are all of `mixed` and `mixed_queue` and none of `mixed_cut`:
-560 runs. All 28 algorithms are computed again, since some weigh the cuts they do not make.
+560 runs. All 28 algorithms of that day are computed again, since some weigh the cuts they do not make.
 
 ```bash
 STORE=experiments/results/store_placement OTHER_COMMITS=reuse SUITE=costs \
@@ -643,9 +622,10 @@ workload instances (scenario x benchmark x seed).
 | `predictions.csv` | A-C | Each prediction: the change of the outcome and of the mechanism, their corrected p, the verdict |
 | `mechanisms.csv` | A-C | Per case and algorithm: jobs per batch, batches on the busiest machine, crosstalk exposure, error of the machines used, cutting overhead, and their change against the reference case |
 | `strengths.csv`, `strengths.pdf` | A-C | Average rank, gap to the best and top group per case and metric, rank shift against the reference case; heatmap |
-| `decision_ranks.pdf` | A | Mean rank of the algorithms of each decision (`decisions` in `analysis.yaml`) on the 15 cases of A, makespan and fidelity, with each case's leader, its rank and the size of the top group; labelled in Vietnamese because the paper prints it (copy it to `paper/figures/`) |
+| `decision_ranks.pdf` | A | Mean rank of the algorithms of each decision (`decisions` in `analysis.yaml`) on the 15 cases of A, makespan and fidelity, with each case's leader, its rank and the size of the top group; printed in the paper (copy it to `paper/figures/`) |
 | `composite.csv` | E | Each algorithm's rank over the 12 cells: mean, spread, best and worst cell |
 | `validation.csv` | E | Kendall tau between each cell's ranking and the one its cases predict, and with the first case alone |
+| `variation.csv` | E | How much the ranking depends on the scenario and on the circuit family: shares of the ranks' sum of squares, and Kendall tau between scenarios and between families (exploratory) |
 | `moderators.csv` | A, E | The regression of the gain on workload features (exploratory) |
 
 Ranks are relative: when one group moves up, others move down without changing themselves. Read
@@ -659,8 +639,16 @@ prints its rows, the numbers of the paper's table:
 python experiments/analysis/stability.py experiments/results/full/runs.csv experiments/results/costs/runs.csv
 ```
 
-It writes `rank_stability.pdf` to `analysis/` of the first suite, labelled in Vietnamese like
-`decision_ranks.pdf`; copy it to `paper/figures/`.
+It writes `rank_stability.pdf` to `analysis/` of the first suite; like `decision_ranks.pdf`, the paper
+prints it, so copy it to `paper/figures/`.
+
+`scenario_tables.py` writes the tables of the paper's appendix of results per scenario: the mean rank of
+every algorithm on the 14 scenarios of parts A and E, then the values on each one. Run it again after the
+results change; do not edit `paper/tables/scenarios.tex` by hand:
+
+```bash
+python experiments/analysis/scenario_tables.py experiments/results/full/runs.csv --out paper/tables/scenarios.tex
+```
 
 Every figure is written as PDF (for LaTeX) and PNG.
 
@@ -677,8 +665,8 @@ Every figure is written as PDF (for LaTeX) and PNG.
   a test checks it;
 - `suites`: lists of sweeps with `scenarios` (or a `grid` of `num_jobs` x `machines`),
   `benchmarks`, `seeds` (`"1-30"` or a list), optional `vary` (dotted config paths, all
-  combinations) and optional `algorithms`; or `{extends, seeds, add_algorithms}`, another suite's
-  sweeps on other seeds, with more algorithms, or both.
+  combinations) and optional `algorithms`; or `{extends, seeds}`, another suite's sweeps on
+  other seeds.
 
 **What is read**, in `analysis.yaml`:
 
@@ -687,7 +675,8 @@ Every figure is written as PDF (for LaTeX) and PNG.
 - `cases`: a new one differs from its `reference` in one characteristic and has predictions with a
   `through`; tests check both;
 - `algorithm_groups` and `decisions` (a new algorithm must be in exactly one group of each),
-  `extra_groups`, `planned_pairs`, `composites`, `gantt`.
+  `extra_groups`, `planned_pairs`, `composites`, `gantt`; `unpredicted` lists the algorithms added
+  after the predictions were tested.
 
 A run is identified by its config, so finished runs are reused wherever a change leaves their
 config the same. After editing `generate.yaml`, regenerate the dataset description with

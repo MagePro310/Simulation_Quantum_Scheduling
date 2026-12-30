@@ -161,7 +161,7 @@ experiments:
 algorithm_groups:
   ours: [FFD, FFD_v2, Adaptive_FFD, LPT]
   baseline_policies: [Greedy, Random, RoundRobin, ParallelRoundRobin, BestFidelity, SEF, FDF, QuCloudPlus, Vanilla, CutOnly, ShotwiseOnly]
-  reimplemented: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS]
+  reimplemented: [QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QCOEM, ResourceAware, FidelityGNN, CutAndShoot, NoTaDS, FitCut, Qonductor, QOS, MTMB, QCRAFT_Shotwise]
 
 # Ranked like algorithm_groups, but may overlap them; members are group or algorithm names
 extra_groups:
@@ -196,19 +196,10 @@ planned_pairs:
   - [CutAndShoot, CutOnly]
   - [CutAndShoot, ShotwiseOnly]
   - [Qonductor, Greedy]   # Qonductor's baseline: FCFS (the paper does not say how it picks a machine)
-
-# For the suites of generate.yaml that add algorithms (`add_algorithms`): joined to algorithm_groups
-# and planned_pairs in those suites' own tables, never in those of `full` and `costs`. Post-hoc
-# (2026-12-30): both papers were added after `full` and `costs` had been read. They are in no
-# `decisions` and no prediction names them.
-additions:
-  algorithm_groups:
-    reimplemented: [MTMB, QCRAFT_Shotwise]
-  planned_pairs:
-    - [MTMB, BestFidelity]              # MTMB's baselines: Fidelity-Only, Waiting Time-Only
-    - [MTMB, Greedy]
-    - [QCRAFT_Shotwise, ShotwiseOnly]   # its own: bare shot-wise distribution, circuits one at a time
-    - [QCRAFT_Shotwise, Greedy]
+  - [MTMB, BestFidelity]  # MTMB's baselines: Fidelity-Only, Waiting Time-Only
+  - [MTMB, Greedy]
+  - [QCRAFT_Shotwise, ShotwiseOnly]   # its own: bare shot-wise distribution, circuits one at a time
+  - [QCRAFT_Shotwise, Greedy]
 
 # The workload drawn in the Gantt figure
 gantt:
@@ -220,10 +211,15 @@ gantt:
 # The decision an algorithm mainly differs by; each algorithm in one. strengths.md reports the
 # jobs per batch and cutting overhead each one really has, to check this list.
 decisions:
-  pack:    [FFD, Vanilla, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QOS, ParallelRoundRobin, QuCloudPlus]  # several jobs per machine
+  pack:    [FFD, Vanilla, QGroup, QuFlex, MILQ, SCIM_MILQ_Meta, SCIM_MILQ_RL, QOS, ParallelRoundRobin, QuCloudPlus, MTMB]  # several jobs per machine
   balance: [LPT, Greedy, RoundRobin, Random, QCOEM]                              # spread the load, one job at a time
   select:  [BestFidelity, SEF, FDF, FidelityGNN, Qonductor]                      # pick the machine by quality or speed
-  split:   [FFD_v2, Adaptive_FFD, CutAndShoot, CutOnly, ShotwiseOnly, NoTaDS, FitCut, ResourceAware]   # cut circuits or split shots by choice
+  split:   [FFD_v2, Adaptive_FFD, CutAndShoot, CutOnly, ShotwiseOnly, NoTaDS, FitCut, ResourceAware, QCRAFT_Shotwise]   # cut circuits or split shots by choice
+
+# Ranked and compared like the others, but outside every prediction: both joined the list on 2026-12-30,
+# after the predictions had been tested on the other 28. `pack` and `all` in an `expect` leave them out,
+# so the predictions stay the ones committed before the runs.
+unpredicted: [MTMB, QCRAFT_Shotwise]
 
 # The scenarios of E, and the cases whose mechanisms they combine: strengths.py predicts each
 # one's ranking from the mean ranking of its cases

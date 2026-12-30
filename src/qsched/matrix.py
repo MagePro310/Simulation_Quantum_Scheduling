@@ -32,34 +32,17 @@ def base_suite(matrix: dict, suite: str) -> str:
 
 
 def suite_sweeps(matrix: dict, suite: str) -> list[dict]:
-    """The sweeps of a suite, with its own seeds and algorithms."""
-    return as_in_suite(matrix, suite, matrix["suites"][base_suite(matrix, suite)])
+    """The sweeps of a suite, on its own seeds."""
+    return on_suite_seeds(matrix, suite, matrix["suites"][base_suite(matrix, suite)])
 
 
-def as_in_suite(matrix: dict, suite: str, sweeps: list[dict]) -> list[dict]:
-    """`sweeps` as a suite that `extends` another runs them; unchanged for any other suite.
+def on_suite_seeds(matrix: dict, suite: str, sweeps: list[dict]) -> list[dict]:
+    """`sweeps` on the seeds of a suite that `extends` another; unchanged for any other suite.
 
-    Such a suite may give its own `seeds` and algorithms to run as well (`add_algorithms`). Also
-    for the experiments of analysis.yaml, which are written for the suite extended.
+    Also for the experiments of analysis.yaml, which are written for the suite extended.
     """
     entry = matrix["suites"][suite]
-    if isinstance(entry, list):
-        return sweeps
-    changed = [dict(sweep) for sweep in as_in_suite(matrix, entry["extends"], sweeps)]
-    for sweep in changed:
-        if "seeds" in entry:
-            sweep["seeds"] = entry["seeds"]
-        if "add_algorithms" in entry:
-            sweep["algorithms"] = [*sweep.get("algorithms", matrix["algorithms"]), *entry["add_algorithms"]]
-    return changed
-
-
-def added_algorithms(matrix: dict, suite: str) -> list[str]:
-    """The algorithms a suite runs besides those of the suite it `extends`."""
-    entry = matrix["suites"][suite]
-    if isinstance(entry, list):
-        return []
-    return [*added_algorithms(matrix, entry["extends"]), *entry.get("add_algorithms", [])]
+    return sweeps if isinstance(entry, list) else [{**sweep, "seeds": entry["seeds"]} for sweep in sweeps]
 
 
 def parse_seeds(spec: int | str | list[int]) -> list[int]:

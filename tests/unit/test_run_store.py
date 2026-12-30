@@ -69,17 +69,17 @@ def test_whatever_changes_a_result_is_another_run():
 def test_the_experiments_read_exactly_the_runs_the_full_suite_generates(full):
     generated = run_experiments.expand(load_matrix(), "full")
     assert {run["run_key"] for run in generated} == {run["run_key"] for run in full}
-    assert len(run_store.unique_runs(generated)) == 39760
+    assert len(run_store.unique_runs(generated)) == 42600
 
 
 def test_experiments_share_the_runs_at_the_default_settings(full):
     uses = Counter(run["run_key"] for run in full)
     thrice = {key for key, n in uses.items() if n == 3}
-    assert len(thrice) == 2 * 20 * 28  # mixed x {ghz, grover} x 20 seeds: composite, transpiler and one more
+    assert len(thrice) == 2 * 20 * 30  # mixed x {ghz, grover} x 20 seeds: composite, transpiler and one more
     assert len({run["run_id"] for run in full}) == len(full)
 
 
-@pytest.mark.parametrize(("suite", "runs"), [("smoke", 56), ("check", 2016), ("latency", 700), ("placement", 3880), ("latency_added", 750)])
+@pytest.mark.parametrize(("suite", "runs"), [("smoke", 60), ("check", 2160), ("latency", 750), ("placement", 3880)])
 def test_the_size_of_the_other_suites(suite, runs):
     assert len(run_store.unique_runs(run_experiments.expand(load_matrix(), suite))) == runs
 
@@ -163,38 +163,6 @@ def test_every_algorithm_is_in_one_group():
         collect.check_analysis({**analysis, "extra_groups": {"new": ["Nobody"]}}, matrix)
 
 
-@pytest.mark.parametrize(
-    ("suite", "extended", "new"),
-    [("full_added", "full", 2840), ("check_added", "check", 144), ("costs_added", "costs", 800)],
-)
-def test_a_suite_with_added_algorithms_reuses_every_run_of_the_one_it_extends(suite, extended, new):
-    """Only MTMB and QCRAFT_Shotwise are simulated; `costs_added` shares its default settings with `full_added`."""
-    def keys(name):
-        return {run["run_key"]: run["algorithm"] for run in run_experiments.expand(load_matrix(), name)}
-
-    wider, stored = keys(suite), keys(extended)
-    assert stored.keys() <= wider.keys()
-    if suite == "costs_added":
-        stored |= keys("full_added")
-    added = {key: algorithm for key, algorithm in wider.items() if key not in stored}
-    assert len(added) == new and set(added.values()) == {"MTMB", "QCRAFT_Shotwise"}
-
-
-def test_added_algorithms_join_the_groups_and_pairs_of_their_own_suites_only():
-    matrix, analysis = load_matrix(), _analysis()
-    assert collect.with_additions(analysis, matrix, "full") == (analysis, matrix)
-    for suite in ("full_added", "check_added", "costs_added", "latency_added"):
-        wider, as_read = collect.with_additions(analysis, matrix, suite)
-        collect.check_analysis(wider, as_read)
-        assert set(as_read["algorithms"]) - set(matrix["algorithms"]) == {"MTMB", "QCRAFT_Shotwise"}
-        new_pairs = [pair for pair in wider["planned_pairs"] if pair not in analysis["planned_pairs"]]
-        assert new_pairs == analysis["additions"]["planned_pairs"]
-        assert {name for pair in new_pairs for name in pair} <= set(as_read["algorithms"])
-        read = collect.experiments_of(wider, matrix, suite)
-        generated = {run["run_key"] for run in run_experiments.expand(matrix, suite)}
-        assert {run["run_key"] for run in run_experiments.expand(matrix, suite, read)} == generated
-
-
 def test_a_suite_is_read_by_the_experiments_of_the_one_it_extends_or_by_its_own_sweeps():
     matrix, analysis = load_matrix(), _analysis()
     read = collect.experiments_of(analysis, matrix, "check")
@@ -223,7 +191,7 @@ def test_collect_refuses_an_experiment_no_sweep_generates(tmp_path, monkeypatch,
     monkeypatch.setattr(sys, "argv", ["collect.py", "--suite", "smoke", "--store", str(tmp_path), "--out", str(tmp_path)])
     with pytest.raises(SystemExit):
         collect.main()
-    assert "no sweep of suite smoke generates 28 of these runs" in capsys.readouterr().err
+    assert "no sweep of suite smoke generates 30 of these runs" in capsys.readouterr().err
 
 
 # ---------------------------------------------------------------- estimate_time.py
@@ -235,7 +203,7 @@ def _check_rows(run_ids, seconds=10.0, status="SUCCESS", commit="abc"):
 def test_another_suite_costs_its_check_runs_times_its_seeds():
     matrix = load_matrix()
     check, latency = ([r["run_id"] for r in run_experiments.expand(matrix, s)] for s in ("check", "latency"))
-    assert estimate_time.suite_seconds(_check_rows(check), latency) == (700 * 10.0, 0)  # scaling's cells
+    assert estimate_time.suite_seconds(_check_rows(check), latency) == (750 * 10.0, 0)  # scaling's cells
     rows = {r: row for r, row in _check_rows(check).items() if not r.endswith("n4_medium5__ghz__base__s1001__FFD")}
     assert estimate_time.suite_seconds(rows, latency)[1] == 5  # one cell unmeasured, 5 seeds
 
@@ -272,7 +240,7 @@ def test_the_costs_suite_takes_its_reference_runs_from_full():
     matrix = load_matrix()
     full = {r["run_key"] for r in run_experiments.expand(matrix, "full")}
     costs = {r["run_key"] for r in run_experiments.expand(matrix, "costs")}
-    assert (len(costs), len(costs - full)) == (17920, 11200)
+    assert (len(costs), len(costs - full)) == (19200, 12000)
 
 
 def test_a_setting_added_later_changes_a_runs_key_only_away_from_its_default():

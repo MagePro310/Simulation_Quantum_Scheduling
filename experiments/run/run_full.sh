@@ -17,9 +17,6 @@
 #   SUITE=costs_check OTHER_COMMITS=reuse bash experiments/run/run_full.sh   # every cell once, then commit
 #   SUITE=costs OTHER_COMMITS=reuse bash experiments/run/run_full.sh   # the predictions; reuses 6720 runs of full
 #   SUITE=placement bash experiments/run/run_full.sh      # qubit placement on and off; after full, same store
-#   SUITE=check_added | full_added | costs_added          # two more algorithms on the same cells (README.md): in
-#                                                         # the same store, with OTHER_COMMITS=reuse
-#   SUITE=latency_added                                   # the same, in the store of latency
 #
 #   WORKERS=30 bash experiments/run/run_full.sh           # set the parallelism
 #   SWEEPS="scaling cutting" bash experiments/run/run_full.sh   # simulate a subset
@@ -35,7 +32,7 @@
 #
 # Settings (environment variables):
 #   WORKERS        parallel runs (default: physical cores - 2, or one per 2 GiB of available
-#                  RAM if that is fewer; at least 1). SUITE=latency and latency_added always use 1
+#                  RAM if that is fewer; at least 1). SUITE=latency always uses 1
 #   CONDA_ENV      conda environment (default: scquan)
 #   SUITE          suite of generate.yaml (default: full)
 #   STORE          run store (default: experiments/results/store, or store_latency next to it
@@ -80,8 +77,8 @@ PREDICTIONS="experiments/analysis.yaml"
 RESULTS="experiments/results"
 [[ "$SUITE" == "full" ]] && MIN_DISK_GB="${MIN_DISK_GB:-20}"
 MIN_DISK_GB="${MIN_DISK_GB:-0}"
-if [[ "$SUITE" == latency* ]]; then
-    [[ "${WORKERS:-1}" == "1" ]] || { echo "ERROR: SUITE=$SUITE measures time and runs one at a time (WORKERS=1)"; exit 1; }
+if [[ "$SUITE" == "latency" ]]; then
+    [[ "${WORKERS:-1}" == "1" ]] || { echo "ERROR: SUITE=latency measures time and runs one at a time (WORKERS=1)"; exit 1; }
     WORKERS=1
     CHECK_STORE="${CHECK_STORE:-$RESULTS/store}"
     STORE="${STORE:-$RESULTS/store_latency}"

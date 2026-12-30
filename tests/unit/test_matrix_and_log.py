@@ -13,15 +13,7 @@ import yaml
 from qsched.backends import get_fake_backend
 from qsched.core.simulation_config import SimulationConfig
 from qsched.log import banner, get_logger
-from qsched.matrix import (
-    added_algorithms,
-    load_matrix,
-    machine_capacity,
-    parse_seeds,
-    qubit_bounds,
-    suite_sweeps,
-    workload_config,
-)
+from qsched.matrix import load_matrix, machine_capacity, parse_seeds, qubit_bounds, suite_sweeps, workload_config
 from qsched.paths import ANALYSIS_PATH, CHECKPOINTS_DIR, EXPERIMENTS_DIR
 
 sys.path.insert(0, str(EXPERIMENTS_DIR / "analysis"))  # the analysis scripts import each other by module name
@@ -75,20 +67,6 @@ def test_a_suite_that_extends_another_runs_its_sweeps_on_its_own_seeds():
     assert suite_sweeps(matrix, "a") == [{"name": "s", "seeds": "1-9"}]  # not changed by b
 
 
-def test_a_suite_that_extends_another_can_add_algorithms_and_be_extended_in_turn():
-    matrix = {"algorithms": ["A", "B"], "suites": {
-        "a": [{"name": "s", "seeds": "1-9"}, {"name": "t", "seeds": [3], "algorithms": ["B"]}],
-        "more": {"extends": "a", "add_algorithms": ["C"]},
-        "look": {"extends": "more", "seeds": [77]},
-    }}
-    assert suite_sweeps(matrix, "more") == [
-        {"name": "s", "seeds": "1-9", "algorithms": ["A", "B", "C"]}, {"name": "t", "seeds": [3], "algorithms": ["B", "C"]},
-    ]
-    assert [(s["seeds"], s["algorithms"]) for s in suite_sweeps(matrix, "look")] == [([77], ["A", "B", "C"]), ([77], ["B", "C"])]
-    assert [added_algorithms(matrix, suite) for suite in matrix["suites"]] == [[], ["C"], ["C"]]
-    assert "algorithms" not in suite_sweeps(matrix, "a")[0]
-
-
 def test_log_messages_follow_a_redirected_stdout():
     """SchedulePhase holds an algorithm's output back while timing it; log messages too."""
     held = io.StringIO()
@@ -105,7 +83,7 @@ def test_the_matrix_lists_28_registered_algorithms_once():
     from qsched.algorithms import ALGORITHM_MODULES
 
     algorithms = load_matrix()["algorithms"]
-    assert len(algorithms) == len(set(algorithms)) == 28
+    assert len(algorithms) == len(set(algorithms)) == 30
     assert set(algorithms) <= set(ALGORITHM_MODULES)
 
 
@@ -188,6 +166,13 @@ def test_the_cases_and_composites_name_what_the_experiments_run(matrix, analysis
 
 def test_every_algorithm_has_one_decision(matrix, analysis):
     assert sorted(a for members in analysis["decisions"].values() for a in members) == sorted(matrix["algorithms"])
+
+
+def test_no_prediction_names_an_algorithm_added_after_the_predictions_were_tested(matrix, analysis):
+    late = set(analysis["unpredicted"])
+    assert late == {"MTMB", "QCRAFT_Shotwise"} <= set(matrix["algorithms"])
+    named = {a for cases in _case_lists(analysis).values() for c in cases for e in c.get("expect") or [] for a in e["who"]}
+    assert not named & late
 
 
 def test_no_batch_can_be_too_large_to_simulate(matrix):

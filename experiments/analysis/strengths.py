@@ -13,11 +13,12 @@ two is the effect of that characteristic. Writes to <csv dir>/strengths/:
     predictions.csv    analysis.yaml's predictions, tested, with a verdict each
     composite.csv      each algorithm's rank over the composite cells: mean, best and worst
     validation.csv     the rankings of the composite cells against those the cases predict
+    variation.csv      how much the ranking moves between the composite scenarios and circuit families
     moderators.csv     gain against RoundRobin regressed on features of the workload (exploratory)
     strengths.md       all of it to read
     strengths.pdf|png  heatmap of average ranks, algorithms x cases
     decision_ranks.pdf|png  heatmap of the decisions' mean ranks, cases of part A x decisions, with
-                       each case's leader (a figure of the paper, so labelled in its language)
+                       each case's leader (a figure of the paper)
 
 Top group: the algorithm with the best average rank and every algorithm it does not beat
 significantly (Wilcoxon signed-rank on the within-workload ranks, Holm over the algorithms of
@@ -36,9 +37,9 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from analysis_plots import LABELS, SEQUENTIAL, SURFACE, TEXT, TEXT_2, _decimal, _save
+from analysis_plots import LABELS, SEQUENTIAL, SURFACE, TEXT, TEXT_2, _save
 from analysis_stats import algorithm_order, build_metric_table, holm, wilcoxon_pair
-from generalise import cross_predictions, moderators
+from generalise import cross_predictions, moderators, rank_variation
 from mechanisms import QUANTITIES, Index, case_mechanisms, cell_of, index_rows, predictions
 from scipy import stats
 from summarize import METRICS, groups_of, load, load_study, write_csv
@@ -59,7 +60,7 @@ DECISION_CASES = (
     ("uneven_quality", "uneven_sizes", "large", "large_good", "uneven_speed"),
     ("circuit_chain", "circuit_dense", "circuit_deep", "circuit_very_deep"),
 )
-DECISION_LABELS = {"pack": "Gộp", "balance": "Cân\nbằng", "select": "Chọn\nmáy", "split": "Chia"}
+DECISION_LABELS = {"pack": "Pack", "balance": "Balance", "select": "Select", "split": "Split"}
 DECISION_PANELS = {"makespan": r"Makespan $C_{\max}$", "average_fidelity": r"Fidelity $\overline{F}$"}
 
 
@@ -421,11 +422,11 @@ def _draw_decision_row(ax, row: dict, decisions: list[str], box: tuple[float, fl
             inset = 0.012
             ax.add_patch(Rectangle((left + inset, y + inset), width - 2 * inset, height - 2 * inset,
                                    fill=False, edgecolor=TEXT, lw=0.9, zorder=3))
-        ax.text(left + width / 2, y + height / 2, _decimal(rank), ha="center", va="center_baseline", fontsize=6.5,
+        ax.text(left + width / 2, y + height / 2, f"{rank:.1f}", ha="center", va="center_baseline", fontsize=6.5,
                 color=_ink(shade), fontweight="bold" if is_best else "normal")
-    leader = f"{', '.join(row['leaders'])} {_decimal(row['leader_rank'])} ({row['top_group']})"
+    leader = f"{', '.join(row['leaders'])} {row['leader_rank']:.1f} ({row['top_group']})"
     ax.text(x + len(decisions) * width + 0.07, y + height / 2, leader, ha="left", va="center_baseline",
-            fontsize=5.8, color=TEXT_2)
+            fontsize=5.6, color=TEXT_2)  # leader_width holds two of the longest names
 
 
 def draw_decisions(rows: list[dict], decisions: list[str], stem: Path) -> None:
@@ -434,7 +435,7 @@ def draw_decisions(rows: list[dict], decisions: list[str], stem: Path) -> None:
     import matplotlib.pyplot as plt
     from matplotlib.colors import LinearSegmentedColormap, Normalize
 
-    cell_width, cell_height, group_gap, label_width, leader_width, top = 0.38, 0.165, 0.06, 1.05, 1.48, 0.5
+    cell_width, cell_height, group_gap, label_width, leader_width, top = 0.35, 0.165, 0.06, 1.0, 1.66, 0.5
     panel_width = len(decisions) * cell_width + leader_width
     group_of_case = {r["case"]: r["group"] for r in rows}
     tops, y, previous = {}, top, None
@@ -459,7 +460,7 @@ def draw_decisions(rows: list[dict], decisions: list[str], stem: Path) -> None:
         for j, decision in enumerate(decisions):
             ax.text(x + (j + 0.5) * cell_width, top - 0.04, DECISION_LABELS.get(decision, decision), ha="center",
                     va="bottom", fontsize=6.5, color=TEXT, linespacing=0.95)
-        ax.text(x + len(decisions) * cell_width + 0.07, top - 0.04, "Dẫn đầu", ha="left", va="bottom",
+        ax.text(x + len(decisions) * cell_width + 0.07, top - 0.04, "Leader", ha="left", va="bottom",
                 fontsize=6.5, color=TEXT)
         for row in rows:
             if row["metric"] == metric:
@@ -489,7 +490,8 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
 
     behaviour = case_mechanisms(cases, order, index, study)
-    tested = predictions(cases, decisions, order, index, study, args.alpha)
+    predicted = [a for a in order if a not in (study.get("unpredicted") or [])]
+    tested = predictions(cases, decisions, predicted, index, study, args.alpha)
     cells = composite_cells(study, index)
     cell_records = strengths(index, order, cells, study, args.alpha)
     composite = composite_ranks(cell_records)
@@ -498,6 +500,7 @@ def main() -> int:
     tables = {
         "strengths.csv": records, "mechanisms.csv": behaviour, "predictions.csv": tested,
         "composite.csv": composite, "validation.csv": validation,
+        "variation.csv": rank_variation(cell_records, cells),
         "moderators.csv": moderators(index, plain + cells, order, study),
     }
     for name, table in tables.items():

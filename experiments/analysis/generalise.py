@@ -1,7 +1,10 @@
 """From single mechanisms to composite workloads: do the cases predict the composite scenarios,
-and which features of a workload go with an algorithm's gain?"""
+how much does the ranking move between them, and which features of a workload go with an
+algorithm's gain?"""
 
 from __future__ import annotations
+
+from itertools import combinations
 
 import numpy as np
 from mechanisms import BLIND, OUTCOMES, QUANTITIES, Index, value_of
@@ -38,6 +41,45 @@ def cross_predictions(records: list[dict], cells: list[dict], composites: dict[s
                 "components": " ".join(components), "algorithms": len(algorithms),
                 "kendall_tau": float(tau.statistic), "p": float(tau.pvalue), "tau_first_only": float(first.statistic),
             })
+    return out
+
+
+def rank_variation(records: list[dict], cells: list[dict]) -> list[dict]:
+    """How much the ranking of the composite cells depends on the scenario and on the circuit family.
+
+    `share`: the sum of squares of the algorithms' cell ranks, split between the algorithm (its mean
+    rank), its interaction with the scenario, with the family, and the rest (needs the full grid of
+    scenarios x families; the ranks of a cell have the same mean, so no cell is better than another).
+    `kendall_tau`: between the rankings of two scenarios, each averaged over the families, and of
+    two families, each averaged over the scenarios. Descriptive: the cells were chosen, not sampled.
+    """
+    ranks = {(r["case"], r["metric"], r["algorithm"]): r["rank"] for r in records}
+    scenarios = list(dict.fromkeys(c["scenario"] for c in cells))
+    families = list(dict.fromkeys(c["benchmark"] for c in cells))
+    names = {(c["scenario"], c["benchmark"]): c["name"] for c in cells}
+    out: list[dict] = []
+    if len(scenarios) < 2 or len(families) < 2 or len(names) < len(scenarios) * len(families):
+        return out
+    for metric in OUTCOMES:
+        algorithms = sorted(a for a in {a for _, _, a in ranks} if all((n, metric, a) in ranks for n in names.values()))
+        grid = np.array([[[ranks[names[s, f], metric, a] for a in algorithms] for f in families] for s in scenarios])
+        effect = grid - grid.mean(axis=2, keepdims=True)
+        total = float((effect ** 2).sum())
+        if len(algorithms) < 3 or not total:
+            continue
+        own = effect.mean(axis=(0, 1))
+        by_scenario, by_family = effect.mean(axis=1), effect.mean(axis=0)
+        shares = {
+            "algorithm": effect[..., 0].size * float((own ** 2).sum()) / total,
+            "algorithm x scenario": len(families) * float(((by_scenario - own) ** 2).sum()) / total,
+            "algorithm x family": len(scenarios) * float(((by_family - own) ** 2).sum()) / total,
+        }
+        shares["rest"] = 1 - sum(shares.values())
+        out += [{"metric": metric, "measure": "share", "between": k, "value": v} for k, v in shares.items()]
+        for labels, means in ((scenarios, by_scenario), (families, by_family)):
+            for i, j in combinations(range(len(labels)), 2):
+                tau = float(stats.kendalltau(np.round(means[i], 9), np.round(means[j], 9)).statistic)
+                out.append({"metric": metric, "measure": "kendall_tau", "between": f"{labels[i]} - {labels[j]}", "value": tau})
     return out
 
 

@@ -34,6 +34,7 @@ from pathlib import Path
 
 import numpy as np
 from analysis_plots import (
+    GROUP_LABELS,
     LABELS,
     draw_decision_time,
     draw_factor_sensitivity,
@@ -131,8 +132,9 @@ def _run_cells(
     colours = group_of(groups_of(study))
     if draw_figures:
         for (group, metric), records in itertools.groupby(ranks, key=lambda r: (r["group"], r["metric"])):
-            label = LABELS.get(metric, "Overall: makespan and fidelity")
-            title = label if group == "all" else f"{label}, {group}"
+            # the figure shows ranks, so its title names the metric without the unit
+            label = LABELS.get(metric, "Overall: makespan and fidelity").split(" (")[0]
+            title = label if group == "all" else f"{label}, {GROUP_LABELS.get(group, group)}"
             draw_rank_intervals(list(records), title, out / "cd" / f"{group}__{metric}", colours)
     return ranks, pair_table(main_rows, study.get("planned_pairs") or [], alpha)
 

@@ -18,6 +18,7 @@ import generalise
 import mechanisms
 import placement
 import proxies
+import scenario_tables
 import stability
 import strengths
 import summarize
@@ -353,6 +354,37 @@ def test_the_cases_of_a_composite_scenario_predict_its_ranking():
     assert all(0 < r["tau_first_only"] < r["kendall_tau"] < 1 for r in found)
 
 
+def _grid(ranking_of):
+    """Records and cells of 2 scenarios x 2 families, each ranked in the order `ranking_of` gives."""
+    cells = [{"name": f"{s}/{f}", "scenario": s, "benchmark": f} for s in ("s1", "s2") for f in ("ghz", "dj")]
+    records = [
+        {"case": c["name"], "metric": m, "algorithm": a, "rank": i}
+        for c in cells for m in mechanisms.OUTCOMES for i, a in enumerate(ranking_of(c["scenario"], c["benchmark"]))
+    ]
+    return records, cells
+
+
+@pytest.mark.parametrize(("ranking_of", "source", "moved"), [
+    (lambda s, f: "ABCD", "algorithm", None),
+    (lambda s, f: "ABCD" if s == "s1" else "DCBA", "algorithm x scenario", "s1 - s2"),
+    (lambda s, f: "ABCD" if f == "ghz" else "DCBA", "algorithm x family", "ghz - dj"),
+    (lambda s, f: "ABCD" if (s == "s1") == (f == "ghz") else "DCBA", "rest", None),
+])
+def test_the_variation_of_the_ranks_goes_to_what_changes_them(ranking_of, source, moved):
+    found = [r for r in generalise.rank_variation(*_grid(ranking_of)) if r["metric"] == "makespan"]
+    shares = {r["between"]: r["value"] for r in found if r["measure"] == "share"}
+    assert shares.pop(source) == pytest.approx(1.0) and list(shares.values()) == pytest.approx([0.0] * 3)
+    taus = {r["between"]: r["value"] for r in found if r["measure"] == "kendall_tau"}
+    assert set(taus) == {"s1 - s2", "ghz - dj"}
+    if moved:
+        assert taus[moved] == pytest.approx(-1.0)
+
+
+def test_the_variation_of_the_ranks_needs_every_scenario_with_every_family():
+    records, cells = _grid(lambda s, f: "ABCD")
+    assert generalise.rank_variation(records, cells[:-1]) == []
+
+
 def test_moderators_recover_the_feature_a_gain_depends_on():
     """B gains in proportion to the load; every other feature varies without effect."""
     rows, cells = [], []
@@ -428,10 +460,10 @@ def test_a_stability_row_pools_its_panels_and_shows_the_smallest_tau(tmp_path):
     ]
     rows = stability.stability_rows(records, study)
     assert [(r["part"], r["setting"], r["where"], r["makespan"], r["average_fidelity"]) for r in rows] == [
-        ("C", "cắt cổng, half", "oversized · dj", 0.5, 0.4),
-        ("C", "cắt dây", "oversized · ghz, dj", 0.6, 0.3),  # wire cuts take no sizes: one row
-        ("I", "256–4096 shot", "narrow, many_jobs · ghz", 0.8, 0.9),
-        ("I", "cả hai", "E (2 ô) · cả bốn", 0.5, 0.8),
+        ("C", "gate cuts, half", "oversized · dj", 0.5, 0.4),
+        ("C", "wire cuts", "oversized · ghz, dj", 0.6, 0.3),  # wire cuts take no sizes: one row
+        ("I", "256–4096 shots", "narrow, many_jobs · ghz", 0.8, 0.9),
+        ("I", "both", "E (2 cells) · all four", 0.5, 0.8),
     ]
     stability.draw_stability(rows, tmp_path / "rank_stability")
     assert {p.name for p in tmp_path.iterdir()} == {"rank_stability.pdf", "rank_stability.png"}
@@ -628,3 +660,39 @@ def test_placement_refuses_to_pair_different_workloads():
     row = _placement_row("QOS", 1, placed=True, makespan=1, fidelity=1, latency=1)
     with pytest.raises(ValueError, match="different workloads"):
         placement.pairs_of([row], [row | {"workload_fingerprint": "other"}])
+
+
+def test_scenario_tables_hold_every_scenario_with_its_ranks_and_values():
+    circuits = dict(zip(scenario_tables.CIRCUIT_CASES, ("vqe_real_amp", "qpeexact", "randomcircuit", "grover"), strict=True))
+    study = STUDY | {
+        "algorithm_groups": {"ours": ["A"], "reimplemented": ["B_1"]}, "composites": {"mixed": [], "mixed_cut": []},
+        "cases": [
+            *({"name": s, "scenario": s, "benchmark": "ghz"} for s in scenario_tables.SINGLE),
+            *({"name": c, "scenario": "base", "benchmark": b} for c, b in circuits.items()),
+        ],
+    }
+    cells = [(c["scenario"], c["benchmark"]) for c in study["cases"]]
+    cells += [(s, b) for s in study["composites"] for b in ("dj", "ghz")]
+    rows = []
+    for scenario, benchmark in cells:
+        makespans = {"A": 1.0, "B_1": 2.0} if (scenario, benchmark) != ("mixed", "dj") else {"A": 100.0, "B_1": 20.0}
+        rows += [r | {"benchmark": benchmark} for r in _case_rows(scenario, makespans, seeds=8)]
+    index = mechanisms.index_rows(rows, study)
+    tables = scenario_tables.appendix(index, study, 0.05).split(r"\caption")[1:]
+    assert len(tables) == 2 + 2 + 1 + len(scenario_tables.SINGLE)
+
+    line = {t.split(r"\label{")[1].split("}")[0]: [x for x in t.splitlines() if r"\algo{B\_1}" in x][0] for t in tables}
+    # B_1 leads one of the four composite cells: rank 1.5 on mixed, 2 on mixed_cut, 1.75 on both
+    assert line["tab:scen-rank-makespan"].startswith(r"    \algo{B\_1} & $1{,}8$ & $\mathbf{1{,}5}$ & $2{,}0$ & $2{,}0$")
+    assert r"$2{,}090$ & $2{,}0$" in line["tab:scen-mixed-cut"]  # 2 s x the mean of 1.01..1.08
+    assert r"$20{,}90$ & $\mathbf{1{,}0}$" in line["tab:scen-mixed"]
+    assert r"$2{,}090$\,$\pm$\,$0{,}041$ & $2{,}0$" in line["tab:scen-wide"]
+
+    rows[0]["timed_out"] = True
+    with pytest.raises(ValueError, match="without a full result"):
+        scenario_tables.appendix(mechanisms.index_rows(rows, study), study, 0.05)
+
+
+def test_scenario_tables_round_ranks_like_the_other_tables():
+    assert scenario_tables.number(14.049999999999999, 1) == "$14{,}1$"
+    assert [scenario_tables.seconds(v) for v in (0.0861, 12.34, 377.05)] == ["$0{,}086$", "$12{,}34$", "$377{,}1$"]

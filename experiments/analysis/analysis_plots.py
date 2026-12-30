@@ -41,6 +41,12 @@ GROUP_STYLE = {
     "baseline_policies": ("#8c8c8c", "D"),
 }
 OTHER_STYLE = ("#666666", "D")
+# the groups as the paper names them, with its abbreviations
+GROUP_LABELS = {
+    "ours": "basic heuristics (CS)",
+    "reimplemented": "reimplemented (CL)",
+    "baseline_policies": "reference (TC)",
+}
 SEQUENTIAL = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 WHOLE_JOB, CUT_JOB = "#257de0", "#f47230"
 # decision times by kind of method; colours apart from GROUP_STYLE's, which mean the paper's groups
@@ -51,7 +57,8 @@ FAMILY_STYLE = {
     "learned": ("#0e8f8f", "^"),
     "heuristics and policies": ("#b3b3b3", None),
 }
-LABELLED_HEURISTICS = {"Greedy", "FFD", "RoundRobin"}
+LABELLED_HEURISTICS = {"ResourceAware", "Greedy", "FFD", "RoundRobin"}
+GANTT_ROW, GANTT_BAR = 0.35, 0.8  # inches per machine, and the share of them its bars take
 _OFFSETS = [(4, 3), (4, -9), (-4, 3), (-4, -9), (0, 6), (0, -12), (8, 9), (8, -15), (-8, 9), (-8, -15)]
 # farther places, joined to the point by a leader line, for a label that fits none of the near ones
 _FAR_OFFSETS = [(dx, dy) for dy in (16, -22, 28, -34, 40, -46) for dx in (14, -14, 32, -32)]
@@ -65,11 +72,6 @@ def _fmt(value: float) -> str:
     if value >= 1:
         return f"{value:.2f}"
     return f"{value:.2g}"
-
-
-def _decimal(value: float, digits: int = 1) -> str:
-    """A number with the decimal comma of the paper's language."""
-    return f"{value:.{digits}f}".replace(".", ",")
 
 
 def _style_axes(ax, grid_axis: str = "both") -> None:
@@ -124,11 +126,11 @@ def draw_rank_intervals(records: list[dict], title: str, path: Path, groups_of: 
     ax.set_ylim(k - 0.4, -0.6)
     ax.set_yticks(range(k), [r["algorithm"] for r in records])
     ax.tick_params(axis="y", length=0, labelsize=6.5)
-    ax.set_xlabel(f"Mean rank over {records[0]['cells']} cells, 95% bootstrap", fontsize=7, color=TEXT)
+    ax.set_xlabel(f"Mean rank over {records[0]['cells']} cells, with 95% bootstrap interval", fontsize=7, color=TEXT)
     ax.set_title(title, fontsize=8, color=TEXT, loc="left", pad=15 if len(present) > 1 else 4)
     handles = [
         Line2D([], [], color=GROUP_STYLE[g][0], marker=GROUP_STYLE[g][1], lw=1.4, markersize=4.5,
-               markeredgecolor=SURFACE, label=g)
+               markeredgecolor=SURFACE, label=GROUP_LABELS[g])
         for g in present
     ]
     if len(present) > 1:
@@ -226,7 +228,7 @@ def _group_legend(fig, groups_present: list[str]) -> None:
 
     handles = [
         Line2D([], [], color=GROUP_STYLE[g][0], marker=GROUP_STYLE[g][1], ls="", markersize=6,
-               markeredgecolor=SURFACE, label=g)
+               markeredgecolor=SURFACE, label=GROUP_LABELS[g])
         for g in groups_present
         if g in GROUP_STYLE
     ]
@@ -304,23 +306,42 @@ def run_pareto(rows: list[dict], groups: dict[str, list[str]], out: Path) -> lis
 # Panel titles. schedule_latency is left out: every vary experiment runs several runs at once,
 # and runs that share the CPU are not comparable (the latency suite, run one at a time, is a grid)
 SENSITIVITY_METRICS = {"makespan": "Makespan", "average_fidelity": "Fidelity", "crosstalk_exposure": "Crosstalk"}
+SETTING_NAMES = {  # a varied parameter as the figures name it; others keep their own name
+    "crosstalk_factor": "crosstalk factor κ",
+    "queue_policy": "queue policy",
+    "cut_type": "cut type",
+    "cutting_policy": "cutting policy",
+    "max_subexperiments": "cut budget",
+    "optimization_level": "transpiler level",
+}
+NO_CHANGE = 0.0005  # smaller relative changes are printed as 0.0%
 # Diverging: blue = better than the default setting, red = worse, gray = no change
 DIVERGING = ["#1757ac", "#6aabf1", "#efefef", "#eb6263", "#b8282a"]
 MIN_SCALE = 0.01  # a panel's colour scale reaches at least this relative change
 
 
+def _setting_name(parameter: str) -> str:
+    """'execution.optimization_level' -> 'transpiler level'."""
+    name = parameter.split(".")[-1]
+    return SETTING_NAMES.get(name, name)
+
+
+def _setting_value(value: object) -> str:
+    return f"{value:g}" if isinstance(value, float) else str(value)
+
+
 def _setting_label(setting: str) -> str:
-    """'{"execution.optimization_level": 0}' -> 'optimization_level=0'."""
-    return ", ".join(f"{k.split('.')[-1]}={v}" for k, v in json.loads(setting).items())
+    """'{"execution.optimization_level": 0}' -> 'transpiler level = 0'."""
+    return ", ".join(f"{_setting_name(k)} = {_setting_value(v)}" for k, v in json.loads(setting).items())
 
 
 def _setting_axis(settings: list[str]) -> tuple[list[str], str]:
     """Column labels of a vary experiment's settings and their axis title, joined by '/' when the
-    experiment varies several parameters: ['gate/half', 'wire/greedy'], 'cut_type/cutting_policy'."""
+    experiment varies several parameters: ['gate/half', 'wire/greedy'], 'cut type / cutting policy'."""
     parsed = [json.loads(s) for s in settings]
     keys = list(parsed[0])
-    ticks = ["/".join(f"{p[k]:g}" if isinstance(p[k], float) else str(p[k]) for k in keys) for p in parsed]
-    return ticks, "/".join(k.split(".")[-1] for k in keys)
+    ticks = ["/".join(_setting_value(p[k]) for k in keys) for p in parsed]
+    return ticks, " / ".join(_setting_name(k) for k in keys)
 
 
 def _sensitivity_panel(ax, change: np.ndarray, better: np.ndarray, cmap, ticks: list[str], rotation: int) -> None:
@@ -336,9 +357,9 @@ def _sensitivity_panel(ax, change: np.ndarray, better: np.ndarray, cmap, ticks: 
     for (i, j), v in np.ndenumerate(change):
         if np.isfinite(v):
             strong = abs(norm(-better[i, j]) - 0.5) > 0.32
-            ax.text(j, i, f"{100 * v:+.0f}" if abs(v) >= 1 else f"{100 * v:+.1f}", ha="center", va="center",
-                    fontsize=5.2, color=SURFACE if strong else TEXT)
-    ax.set_xticks(range(len(ticks)), ticks, fontsize=6, color=TEXT, rotation=rotation)
+            text = "0.0" if abs(v) < NO_CHANGE else f"{100 * v:+.{0 if abs(v) >= 1 else 1}f}"
+            ax.text(j, i, text, ha="center", va="center", fontsize=6.3, color=SURFACE if strong else TEXT)
+    ax.set_xticks(range(len(ticks)), ticks, fontsize=6.5, color=TEXT, rotation=rotation)
     ax.tick_params(length=0)
     for spine in ax.spines.values():
         spine.set_visible(False)
@@ -351,8 +372,8 @@ def _sensitivity_panel(ax, change: np.ndarray, better: np.ndarray, cmap, ticks: 
 def draw_factor_sensitivity(records: list[dict], order: list[str], out: Path) -> list[str]:
     """One heatmap per vary experiment: algorithms x settings, one panel per metric, cell =
     pooled relative change against the default setting, coloured by better (blue) or worse
-    (red) and labelled with the signed change in percent. Sized to be printed at about its own
-    size, two side by side on a page."""
+    (red) and labelled with the signed change in percent. A metric that no algorithm changes gets
+    no panel. Laid out in inches, to be printed at its own size."""
     import matplotlib.pyplot as plt
     from matplotlib.colors import LinearSegmentedColormap
 
@@ -362,18 +383,24 @@ def draw_factor_sensitivity(records: list[dict], order: list[str], out: Path) ->
         rows = [r for r in records if r["experiment"] == experiment]
         settings = sorted({r["setting"] for r in rows}, key=lambda s: sorted(json.loads(s).items()))
         algorithms = [a for a in order if any(r["algorithm"] == a for r in rows)]
-        metrics = [m for m in SENSITIVITY_METRICS if any(r["metric"] == m for r in rows)]
+        metrics = [
+            m for m in SENSITIVITY_METRICS
+            if any(r["metric"] == m and abs(r["relative_change"]) >= NO_CHANGE for r in rows)
+        ]
         if not (settings and algorithms and metrics):
             continue
         lookup = {(r["setting"], r["metric"], r["algorithm"]): r for r in rows}
         ticks, axis_title = _setting_axis(settings)
-        panel = max(0.5, 0.3 * len(settings))  # inches
+        panel = max(0.42, 0.34 * len(settings))  # inches
         # values wider than their column ('wire/greedy') stand upright
-        rotation = 90 if max(map(len, ticks)) * 3.3 > 72 * panel / len(settings) else 0
-        width = 1.1 + panel * len(metrics)
-        fig, axes = plt.subplots(
-            1, len(metrics), squeeze=False, sharey=True, figsize=(width, 0.9 + 0.12 * len(algorithms))
-        )
+        rotation = 90 if max(map(len, ticks)) * 3.6 > 72 * panel / len(settings) else 0
+        left, right, gap, top = 1.12, 0.04, 0.08, 0.5
+        bottom = 0.9 if rotation else 0.36
+        width = left + panel * len(metrics) + gap * (len(metrics) - 1) + right
+        height = top + 0.14 * len(algorithms) + bottom
+        fig, axes = plt.subplots(1, len(metrics), squeeze=False, sharey=True, figsize=(width, height))
+        fig.subplots_adjust(left=left / width, right=1 - right / width, bottom=bottom / height, top=1 - top / height,
+                            wspace=gap / panel)
         for ax, metric in zip(axes[0], metrics, strict=False):
             change = np.full((len(algorithms), len(settings)), np.nan)
             better = np.full_like(change, np.nan)
@@ -384,14 +411,15 @@ def draw_factor_sensitivity(records: list[dict], order: list[str], out: Path) ->
                         change[i, j], better[i, j] = r["relative_change"], r["improvement"]
             _sensitivity_panel(ax, change, better, cmap, ticks, rotation)
             ax.set_title(SENSITIVITY_METRICS[metric], fontsize=7, color=TEXT)
-        axes[0][0].set_yticks(range(len(algorithms)), algorithms, fontsize=6.5, color=TEXT)
-        axes[0][len(metrics) // 2].set_xlabel(axis_title, fontsize=6.5, color=TEXT_2)
-        default = _setting_label(rows[0]["default"])
-        title = f"{experiment}: change against {default}, % of the default mean (blue better, red worse)"
-        fig.suptitle(textwrap.fill(title, int(width * 19)), fontsize=7, color=TEXT, x=0.01, ha="left")
-        fig.tight_layout()
+        axes[0][0].set_yticks(range(len(algorithms)), algorithms, fontsize=6.8, color=TEXT)
+        fig.text((left + (width - right - left) / 2) / width, 0.05 / height, axis_title, fontsize=6.8, color=TEXT,
+                 ha="center", va="bottom")
+        # Non-breaking spaces: the title may wrap before "=", never around it.
+        title = f"Change (%) from {_setting_label(rows[0]['default'])}".replace(" = ", "\u00a0=\u00a0")
+        fig.text(0.04 / width, 1 - 0.04 / height, textwrap.fill(title, int(width * 17)), fontsize=7.2, color=TEXT,
+                 ha="left", va="top", linespacing=1.1)
         stem = out / f"factor_sensitivity_{experiment}"
-        _save(fig, stem)
+        _save(fig, stem, crop=None)
         written.append(stem.name)
     return written
 
@@ -407,6 +435,9 @@ def run_scaling(rows: list[dict], order: list[str], out: Path, figures: bool = T
     cmap = LinearSegmentedColormap.from_list("sequential", SEQUENTIAL)
     machine_sets = by_size(records)
     machines = {r["machine_set"]: r["machines"] for r in records}
+    # two sets of the same size need their names to be told apart
+    distinct = len(set(machines.values())) == len(machines)
+    titles = {s: f"{m} machines" if distinct else f"{m} machines ({s})" for s, m in machines.items()}
     sizes = sorted({r["num_jobs"] for r in records})
     algorithms = [a for a in order if any(r["algorithm"] == a for r in records)]
     lookup = {(r["machine_set"], r["num_jobs"], r["algorithm"]): r for r in records}
@@ -428,7 +459,7 @@ def run_scaling(rows: list[dict], order: list[str], out: Path, figures: bool = T
             len(machine_sets),
             squeeze=False,
             sharey=True,
-            figsize=(1.1 + 0.3 * len(sizes) * len(machine_sets), 0.7 + 0.12 * len(algorithms)),
+            figsize=(1.1 + 0.3 * len(sizes) * len(machine_sets), 0.7 + 0.14 * len(algorithms)),
         )
         for ax, machine_set in zip(axes[0], machine_sets, strict=False):
             grid = np.array(
@@ -444,13 +475,13 @@ def run_scaling(rows: list[dict], order: list[str], out: Path, figures: bool = T
                         _fmt(v),
                         ha="center",
                         va="center",
-                        fontsize=5.2,
+                        fontsize=6.0,
                         color=SURFACE if norm(v) > 0.55 else TEXT,
                     )
-            ax.set_xticks(range(len(sizes)), [str(n) for n in sizes], fontsize=6.5, color=TEXT)
-            ax.set_yticks(range(len(algorithms)), algorithms, fontsize=6.5, color=TEXT)
-            ax.set_xlabel("jobs n", fontsize=6.5, color=TEXT)
-            ax.set_title(f"{machines[machine_set]} machines ({machine_set})", fontsize=7, color=TEXT, loc="left")
+            ax.set_xticks(range(len(sizes)), [str(n) for n in sizes], fontsize=6.8, color=TEXT)
+            ax.set_yticks(range(len(algorithms)), algorithms, fontsize=6.8, color=TEXT)
+            ax.set_xlabel("number of jobs n", fontsize=6.8, color=TEXT)
+            ax.set_title(titles[machine_set], fontsize=7.2, color=TEXT, loc="left")
             ax.tick_params(length=0)
             for spine in ax.spines.values():
                 spine.set_visible(False)
@@ -509,7 +540,7 @@ def draw_decision_time(records: list[dict], order: list[str], out: Path) -> None
     ax.set_xscale("log", base=2)
     ax.set_yscale("log")
     ax.set_xticks(sizes, [str(n) for n in sizes])
-    ax.set_xlabel("jobs n", fontsize=7, color=TEXT)
+    ax.set_xlabel("number of jobs n", fontsize=7, color=TEXT)
     ax.set_ylabel(f"{LABELS['schedule_latency']}, median over seeds", fontsize=7, color=TEXT)
     _style_axes(ax, "y")
     ax.tick_params(labelsize=6.5)
@@ -534,6 +565,26 @@ def draw_decision_time(records: list[dict], order: list[str], out: Path) -> None
 def _short(job_id: str) -> str:
     label = job_id.removeprefix("job")
     return label.replace("_sub_", "").replace("_shot", "s")
+
+
+def _draw_schedule(ax, batches: list[dict], machines: list[str], inches_per_second: float) -> None:
+    """One algorithm's schedule: a row per machine, a bar per batch, labelled with its jobs where they fit
+    (on one line, else one job per line)."""
+    character, line = 0.047, 0.09  # inches one character and one line of the labels take
+    for batch in batches:
+        row, start = machines.index(batch["machine_name"]), batch["start_time"]
+        width, jobs = batch["end_time"] - start, [_short(j) for j in batch["job_ids"]]
+        cut = any("_sub_" in j for j in batch["job_ids"])
+        ax.barh(row, width, left=start, height=GANTT_BAR, color=CUT_JOB if cut else WHOLE_JOB, edgecolor=SURFACE, linewidth=1.0)
+        room = width * inches_per_second - 0.03
+        label = ",".join(jobs)
+        if len(label) * character > room and len(jobs) * line <= GANTT_ROW * GANTT_BAR:
+            label = "\n".join(jobs)
+        if max(map(len, label.split("\n"))) * character <= room:
+            ax.text(start + width / 2, row, label, ha="center", va="center", fontsize=6.3, linespacing=0.95, color=SURFACE)
+    ax.set_yticks(range(len(machines)), [m.replace("fake_", "") for m in machines], fontsize=6.8, color=TEXT)
+    ax.set_ylim(len(machines) - 0.5, -0.5)
+    _style_axes(ax, grid_axis="x")
 
 
 def run_gantt(
@@ -569,52 +620,27 @@ def run_gantt(
 
     machines = sorted({b["machine_name"] for s in results.values() for b in s["batches"]})
     horizon = max(b["end_time"] for s in results.values() for b in s["batches"])
-    fig, axes = plt.subplots(
-        len(results),
-        1,
-        sharex=True,
-        squeeze=False,
-        figsize=(7.0, 0.5 + (0.28 * len(machines) + 0.35) * len(results)),
-    )
-    for ax, (algorithm, summary) in zip(axes[:, 0], results.items(), strict=False):
-        for batch in summary["batches"]:
-            row = machines.index(batch["machine_name"])
-            cut = any("_sub_" in j for j in batch["job_ids"])
-            width = batch["end_time"] - batch["start_time"]
-            ax.barh(
-                row,
-                width,
-                left=batch["start_time"],
-                height=0.7,
-                color=CUT_JOB if cut else WHOLE_JOB,
-                edgecolor=SURFACE,
-                linewidth=1.0,
-            )
-            label = ",".join(_short(j) for j in batch["job_ids"])
-            if width / horizon > 0.012 * max(len(label), 2):
-                ax.text(
-                    batch["start_time"] + width / 2,
-                    row,
-                    label,
-                    ha="center",
-                    va="center",
-                    fontsize=5.5,
-                    color=SURFACE,
-                )
-        ax.set_yticks(range(len(machines)), [m.replace("fake_", "") for m in machines], fontsize=6.5, color=TEXT)
-        ax.invert_yaxis()
-        ax.set_title(f"{algorithm}  (makespan {summary['makespan']:.2f} s)", fontsize=7.5, color=TEXT, loc="left")
-        _style_axes(ax, grid_axis="x")
-    axes[-1, 0].set_xlabel("Virtual time (s)", fontsize=7.5, color=TEXT)
+    # laid out in inches, two algorithms a row, to be printed at its own size across a page
+    columns, panel, left, right, gap, top, title, bottom = 2, 3.05, 0.5, 0.05, 0.6, 0.27, 0.2, 0.36
+    lines = math.ceil(len(results) / columns)
+    room = GANTT_ROW * len(machines)
+    width, height = left + columns * panel + gap + right, top + lines * (title + room) + (lines - 1) * 0.12 + bottom
+    fig = plt.figure(figsize=(width, height))
+    for i, (algorithm, summary) in enumerate(results.items()):
+        line, column = divmod(i, columns)
+        x, y = left + column * (panel + gap), top + title + line * (title + room + 0.12)
+        ax = fig.add_axes((x / width, 1 - (y + room) / height, panel / width, room / height), xlim=(0, horizon * 1.01))
+        _draw_schedule(ax, summary["batches"], machines, panel / (horizon * 1.01))
+        ax.set_title(f"{algorithm} (makespan {summary['makespan']:.2f} s)", fontsize=7.5, color=TEXT, loc="left", pad=3)
+        if i + columns < len(results):  # another panel below it shows the time axis
+            ax.tick_params(axis="x", labelbottom=False)
+        else:
+            ax.set_xlabel("Virtual time (s)", fontsize=7.2, color=TEXT, labelpad=2)
     fig.legend(
-        handles=[Patch(color=WHOLE_JOB, label="whole jobs"), Patch(color=CUT_JOB, label="contains a cut subcircuit")],
-        loc="upper left",
-        bbox_to_anchor=(0.01, 1.0),
-        ncol=2,
-        frameon=False,
-        fontsize=7,
-        labelcolor=TEXT,
+        handles=[Patch(color=WHOLE_JOB, label="batch of whole jobs"),
+                 Patch(color=CUT_JOB, label="batch with a subcircuit of a cut job")],
+        loc="upper left", bbox_to_anchor=(left / width, 1.0), ncol=2, frameon=False, fontsize=7, labelcolor=TEXT,
+        borderaxespad=0.2,
     )
-    fig.tight_layout(rect=(0, 0, 1, 0.96))
-    _save(fig, out / "gantt")
+    _save(fig, out / "gantt", crop=None)
     return f"{main[0]} {scenario} {benchmark} seed {seed}: {', '.join(results)}"

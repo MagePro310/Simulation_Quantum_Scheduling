@@ -19,7 +19,7 @@ import csv
 import json
 from pathlib import Path
 
-from analysis_plots import GRID, SURFACE, TEXT, TEXT_2, _decimal, _save
+from analysis_plots import GRID, SURFACE, TEXT, TEXT_2, _save
 from summarize import load_study
 
 METRICS_SHOWN = {  # label, colour and marker
@@ -40,27 +40,27 @@ CIRCUITS = {"vqe_real_amp": "vqe", "qftentangled": "qft"}  # shorter names
 
 
 def _setting_text(setting: dict) -> str:
-    """A setting as the paper's table names it."""
+    """A setting as the figure names it."""
     values = {name.rsplit(".", 1)[-1]: value for name, value in setting.items()}
     match values:
         case {"crosstalk_factor": kappa}:
             return f"κ = {kappa:g}"
         case {"cut_type": "wire"}:  # takes no sizes, so both policies give the same cuts
-            return "cắt dây"
+            return "wire cuts"
         case {"cut_type": "gate", "cutting_policy": policy}:
-            return f"cắt cổng, {policy}"
+            return f"gate cuts, {policy}"
         case {"max_subexperiments": budget}:
             return rf"$\rho_{{\max}}={budget}$"
         case {"optimization_level": level}:
-            return f"mức biên dịch {level}"
+            return f"transpiler level {level}"
         case {"shots": _, "batch_overhead": _}:
-            return "cả hai"
+            return "both"
         case {"shots": shots}:
-            return f"{min(shots)}–{max(shots)} shot"
+            return f"{min(shots)}–{max(shots)} shots"
         case {"batch_overhead": seconds}:
-            return f"{_decimal(seconds)} s mỗi lô"
+            return f"{seconds:g} s per batch"
         case {"cut_shots": _}:
-            return "thêm shot"
+            return "more shots"
     return ", ".join(str(value) for value in values.values())
 
 
@@ -69,7 +69,7 @@ def _where(panels: set[tuple[str, str]], experiment: dict, composites: set[str])
     scenarios = [s for s in experiment["scenarios"] if any(s == p[0] for p in panels)]
     benchmarks = [b for b in experiment["benchmarks"] if any(b == p[1] for p in panels)]
     if len(scenarios) > 1 and set(scenarios) == composites:
-        return f"E ({len(panels)} ô) · cả bốn"
+        return f"E ({len(panels)} cells) · all four"
     return f"{', '.join(scenarios)} · {', '.join(CIRCUITS.get(b, b) for b in benchmarks)}"
 
 
@@ -112,8 +112,8 @@ def draw_stability(rows: list[dict], stem: Path) -> None:
     for tick in (0, 0.25, 0.5, 0.75, 1):
         x, last = zero + tick * (one - zero), tick == 1
         ax.plot([x, x], [top - 0.02, y + 0.02], color=TEXT_2 if last else GRID, lw=0.7 if last else 0.6, zorder=0)
-        ax.text(x, y + 0.05, f"{tick:g}".replace(".", ","), ha="center", va="top", fontsize=6, color=TEXT_2)
-    ax.text((zero + one) / 2, y + 0.17, r"Kendall $\tau$ với thứ hạng mặc định", ha="center", va="top", fontsize=6.5,
+        ax.text(x, y + 0.05, f"{tick:g}", ha="center", va="top", fontsize=6, color=TEXT_2)
+    ax.text((zero + one) / 2, y + 0.17, r"Kendall $\tau$ with the default ranking", ha="center", va="top", fontsize=6.5,
             color=TEXT)
     for (name, color, marker), x, shift in zip(METRICS_SHOWN.values(), value_x.values(), (0.11, 0.07), strict=True):
         ax.plot(x - shift, 0.13, marker=marker, color=color, ms=4, mew=0)
@@ -128,7 +128,7 @@ def draw_stability(rows: list[dict], stem: Path) -> None:
         for (metric, (_, color, marker)), shift in zip(METRICS_SHOWN.items(), (-0.016, 0.016), strict=True):
             ax.plot(zero + row[metric] * (one - zero), middle + shift, marker=marker, color=color, ms=4.4, mec=SURFACE,
                     mew=0.6, zorder=4 if metric == "makespan" else 3)
-            ax.text(value_x[metric], base, _decimal(row[metric], 2), ha="center", va="baseline", fontsize=6.2, color=TEXT)
+            ax.text(value_x[metric], base, f"{row[metric]:.2f}", ha="center", va="baseline", fontsize=6.2, color=TEXT)
     _save(fig, stem, crop=None)
 
 
@@ -139,9 +139,12 @@ def main() -> int:
     args = parser.parse_args()
 
     rows = []
-    for path in args.csv:
+    studies = [load_study(path) for path in args.csv]
+    # a suite with cases of its own (costs) lists no composites: E is E in every file
+    composites = next((s["composites"] for s in studies if s.get("composites")), {})
+    for path, study in zip(args.csv, studies, strict=True):
         with (path.parent / "analysis" / "rank_stability.csv").open(encoding="utf-8", newline="") as handle:
-            rows += stability_rows(list(csv.DictReader(handle)), load_study(path))
+            rows += stability_rows(list(csv.DictReader(handle)), {**study, "composites": composites})
     if not rows:
         print("No experiment of RQ4 in these files")
         return 1
