@@ -96,8 +96,9 @@ benchmarks:
                                # depth ~800, noise-dominated and slow to simulate
 
 # --------------------------------------------------------------------
-# Suites. A suite is a list of sweeps, or {extends, seeds}: another suite's sweeps on other
-# seeds. Two sweeps may ask for the same run; it is simulated once.
+# Suites. A suite is a list of sweeps, or {extends, seeds, add_algorithms}: another suite's
+# sweeps on other seeds, with more algorithms, or both. Two sweeps may ask for the same run; it
+# is simulated once.
 #
 # seeds: "a-b" (inclusive range) or a list; 1-30 are the evaluation seeds, 1001 and 1002 are
 # for looking before the predictions are fixed, 10000 and up train the learned algorithms.
@@ -249,6 +250,24 @@ suites:
         scheduling.algorithm_params:
           - {FidelityGNN: {predictor: gnn}}   # the least noisy free region
           - {FidelityGNN: {predictor: gnn}, ResourceAware: {region_choice: room}}   # the one that leaves the most room
+
+  # Two more algorithms on the cells of `full`, `costs` and `latency`: MTMB (Zheng et al. 2024) and
+  # QCRAFT_Shotwise (Bisicchia et al. 2026). Added on 2026-12-30, after `full` and `costs` had been
+  # read, so they are suites of their own: `algorithms` and what the predictions were tested on stay
+  # as they were. In the store of the suite extended, only the two are simulated. Their groups
+  # and planned pairs: `additions` in analysis.yaml.
+  full_added:      # 42600 runs, 2840 new
+    extends: full
+    add_algorithms: &added [MTMB, QCRAFT_Shotwise]
+  check_added:     # 2160 runs, 144 new in a store that has `check`: before the others, to find failures
+    extends: full_added
+    seeds: [1001]
+  costs_added:     # 19200 runs, 800 new after `full_added`
+    extends: costs
+    add_algorithms: *added
+  latency_added:   # 750 runs, 50 new; one at a time, in the store of `latency`
+    extends: latency
+    add_algorithms: *added
 
   costs_check:   # every cell of `costs` once, on a seed neither it nor `full` uses
     extends: costs

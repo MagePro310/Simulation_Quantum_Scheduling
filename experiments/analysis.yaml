@@ -197,6 +197,19 @@ planned_pairs:
   - [CutAndShoot, ShotwiseOnly]
   - [Qonductor, Greedy]   # Qonductor's baseline: FCFS (the paper does not say how it picks a machine)
 
+# For the suites of generate.yaml that add algorithms (`add_algorithms`): joined to algorithm_groups
+# and planned_pairs in those suites' own tables, never in those of `full` and `costs`. Post-hoc
+# (2026-12-30): both papers were added after `full` and `costs` had been read. They are in no
+# `decisions` and no prediction names them.
+additions:
+  algorithm_groups:
+    reimplemented: [MTMB, QCRAFT_Shotwise]
+  planned_pairs:
+    - [MTMB, BestFidelity]              # MTMB's baselines: Fidelity-Only, Waiting Time-Only
+    - [MTMB, Greedy]
+    - [QCRAFT_Shotwise, ShotwiseOnly]   # its own: bare shot-wise distribution, circuits one at a time
+    - [QCRAFT_Shotwise, Greedy]
+
 # The workload drawn in the Gantt figure
 gantt:
   scenario: mixed

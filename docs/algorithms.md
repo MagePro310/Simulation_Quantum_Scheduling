@@ -28,18 +28,23 @@ placement on the job compiled with it.
 | `NoTaDS` | each job on mapomatic's least noisy layout, whose score is the ILP's cost | `best_placement` |
 | `QOS` | the estimator's mapomatic layouts; two bundled jobs keep a free qubit between them | `best_placement`, then `region_placements` for a pair whose layouts are too close |
 | `ResourceAware` | jobs that share a QPU take disjoint connected regions | `region_placements` |
+| `MTMB` | each circuit on the free region with the highest weighted gate and readout fidelity, the main circuit first; the qubits next to a placed circuit are closed to the others | `Device.regions`, ranked by its own score, then `region_layout` |
 | `QuCloudPlus` | community-detection partition, then degree-aware allocation | `baselines/qucloud_mapping.py` |
 
-- These four take `qubit_placement=False` (`algorithm_params`) to leave placement to Qiskit and
+- These five take `qubit_placement=False` (`algorithm_params`) to leave placement to Qiskit and
   keep everything else: comparing the two says what choosing the qubits is worth.
 - The gain depends on the transpiler level. At level 1, the default, Qiskit keeps the trivial
   layout (qubits 0, 1, ...) whenever it needs no SWAP, whatever the noise, which is the case of
   most 2- and 3-qubit circuits: on Vigo a 2-qubit GHZ has an estimated fidelity of 0.893 there and
   0.957 on the best qubits. Levels 2 and 3 look for the least noisy layout themselves and find
-  the same 0.957. Suite `placement` of `experiments/generate.yaml` measures the gain at both.
+  the same 0.957. Suite `placement` of `experiments/generate.yaml` measures the gain at both, for
+  all but `MTMB`, which was added after it.
 - **Buffers and topology.** On the five-qubit T-shaped machines (Belem, Lima, Ourense, Quito,
   Valencia, Vigo) no two connected regions of two or more qubits have a free qubit between
-  them, so there `QOS` bundles a pair only if one is a one-qubit subcircuit. The linear ones hold 2 + 2, the 7- and 27-qubit ones more.
+  them, so there `QOS` and `MTMB` put two circuits together only if one is a one-qubit subcircuit.
+  The linear ones hold 2 + 2, the 7- and 27-qubit ones more. `MTMB` reaches 2 + 2 on Manila and
+  Santiago only: its main circuit takes the best region, which on Bogota and Rome is a pair in the
+  middle of the line and shuts out every other pair.
 - On the 7-qubit H-shaped machines no three links are disjoint, so `ResourceAware` puts at most
   two jobs of two or more qubits there, although seven qubits would hold three.
 - The placement fixes where the qubits start. Routing is the engine's: a deep circuit compiled
@@ -125,7 +130,7 @@ This repository's own heuristics (analysis group `ours`).
 
 ## Reimplemented papers: Batch and Window Cluster Schedulers
 
-Papers that schedule a batch of jobs across a cluster of independent QPUs, the problem this simulator studies (analysis group `reimplemented`). Most take the whole batch at once; `QuFlex`, `SCIM_MILQ_*`, `QCOEM`, `Qonductor` and `QOS` schedule a window or round of waiting jobs, which here is the batch. Two papers, Cut&Shoot and FitCut, schedule only the pieces (or shot shares) of **one** circuit at a time: running `CutAndShoot` and `FitCut` on a batch is this repository's extension, not the papers' setting (`NoTaDS` also reports one circuit at a time, but states its problem for a list of circuits). A paper that places each job alone as it arrives, without ever comparing waiting jobs, is out of scope.
+Papers that schedule a batch of jobs across a cluster of independent QPUs, the problem this simulator studies (analysis group `reimplemented`). Most take the whole batch at once; `QuFlex`, `SCIM_MILQ_*`, `QCOEM`, `Qonductor`, `QOS`, `MTMB` and `QCRAFT_Shotwise` schedule a window or round of waiting jobs, which here is the batch. `MTMB` and `QCRAFT_Shotwise` were added after the experiments with the other 28 had been read; they run in suites of their own (`experiments/README.md`, "Algorithms added later"). Two papers, Cut&Shoot and FitCut, schedule only the pieces (or shot shares) of **one** circuit at a time: running `CutAndShoot` and `FitCut` on a batch is this repository's extension, not the papers' setting (`NoTaDS` also reports one circuit at a time, but states its problem for a list of circuits). A paper that places each job alone as it arrives, without ever comparing waiting jobs, is out of scope.
 
 ### `QGroup`
 - **Module**: `algorithms/optimizers/qgroup.py` — Orenstein & Chaudhary, QCE 2024
@@ -207,6 +212,19 @@ Papers that schedule a batch of jobs across a cluster of independent QPUs, the p
 - **Parameters & Estimates**: Fidelity = calibrated `prod(1 - eps)` of the compiled job (no T2/crosstalk in cost function, no error mitigator); `ER_b, PA_b` use `(1 - x1)(1 - x2)` products of Supermarq features; `c = b = 0.5` (paper Sec. 8 default; code uses `c = 0.7, b = 0`); runs one unit (single job or bundle) per QPU at a time.
 - **Qubit placement**: every job gets mapomatic's layout, as in the code. *Restrict*: a pair is bundled as it is if its two layouts have a free qubit between them. *Re-evaluation*: otherwise both are placed again, on the two connected regions with a free qubit between them and the highest product of fidelities, and bundled if neither loses more than `epsilon`.
 - **Paper differences**: the paper gives no value for `epsilon`; `0.1` is the loss it calls acceptable ("< 10%", Sec. 9.4). It doesn't say whether a re-evaluated pair must have the buffer too; it does here, since the paper asks it of "any two bundled Qernels". The published code stops short of both policies (they are called without arguments, and no loss is compared).
+
+### `MTMB`
+- **Module**: `algorithms/heuristics/mtmb.py` — Zheng et al., CMC 79(2) 2024 (doi `10.32604/cmc.2024.048956`, no reference code)
+- **Core idea**: Takes the longest-waiting job as the main circuit, ranks the other waiting jobs by `(|depth - main depth|, qubits, multi-qubit gates)` and lets the top `K` join it on the machine with the shortest queue that fits the main circuit. Repeats until no job waits; each group is one batch.
+- **Parameters**: `K` is 6 if the machines' queues hold more than twice as many jobs as still wait to be sent, 2 if they hold no more than those, else 4 (`parallelism` fixes it; 0 turns multi-programming off). `weights` = `(0.4, 0.3, 0.3)`, `buffer_hops = 1`.
+- **Qubit placement**: main circuit first, then the others by decreasing number of two-qubit gates. Each takes the free connected region with the highest `SCORE = 0.4 D + 0.3 S + 0.3 M` (mean two-qubit, one-qubit and readout fidelity). Which qubit goes where inside the region is left to the compiler, since the paper does not say. Qubits within one hop of a placed circuit are closed; a circuit left without room waits for a later round.
+- **Paper differences**: every job is in the submission queue before anything runs, so a machine's queue holds all jobs already sent to it and `K` grows as the batch is worked off. The paper says that queue length and the number of queued circuits estimate the waiting time, but gives no formula: here machines compare by queue length in circuit executions (a batch counts once per QPD subexperiment), then by the number of circuits. It counts `K` with the main circuit in Sec. 5.2.4 and without it in Sec. 4; the latter is used. What happens to a partner that finds no room is this repository's choice.
+
+### `QCRAFT_Shotwise`
+- **Module**: `algorithms/heuristics/qcraft_shotwise.py` — Bisicchia et al., Information and Software Technology 191, 2026 (doi `10.1016/j.infsof.2025.108005`, code `github.com/Qcraft-UEx/QCRAFT-Scheduler-Shotwise`)
+- **Core idea**: Splits each job's shots evenly over every fitting machine (the code of `ShotwiseOnly`), then cuts each machine's queue into batches by AL-FIFO: the first circuit is always taken, and every later one that still fits is added.
+- **Notes**: Compared with `ShotwiseOnly` only the batches differ. That one leaves them to the engine, so they depend on `scheduling.queue_policy`: `strict` stops at the first job that does not fit, `backfill` passes it. Here the algorithm makes them, and a batch starts when the whole previous one is done.
+- **Paper differences**: the published scheduler sends a batch when a timer fires; here every job is queued before anything runs. The paper's second policy, Replica-based scheduling (copies of a circuit fill the idle qubits), is left out, since neither the paper nor the code says which circuits are copied or how often. Qubits are left to Qiskit, as in the code.
 
 ---
 

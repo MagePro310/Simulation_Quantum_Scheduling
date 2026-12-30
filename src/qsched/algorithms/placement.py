@@ -15,6 +15,7 @@ of (1 - calibrated error) over the job compiled as the engine compiles it, reado
   best first, used where jobs share the device (ResourceAware, QOS). Within a set the
   compiler chooses, on the device cut down to the set.
 
+MTMB ranks the regions by a score of its own and takes `region_layout` in the one it chooses.
 QuCloud+ has its own way (`baselines/qucloud_mapping.py`).
 """
 
@@ -148,17 +149,20 @@ def best_placement(info: JobInfo, device: Device) -> Placement:
 
 def region_placements(info: JobInfo, device: Device) -> list[Placement]:
     """A placement on each connected region of the job's width, highest estimated fidelity first."""
-    circuit = representative_circuit(info)
-    placements = []
-    for region in device.regions(circuit.num_qubits):
-        qubits = sorted(region)
-        compiled = generate_preset_pass_manager(
-            optimization_level=device.machine.optimization_level,
-            target=_cut_down(device.target, qubits),
-            seed_transpiler=ESTIMATE_SEED,
-        ).run(circuit)
-        placements.append(placed(info, device, tuple(qubits[i] for i in _start(compiled))))
+    regions = device.regions(representative_circuit(info).num_qubits)
+    placements = [placed(info, device, region_layout(info, region, device)) for region in regions]
     return sorted(placements, key=lambda p: -p.fidelity)   # stable: ties keep the regions' order
+
+
+def region_layout(info: JobInfo, region: Iterable[int], device: Device) -> tuple[int, ...]:
+    """The compiler's layout of a job on the device cut down to `region`, a connected set of its width."""
+    qubits = sorted(region)
+    compiled = generate_preset_pass_manager(
+        optimization_level=device.machine.optimization_level,
+        target=_cut_down(device.target, qubits),
+        seed_transpiler=ESTIMATE_SEED,
+    ).run(representative_circuit(info))
+    return tuple(qubits[i] for i in _start(compiled))
 
 
 def placed(info: JobInfo, device: Device, layout: tuple[int, ...]) -> Placement:

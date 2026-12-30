@@ -598,11 +598,15 @@ Trọng tâm của nghiên cứu này là so sánh, không phải đề xuất m
 
 \RQ{4} và \RQ{5} kiểm tra các kết luận còn đúng đến đâu khi đổi giả định của môi trường, chính sách vận hành và quy mô. Để kết quả kiểm tra lại được, dự đoán được cam kết trước khi chạy, và mỗi lần chạy lưu lại seed, cấu hình và phiên bản thư viện.
 
-Các giải thuật cho bài toán tĩnh trên cụm QPU độc lập có thể được cài đặt vào môi trường này qua giao diện giải thuật chung (\cref{sec:algorithms}), miễn là chúng không cần một cơ chế thực thi mà môi trường chưa mô hình hoá. Mười hai công trình đã được cài đặt lại và đánh giá (\cref{tab:lit-problem}), nhưng đó không phải là toàn bộ các công trình trong phạm vi.
+Các giải thuật cho bài toán tĩnh trên cụm QPU độc lập có thể được cài đặt vào môi trường này qua giao diện giải thuật chung (\cref{sec:algorithms}), miễn là chúng không cần một cơ chế thực thi mà môi trường chưa mô hình hoá. Mười hai công trình đã được cài đặt lại và đánh giá (\cref{tab:lit-problem}), nhưng đó không phải là toàn bộ các công trình liên quan. Chúng tôi biết sáu công trình khác gần với bài toán này. Bốn công trình trong số đó giải một bài toán khác với bài toán ở đây, mỗi công trình khác ở một điểm.
 
-Trong số các công trình còn lại mà chúng tôi biết, bốn công trình cần một cơ chế như vậy. Dehaini và cộng sự~\cite{dehaini2025deadline} và QuMod~\cite{kulkarni2026qumod} cần cắt có trao đổi cổ điển (LOCC) giữa các QPU; Dehaini và cộng sự còn cần hạn chót cho từng yêu cầu, điều workload tĩnh của chúng tôi không có. CircPack~\cite{palma2026circpack} cho các mạch bắt đầu lệch nhau trong cùng một shot và xếp chúng theo cấu trúc bẫy của máy bẫy ion. QuSplit~\cite{li2025qusplit} có thể chia các vòng lặp của một job VQE cho hai máy, nên cần môi trường chạy được cả vòng lặp biến phân.
+QuMod~\cite{kulkarni2026qumod} và Dehaini và cộng sự~\cite{dehaini2025deadline} lập lịch trên các QPU có trao đổi cổ điển với nhau, còn các QPU trong bài toán của chúng tôi không giao tiếp với nhau. Với cắt LOCC, kết quả đo ở mạch con phía trước quyết định phép toán ở mạch con phía sau, có thể nằm trên một QPU khác, nên hai mạch con không còn là hai job độc lập. Theo QuMod, trao đổi này thêm độ trễ vào từng shot, và thêm nhiễu từ phép đo giữa mạch, từ đường truyền và từ các phép toán có điều kiện. Những đại lượng này phụ thuộc vào liên kết giữa hai QPU, mà dữ liệu hiệu chuẩn của từng thiết bị không cho biết. QuMod cũng có một chế độ chỉ cắt LO, nhưng chế độ này gần với \algo{QuFlex}, đã có trong nghiên cứu: cả hai chỉ cắt một job khi các mạch con vừa những khe còn trống trong lịch. Dehaini và cộng sự còn cực đại số yêu cầu hoàn thành trước hạn chót. Bài toán của chúng tôi nhằm dùng tài nguyên hiệu quả chứ không nhằm đáp ứng hạn chót, và workload không có hạn chót; khi đó, mọi lịch có cùng giá trị theo hàm mục tiêu của họ.
 
-Hai công trình khác, MTMB~\cite{zheng2024mtmb} và Bisicchia và cộng sự~\cite{bisicchia2026multiprogramming}, không cần thêm cơ chế thực thi nào cho phần lập lịch, nhưng cũng chưa được đánh giá ở đây. Công trình thứ hai chia shot của mỗi mạch cho nhiều QPU rồi ghép các mạch trên từng QPU theo thứ tự đến, gần với \algo{ShotwiseOnly} trong nghiên cứu này. Các công trình này là hướng mở rộng tự nhiên (\cref{sec:conclusion}). Các bộ lập lịch chỉ quyết định cho từng job ngay khi nó đến nằm ngoài phạm vi này (\cref{subsec:scope}).
+CircPack~\cite{palma2026circpack} được thiết kế cho máy bẫy ion (trapped-ion) và dựa vào ba đặc điểm mà các thiết bị siêu dẫn (superconducting) trong nghiên cứu này không có hoặc có ở mức kém hơn. Thứ nhất, mọi qubit trong một bẫy nối trực tiếp với nhau, nên đặt mạch vào qubit nào cũng không tốn SWAP; trên thiết bị siêu dẫn, vùng qubit quyết định số SWAP và mức lỗi (\cref{subsec:placement}). Thứ hai, phép đo và đặt lại qubit giữa mạch ít ảnh hưởng đến các qubit khác, nên một mạch có thể bắt đầu trên những qubit vừa được giải phóng trong khi mạch khác của cùng shot còn chạy; trên thiết bị siêu dẫn, phép đo có thể làm hỏng trạng thái của qubit lân cận, và trong mô hình của chúng tôi các job của một lô bắt đầu cùng lúc (\cref{as:nonpreempt}). Thứ ba, giải thuật xếp mạch theo từng bẫy và ngắt lịch theo số cổng hai qubit để giảm số lần di chuyển ion, một thao tác không có trên thiết bị siêu dẫn. Nếu bỏ ba phần này, phần còn lại chỉ là cân bằng tải giữa các máy rồi đóng thùng theo số qubit giảm dần, nên kết quả của nó không đại diện cho CircPack.
+
+QuSplit~\cite{li2025qusplit} có thể chia các vòng lặp của một job VQE thành hai giai đoạn: giai đoạn đầu chạy trên máy nhiều nhiễu hơn, giai đoạn sau trên máy ít nhiễu hơn. Lợi ích của cách chia này đến từ quá trình hội tụ của VQE. Đơn vị lập lịch của chúng tôi là một mạch với số shot cho trước (\cref{sec:problem}), không có vòng lặp để chia.
+
+Hai công trình còn lại, MTMB~\cite{zheng2024mtmb} và Bisicchia và cộng sự~\cite{bisicchia2026multiprogramming}, nằm trong phạm vi của bài (\cref{subsec:scope}) và không cần thêm cơ chế thực thi nào cho phần lập lịch, nhưng chưa được đánh giá ở đây. Công trình thứ hai chia shot của mỗi mạch cho nhiều QPU rồi ghép các mạch trên từng QPU theo thứ tự đến, gần với \algo{ShotwiseOnly} trong nghiên cứu này. Hai công trình này là hướng mở rộng tự nhiên (\cref{sec:conclusion}). Các bộ lập lịch chỉ quyết định cho từng job ngay khi nó đến nằm ngoài phạm vi này (\cref{subsec:scope}).
 
 %% =====================================================================
 \section{Phát biểu bài toán lập lịch tĩnh}
@@ -1986,12 +1990,11 @@ Ngay trên phân phối huấn luyện, cả hai đều không vượt được 
     I & E ($12$ ô) & cả bốn & cả hai & $0{,}52$ & $0{,}66$ \\
     J & \texttt{oversized} & ghz, dj & thêm shot & $0{,}88$ & $0{,}79$ \\
     J & \texttt{base} & ghz, vqe & thêm shot & $1{,}00$ & $0{,}98$ \\
-    J & E ($12$ ô) & cả bốn & thêm shot & $0{,}89$ & $0{,}86$ \\ %% J-RERUN: dòng này
+    J & E ($12$ ô) & cả bốn & thêm shot & $0{,}89$ & $0{,}86$ \\
     \bottomrule
   \end{tabular}
 \end{table}
 
-%% J-RERUN: hàng cuối của hình; vẽ lại bằng experiments/analysis/stability.py
 \begin{figure}[t]
   \centering
   \includegraphics[width=\columnwidth]{figures/rank_stability.pdf}
@@ -2071,10 +2074,9 @@ Trên $12$ ô của E, khi cả hai thay đổi cùng tác động (\cref{tab:co
 \algo{QGroup} được thiết kế cho đúng chi phí $1{,}8$\,s này, nhưng không có lợi hơn khi chi phí được tính. Trên hai case, riêng chi phí này không đổi makespan của nó so với \algo{RoundRobin} ($0{,}97$ và $0{,}98$ lần). Trên E, với cả hai thay đổi, nó chậm hơn \algo{Greedy}, \algo{ParallelRoundRobin} và \algo{QuCloudPlus} $10$--$11\%$ và chỉ nhanh hơn ở $2$ trên $12$ ô ($p=0{,}037$ với cả ba); ở thiết lập mặc định, trên cùng các seed, mức chênh $7$--$10\%$ không có ý nghĩa.
 
 \paragraph{Số shot của thí nghiệm con (J)}
-%% J-RERUN: mọi số ``Trên E'' của đoạn này (oversized và base không đổi); xoá \todo sau khi cập nhật; câu về phần J ở đoạn Đánh đổi (RQ1) dựa vào kết luận của đoạn này
 Khi mỗi thí nghiệm con có đủ shot để đạt cận phương sai của mạch không cắt, makespan của các giải thuật có mạch bị cắt tăng $50$--$237\%$ tuỳ case, còn fidelity tăng rất ít: mức tăng lớn nhất là $0{,}003$, và hai trong bốn dự đoán về mức tăng fidelity không cho thấy hiệu ứng (\cref{tab:costs-pred}).
 
-Trên E, makespan của \algo{CutAndShoot} dài gấp $1{,}43$ lần, đổi lại $0{,}001$ fidelity, và cả bốn giải thuật cắt mọi job gốc vẫn có hạng kém hơn \algo{Qonductor} ở cả hai mục tiêu (\cref{tab:costs-ranks}). Chênh lệch fidelity của nó so với \algo{Vanilla} gần như giữ nguyên ($-0{,}007$ và $-0{,}006$, mỗi bên tốt hơn ở $6$ ô, $p=1$). Như vậy, cắt chủ động không đổi lại được fidelity trên E không phải vì môi trường cấp ít shot cho thí nghiệm con. Thứ hạng hầu như không đổi: tính trên hạng trung bình của $12$ ô, $\tau$ là $0{,}97$ với makespan và $0{,}94$ với fidelity. \todo{Các số trên E của phần J (ở đây, \cref{tab:rq4-stab,tab:costs-ranks,fig:rq4-stab}) còn lấy từ bản code cấp $s_j\gamma_j/\rho_j$ shot; hai ô QFT của \texttt{mixed} và \texttt{mixed\_queue} đang chờ chạy lại.}
+Trên E, makespan của \algo{CutAndShoot} dài gấp $1{,}60$ lần, đổi lại $0{,}001$ fidelity, và cả bốn giải thuật cắt mọi job gốc vẫn bị trội ở ít nhất $8$ trong $12$ ô và vẫn có hạng kém hơn \algo{Qonductor} ở cả hai mục tiêu (\cref{tab:costs-ranks}). Chênh lệch fidelity của nó so với \algo{Vanilla} gần như giữ nguyên ($-0{,}007$ và $-0{,}006$, mỗi bên tốt hơn ở $6$ ô, $p=1$). Như vậy, cắt chủ động không đổi lại được fidelity trên E không phải vì môi trường cấp ít shot cho thí nghiệm con. Thứ hạng hầu như không đổi: tính trên hạng trung bình của $12$ ô, $\tau$ là $0{,}97$ với makespan và $0{,}94$ với fidelity.
 
 %% ---------------------------------------------------------------------
 \subsection{RQ5: Quy mô và chi phí ra quyết định}
@@ -2334,7 +2336,7 @@ Lợi ích của gộp đi theo độ vừa khít của job với máy, còn ch�
 
 Các kết quả này cho phép trả lời câu hỏi đặt ra ở \cref{sec:intro}: \emph{với workload và mục tiêu cho trước, nên chọn giải thuật nào?} Không có một lựa chọn chung: mục tiêu quyết định nhóm giải thuật, còn workload quyết định giải thuật trong nhóm. Nếu ưu tiên makespan, nên gộp job, bằng \algo{SCIM\_MILQ\_Meta}, hoặc \algo{FFD} khi cần quyết định nhanh. Nếu ưu tiên fidelity, nên chọn máy theo xác suất thành công ước lượng của từng job, như \algo{BestFidelity}, và chấp nhận lịch dài hơn. Với cả hai mục tiêu, chỉ nên cắt những mạch không vừa máy nào. \Cref{tab:guide} cho khuyến nghị theo từng điều kiện của workload, trong phạm vi quy mô và mô hình thời gian đã kiểm tra.
 
-Có năm hướng phát triển tiếp theo. Hướng thứ nhất là mở rộng sang lập lịch trực tuyến (online), với job đến theo một quá trình ngẫu nhiên và có độ ưu tiên; đây là bài toán mà bốn giải thuật bị loại (\cref{subsec:scope}) hướng tới. Hướng thứ hai là bổ sung các công trình trong phạm vi nhưng chưa được đưa vào thực nghiệm (\cref{subsec:gaps}), trong đó các bộ lập lịch có cắt LOCC giữa các QPU (QuMod, Dehaini và cộng sự) cần môi trường mô hình hoá được trao đổi cổ điển trước. Hướng thứ ba là huấn luyện lại giải thuật học tăng cường với hàm thưởng được chuẩn hoá theo mô hình thời gian của môi trường, để tách ảnh hưởng của thiết kế hàm thưởng khỏi ảnh hưởng của chính phương pháp học (\cref{subsec:learned}). Hướng thứ tư là đưa nhiễu xuyên kênh và chất lượng từng qubit vào trực tiếp mục tiêu lập lịch. Hướng cuối cùng là xác thực các kết luận trên phần cứng lượng tử thật.
+Có năm hướng phát triển tiếp theo. Hướng thứ nhất là mở rộng sang lập lịch trực tuyến (online), với job đến theo một quá trình ngẫu nhiên và có độ ưu tiên; đây là bài toán mà bốn giải thuật bị loại (\cref{subsec:scope}) hướng tới. Hướng thứ hai là bổ sung hai công trình trong phạm vi nhưng chưa được đưa vào thực nghiệm (MTMB~\cite{zheng2024mtmb}, Bisicchia và cộng sự~\cite{bisicchia2026multiprogramming}; \cref{subsec:gaps}), và mô hình hoá trao đổi cổ điển giữa các QPU để đánh giá được cả các bộ lập lịch có cắt LOCC như QuMod và Dehaini và cộng sự. Hướng thứ ba là huấn luyện lại giải thuật học tăng cường với hàm thưởng được chuẩn hoá theo mô hình thời gian của môi trường, để tách ảnh hưởng của thiết kế hàm thưởng khỏi ảnh hưởng của chính phương pháp học (\cref{subsec:learned}). Hướng thứ tư là đưa nhiễu xuyên kênh và chất lượng từng qubit vào trực tiếp mục tiêu lập lịch. Hướng cuối cùng là xác thực các kết luận trên phần cứng lượng tử thật.
 
 %% =====================================================================
 %% Các mục bắt buộc theo yêu cầu của Elsevier
@@ -2535,7 +2537,6 @@ Phụ lục này cho số liệu đầy đủ của hai phần bổ sung I và J
   \end{tabular}
 \end{table*}
 
-%% J-RERUN: hai cột J của bảng này
 \begin{table}[tp]
   \centering
   \caption{Hạng trung bình trên $12$ ô của E (seed $1$--$10$) ở thiết lập mặc định (MĐ), với số shot khác nhau và $1{,}8$\,s mỗi lô (I), và với thêm shot cho thí nghiệm con (J). In đậm: nhóm đứng đầu của cột (\cref{subsec:stats}); như ở \cref{tab:rq1}, kiểm định ghép cặp theo ô, nên một giải thuật ngoài nhóm có thể có hạng tốt hơn một giải thuật trong nhóm. Cột MĐ khác \cref{tab:rq1} vì chỉ dùng $10$ trong $30$ seed. Nguồn: suite \texttt{costs}, \texttt{analyze.py --experiment}.}
@@ -2555,14 +2556,14 @@ Phụ lục này cho số liệu đầy đủ của hai phần bổ sung I và J
     \algo{LPT} & $11{,}8$ & $11{,}8$ & $11{,}6$ & $13{,}8$ & $13{,}8$ & $14{,}0$ \\
     \midrule
     \multicolumn{7}{@{}l}{\textit{Tham chiếu (TC)}} \\
-    \algo{Greedy} & $9{,}7$ & $\mathbf{6{,}8}$ & $9{,}6$ & $15{,}7$ & $15{,}7$ & $15{,}5$ \\
+    \algo{Greedy} & $9{,}7$ & $\mathbf{6{,}8}$ & $9{,}6$ & $15{,}7$ & $15{,}7$ & $15{,}6$ \\
     \algo{Random} & $19{,}6$ & $19{,}4$ & $19{,}4$ & $18{,}6$ & $19{,}0$ & $18{,}7$ \\
     \algo{RoundRobin} & $12{,}7$ & $10{,}9$ & $12{,}6$ & $18{,}0$ & $17{,}9$ & $18{,}0$ \\
     \algo{ParallelRoundRobin} & $8{,}9$ & $\mathbf{6{,}5}$ & $8{,}8$ & $15{,}8$ & $16{,}4$ & $16{,}1$ \\
     \algo{BestFidelity} & $22{,}4$ & $22{,}0$ & $22{,}1$ & $\mathbf{3{,}5}$ & $\mathbf{3{,}6}$ & $\mathbf{3{,}4}$ \\
     \algo{SEF} & $25{,}2$ & $25{,}4$ & $24{,}7$ & $\mathbf{3{,}9}$ & $\mathbf{4{,}1}$ & $\mathbf{4{,}0}$ \\
     \algo{FDF} & $25{,}2$ & $25{,}4$ & $24{,}7$ & $\mathbf{3{,}9}$ & $\mathbf{4{,}1}$ & $\mathbf{4{,}0}$ \\
-    \algo{QuCloudPlus} & $9{,}9$ & $\mathbf{8{,}4}$ & $9{,}9$ & $20{,}2$ & $20{,}9$ & $20{,}3$ \\
+    \algo{QuCloudPlus} & $9{,}9$ & $\mathbf{8{,}4}$ & $9{,}9$ & $20{,}2$ & $20{,}9$ & $20{,}4$ \\
     \algo{Vanilla} & $12{,}7$ & $15{,}4$ & $12{,}7$ & $17{,}3$ & $16{,}9$ & $17{,}4$ \\
     \algo{CutOnly} & $22{,}2$ & $20{,}7$ & $22{,}5$ & $19{,}7$ & $18{,}7$ & $19{,}4$ \\
     \algo{ShotwiseOnly} & $8{,}0$ & $21{,}5$ & $7{,}9$ & $17{,}8$ & $17{,}8$ & $17{,}8$ \\
@@ -2574,10 +2575,10 @@ Phụ lục này cho số liệu đầy đủ của hai phần bổ sung I và J
     \algo{SCIM\_MILQ\_Meta} & $\mathbf{3{,}2}$ & $\mathbf{4{,}1}$ & $\mathbf{3{,}2}$ & $22{,}9$ & $20{,}8$ & $22{,}7$ \\
     \algo{SCIM\_MILQ\_RL} & $7{,}6$ & $8{,}3$ & $7{,}9$ & $19{,}7$ & $18{,}9$ & $20{,}1$ \\
     \algo{QCOEM} & $17{,}2$ & $16{,}9$ & $17{,}1$ & $10{,}0$ & $10{,}7$ & $10{,}1$ \\
-    \algo{ResourceAware} & $20{,}3$ & $17{,}4$ & $20{,}4$ & $14{,}5$ & $17{,}6$ & $14{,}5$ \\
+    \algo{ResourceAware} & $20{,}3$ & $17{,}4$ & $20{,}4$ & $14{,}5$ & $17{,}6$ & $14{,}6$ \\
     \algo{FidelityGNN} & $14{,}6$ & $12{,}8$ & $14{,}7$ & $7{,}7$ & $7{,}3$ & $7{,}8$ \\
-    \algo{CutAndShoot} & $20{,}5$ & $24{,}6$ & $20{,}8$ & $18{,}8$ & $18{,}7$ & $18{,}7$ \\
-    \algo{NoTaDS} & $25{,}2$ & $24{,}7$ & $25{,}2$ & $\mathbf{6{,}7}$ & $\mathbf{6{,}9}$ & $\mathbf{6{,}6}$ \\
+    \algo{CutAndShoot} & $20{,}5$ & $24{,}6$ & $20{,}8$ & $18{,}8$ & $18{,}7$ & $18{,}4$ \\
+    \algo{NoTaDS} & $25{,}2$ & $24{,}7$ & $25{,}2$ & $\mathbf{6{,}7}$ & $\mathbf{6{,}9}$ & $\mathbf{6{,}5}$ \\
     \algo{FitCut} & $12{,}7$ & $10{,}3$ & $14{,}0$ & $14{,}6$ & $15{,}2$ & $14{,}6$ \\
     \algo{Qonductor} & $17{,}8$ & $16{,}0$ & $18{,}0$ & $4{,}8$ & $5{,}0$ & $4{,}7$ \\
     \algo{QOS} & $11{,}0$ & $10{,}5$ & $10{,}9$ & $8{,}8$ & $9{,}4$ & $9{,}1$ \\

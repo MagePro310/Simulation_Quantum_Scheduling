@@ -25,7 +25,7 @@ import yaml
 from run_experiments import add_selection_arguments, choose, expand, load_suite
 from run_store import HEADERS, RunStore
 
-from qsched.matrix import base_suite, on_suite_seeds, suite_sweeps
+from qsched.matrix import added_algorithms, as_in_suite, base_suite, suite_sweeps
 from qsched.paths import ANALYSIS_PATH, EXPERIMENTS_DIR
 
 COORDINATES = [
@@ -53,6 +53,22 @@ def collect(runs: list[dict], stored: dict[str, dict]) -> list[dict]:
     ]
 
 
+def with_additions(analysis: dict, matrix: dict, suite: str) -> tuple[dict, dict]:
+    """(analysis, matrix) as a suite reads them: with its added algorithms, their groups and planned pairs.
+
+    Unchanged for a suite that adds none, whose tables and tests stay those of the 28 algorithms.
+    """
+    added = added_algorithms(matrix, suite)
+    if not added:
+        return analysis, matrix
+    extra = analysis["additions"]
+    groups = {name: [*members, *(a for a in extra["algorithm_groups"].get(name, []) if a in added)]
+              for name, members in analysis["algorithm_groups"].items()}
+    pairs = [pair for pair in extra["planned_pairs"] if pair[0] in added]
+    analysis = {**analysis, "algorithm_groups": groups, "planned_pairs": [*analysis["planned_pairs"], *pairs]}
+    return analysis, {**matrix, "algorithms": [*matrix["algorithms"], *added]}
+
+
 def check_analysis(analysis: dict, matrix: dict) -> None:
     """Raise ValueError unless every algorithm of the matrix is in exactly one algorithm_group.
 
@@ -77,7 +93,7 @@ def check_analysis(analysis: dict, matrix: dict) -> None:
 def experiments_of(analysis: dict, matrix: dict, suite: str) -> list[dict]:
     """The experiments that read a suite: analysis.yaml's, or the suite's own sweeps if it lists none."""
     listed = (analysis.get("experiments") or {}).get(base_suite(matrix, suite))
-    return on_suite_seeds(matrix, suite, listed) if listed else suite_sweeps(matrix, suite)
+    return as_in_suite(matrix, suite, listed) if listed else suite_sweeps(matrix, suite)
 
 
 def cases_of(analysis: dict, matrix: dict, suite: str) -> dict:
@@ -92,7 +108,7 @@ def write_study(path: Path, suite: str, matrix: dict, analysis: dict, experiment
     """What the analysis scripts need to know about runs.csv: its experiments and analysis.yaml's settings."""
     study = {
         "suite": suite,
-        **{key: value for key, value in analysis.items() if key not in ("experiments", "suite_cases")},
+        **{key: value for key, value in analysis.items() if key not in ("experiments", "suite_cases", "additions")},
         **cases_of(analysis, matrix, suite),
         "experiments": experiments,
         "defaults": matrix["defaults"],
@@ -113,8 +129,9 @@ def main() -> int:
 
     matrix = load_suite(parser, args)
     analysis = yaml.safe_load(ANALYSIS_PATH.read_text(encoding="utf-8"))
+    analysis, as_read = with_additions(analysis, matrix, args.suite)
     try:
-        check_analysis(analysis, matrix)
+        check_analysis(analysis, as_read)
     except ValueError as error:
         parser.error(str(error))
     experiments = choose(parser, experiments_of(analysis, matrix, args.suite), args.experiment)

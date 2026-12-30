@@ -277,6 +277,36 @@ on 2026-12-25, after `full` had been read: a post-hoc change, to be reported as 
 may still hold their runs; `collect.py` ignores them.
 `collect.py` refuses groups that miss an algorithm or have it twice.
 
+### Algorithms added later
+
+`MTMB` (Zheng et al., CMC 2024) and `QCRAFT_Shotwise` (Bisicchia et al., IST 2026) meet the same rule. They
+were added on 2026-12-30, after `full` and `costs` had been read: a post-hoc change, to be reported as
+one. The 28 `algorithms`, their groups, decisions and predictions stay as committed. The two run in suites
+that extend the original ones (`add_algorithms` in `generate.yaml`) and take the other 28 algorithms'
+runs from the store, so only theirs are simulated:
+
+| Suite | Extends | Runs | New |
+|---|---|---|---|
+| `check_added` | `full`, on seed 1001 | 2160 | 144 |
+| `full_added` | `full` | 42600 | 2840 |
+| `costs_added` | `costs` | 19200 | 800 after `full_added` |
+| `latency_added` | `latency` | 750 | 50 |
+
+```bash
+export STORE=experiments/results/store_placement OTHER_COMMITS=reuse   # the store with the current runs of full
+SUITE=check_added bash experiments/run/run_full.sh      # finds failures early
+SUITE=full_added bash experiments/run/run_full.sh
+SUITE=costs_added bash experiments/run/run_full.sh
+SUITE=latency_added STORE=experiments/results/store_latency_placement bash experiments/run/run_full.sh  # nothing else running
+```
+
+Their tables go to folders of their own (`results/full_added/`, ...), where the two join the group
+`reimplemented` and four planned pairs are added (`additions` in `analysis.yaml`). Ranks there are among 30
+algorithms and Holm corrects for four more pairs, so numbers can differ from those of `full`. The
+predictions are not tested again: `strengths.py` does not run for these suites.
+
+### Leaving algorithms out
+
 To see which conclusions depend on some algorithms, analyse the runs without them (post-hoc, nothing
 is simulated). The paper does this for `CutAndShoot` and `FitCut`, and again with `Vanilla`, `CutOnly`
 and `ShotwiseOnly`, which are here only as Cut&Shoot's baselines:
@@ -312,6 +342,7 @@ The models are committed with the code. To retrain them, see `train/README.md`. 
 | `costs_check` | Every cell of `costs` once, on seed 1001 | 1400 |
 | `costs` | Parts I and J. The runs at the default settings are runs of `full` and come from its store (`OTHER_COMMITS=reuse`) | 17920, 11200 of them new |
 | `latency` | n {4, 8, 16, 32, 64} on three machines, seeds 1-5, **one run at a time** in a store of its own: the decision times of D | 700 |
+| `check_added`, `full_added`, `costs_added`, `latency_added` | The same cells with two more algorithms ([Algorithms added later](#algorithms-added-later)) | 3834 new in all |
 
 A row of `full`'s `runs.csv` is a run as one experiment uses it, so there are more rows than runs.
 `latency` is separate because decision times measured while other runs share the CPU are not
@@ -646,8 +677,8 @@ Every figure is written as PDF (for LaTeX) and PNG.
   a test checks it;
 - `suites`: lists of sweeps with `scenarios` (or a `grid` of `num_jobs` x `machines`),
   `benchmarks`, `seeds` (`"1-30"` or a list), optional `vary` (dotted config paths, all
-  combinations) and optional `algorithms`; or `{extends, seeds}`, another suite's sweeps on
-  other seeds.
+  combinations) and optional `algorithms`; or `{extends, seeds, add_algorithms}`, another suite's
+  sweeps on other seeds, with more algorithms, or both.
 
 **What is read**, in `analysis.yaml`:
 
