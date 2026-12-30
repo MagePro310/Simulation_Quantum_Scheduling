@@ -584,7 +584,7 @@ Mỗi công trình báo cáo một tập metric riêng (\cref{tab:lit-metric}). 
 
   \medskip
   \begin{minipage}{0.92\textwidth}
-    \emph{Hoàn thành}: từ lúc job đến tới lúc xong, gồm cả chờ và chạy. \emph{Mức sử dụng}: tỉ lệ dùng QPU, hoặc độ đều của tải giữa các QPU. \emph{Cắt mạch}: cái giá của phép cắt. \emph{Ra quyết định}: thời gian mà chính bộ lập lịch cần để tính ra lịch. Ô trống: chúng tôi không tìm thấy đại lượng này trong bài. Thứ tự và nhóm như \cref{tab:lit-problem}.\\
+    \emph{Makespan}: thời điểm job cuối cùng của cả tập hoàn thành. \emph{Hoàn thành}: thời gian của một job từ lúc đến tới lúc xong, gồm cả chờ và chạy. \emph{Chờ}: thời gian job đợi trong hàng đợi trước khi chạy. \emph{Chạy}: thời gian job thực sự thực thi trên QPU. \emph{Mức sử dụng}: tỉ lệ dùng QPU, hoặc độ đều của tải giữa các QPU. \emph{Cắt mạch}: cái giá của phép cắt. \emph{Ra quyết định}: thời gian mà chính bộ lập lịch cần để tính ra lịch. Ô trống: chúng tôi không tìm thấy đại lượng này trong bài. Thứ tự và nhóm như \cref{tab:lit-problem}.\\
     \emph{ESP}: xác suất thành công ước lượng (\cref{subsec:comparison}). \emph{ESP dạng mũ}: $\exp(-\sum\varepsilon)$ trên các cổng. \emph{LPST}: log của ESP, càng gần $0$ càng tốt. \emph{Hellinger}, \emph{TVD}, \emph{JSD}: khoảng cách Hellinger, khoảng cách biến phân toàn phần và độ phân kỳ Jensen--Shannon giữa hai phân bố. \textsuperscript{a}So với kết quả mô phỏng lý tưởng; chúng tôi không thấy bài nêu công thức. \textsuperscript{b}Ngoài các cột này, MTMB báo cáo số lần chạy tiết kiệm được nhờ ghép mạch (TRF), còn Bisicchia và cộng sự báo cáo số tác vụ và chi phí tiền.
   \end{minipage}
 \end{table*}
@@ -894,48 +894,55 @@ Khi giải thuật chọn qubit, môi trường biên dịch lô với đúng la
 
 \begin{table*}[t]
   \centering
-  \caption{Đặc tính của các giải thuật được đánh giá. \emph{Nhóm}: CS = cơ sở, TC = tham chiếu, CL = cài đặt lại từ công trình đã công bố. \emph{Họ}: H = heuristic, kể cả chính sách đơn giản, E = tối ưu chính xác, M = metaheuristic, R = học tăng cường. \emph{Cắt chủ động}: khi nào giải thuật cắt thêm, ngoài phép cắt bắt buộc cho mạch vượt mọi máy. \emph{Ước lượng từ}: thông tin mà giải thuật dựa vào để đoán thời lượng hoặc fidelity; ``hiệu chuẩn'' là dữ liệu hiệu chuẩn của máy. \emph{Lập lô bởi}: bên chọn các job chạy chung một lô; ``--'' là mỗi lô chỉ có một job. $n$: số job, $m$: số máy, $V$: số vòng đóng thùng.}
+  \caption{Đặc tính của các giải thuật được đánh giá. Ba cột ở giữa cho biết giải thuật dựa vào đâu để ước lượng thời lượng và fidelity, và chọn qubit vật lý theo cách nào; ``--'' là không dùng hoặc không chọn.}
   \label{tab:algos}
   \scriptsize
   \setlength{\tabcolsep}{3pt}
-  \begin{tabular}{@{}lc>{\raggedright\arraybackslash}p{30mm}>{\raggedright\arraybackslash}p{32mm}>{\raggedright\arraybackslash}p{24mm}>{\raggedright\arraybackslash}p{18mm}l@{}}
+  \begin{tabular}{@{}lcL{25mm}L{25mm}L{15mm}L{16mm}L{15mm}L{13mm}L{25mm}@{}}
     \toprule
-    Giải thuật                                       & Nhóm & Họ / phương pháp                     & Cắt chủ động                             & Ước lượng từ       & Lập lô bởi          & Chi phí quyết định         \\
+    & & & & \multicolumn{2}{c}{Ước lượng từ} & & & \\
+    \cmidrule(lr){5-6}
+    Giải thuật & Nhóm & Họ / phương pháp & Cắt chủ động & Thời lượng & Fidelity & Chọn qubit & Lập lô bởi & Chi phí quyết định \\
     \midrule
-    \algo{FFD}                                       & CS   & H: đóng thùng                        & Không                                    & Độ sâu mạch        & Giải thuật          & $O(n\,mV)$                 \\
-    \algo{FFD\_v2}                                   & CS   & H: đóng thùng                        & Mọi job gốc                              & Độ sâu mạch        & Giải thuật          & $O(n\,mV)$ + cắt           \\
-    \algo{Adaptive\_FFD}                             & CS   & H: đóng thùng                        & Lấp phần trống, $\gamma\le\gamma_{\max}$ & Độ sâu mạch        & Giải thuật          & $O(n\,mV)$ + cắt           \\
-    \algo{LPT}                                       & CS   & H: lập lịch danh sách                & Không                                    & Độ sâu mạch        & --                  & $O(n\log n + nm)$          \\
+    \algo{FFD}                                       & CS   & H: đóng thùng                        & Không                                    & Độ sâu               & --                   & --                   & Giải thuật          & $O(n\,mV)$                 \\
+    \algo{FFD\_v2}                                   & CS   & H: đóng thùng                        & Mọi job gốc                              & Độ sâu               & --                   & --                   & Giải thuật          & $O(n\,mV)$ + cắt           \\
+    \algo{Adaptive\_FFD}                             & CS   & H: đóng thùng                        & Lấp phần trống, $\gamma\le\gamma_{\max}$ & Độ sâu               & --                   & --                   & Giải thuật          & $O(n\,mV)$ + cắt           \\
+    \algo{LPT}                                       & CS   & H: lập lịch danh sách                & Không                                    & Độ sâu               & --                   & --                   & --                  & $O(n\log n + nm)$          \\
     \midrule
-    \algo{Greedy}                                    & TC   & H: máy rảnh sớm nhất                 & Không                                    & Hiệu chuẩn         & --                  & $O(nm)$                    \\
-    \algo{Random}                                    & TC   & H: chọn ngẫu nhiên                   & Không                                    & --                 & --                  & $O(nm)$                    \\
-    \algo{RoundRobin}                                & TC   & H: vòng tròn                         & Không                                    & --                 & --                  & $O(nm)$                    \\
-    \algo{ParallelRoundRobin}                        & TC   & H: lấp máy rảnh $\le 75\%$           & Không                                    & Hiệu chuẩn         & Giải thuật          & $O(n^2 m)$                 \\
-    \algo{BestFidelity}                              & TC   & H: fidelity cao nhất                 & Không                                    & Hiệu chuẩn         & --                  & $O(nm)$                    \\
-    \algo{SEF}                                       & TC   & H: lỗi thiết bị nhỏ nhất             & Không                                    & Hiệu chuẩn         & --                  & $O(nm)$                    \\
-    \algo{FDF}                                       & TC   & H: cổng nhanh nhất                   & Không                                    & Hiệu chuẩn         & --                  & $O(nm)$                    \\
-    \algo{QuCloudPlus}                               & TC   & H: ghép theo độ phù hợp, ngưỡng ESP & Không                                    & Hiệu chuẩn         & Giải thuật          & $O(n^2 m)$ biên dịch       \\
-    \algo{Vanilla}                                   & TC   & H: cả mạch trên một máy              & Không                                    & --                 & Môi trường          & $O(nm)$                    \\
-    \algo{CutOnly}                                   & TC   & H: cắt, mọi mạch con trên một máy        & Mọi job gốc                              & --                 & Môi trường          & $O(nm)$ + cắt              \\
-    \algo{ShotwiseOnly}                              & TC   & H: chia shot cho các máy             & Không                                    & --                 & Môi trường          & $O(nm)$                    \\
+    \algo{Greedy}                                    & TC   & H: máy rảnh sớm nhất                 & Không                                    & Hiệu chuẩn           & --                   & --                   & --                  & $O(nm)$                    \\
+    \algo{Random}                                    & TC   & H: chọn ngẫu nhiên                   & Không                                    & --                   & --                   & --                   & --                  & $O(nm)$                    \\
+    \algo{RoundRobin}                                & TC   & H: vòng tròn                         & Không                                    & --                   & --                   & --                   & --                  & $O(nm)$                    \\
+    \algo{ParallelRoundRobin}                        & TC   & H: lấp máy rảnh $\le 75\%$           & Không                                    & Hiệu chuẩn           & --                   & --                   & Giải thuật          & $O(n^2 m)$                 \\
+    \algo{BestFidelity}                              & TC   & H: fidelity cao nhất                 & Không                                    & --                   & ESP\textsuperscript{a} & --                   & --                  & $O(nm)$                    \\
+    \algo{SEF}                                       & TC   & H: lỗi thiết bị nhỏ nhất             & Không                                    & --                   & Lỗi của máy\textsuperscript{a} & --                   & --                  & $O(nm)$                    \\
+    \algo{FDF}                                       & TC   & H: cổng nhanh nhất                   & Không                                    & Cổng của máy         & --                   & --                   & --                  & $O(nm)$                    \\
+    \algo{QuCloudPlus}                               & TC   & H: ghép theo độ phù hợp, ngưỡng ESP & Không                                    & Hiệu chuẩn, độ sâu   & ESP                  & Cộng đồng            & Giải thuật          & $O(n^2 m)$ biên dịch       \\
+    \algo{Vanilla}                                   & TC   & H: cả mạch trên một máy              & Không                                    & --                   & --                   & --                   & Môi trường          & $O(nm)$                    \\
+    \algo{CutOnly}                                   & TC   & H: cắt, mọi mạch con trên một máy        & Mọi job gốc                              & --                   & --                   & --                   & Môi trường          & $O(nm)$ + cắt              \\
+    \algo{ShotwiseOnly}                              & TC   & H: chia shot cho các máy             & Không                                    & --                   & --                   & --                   & Môi trường          & $O(nm)$                    \\
     \midrule
-    \algo{QGroup}~\cite{orenstein2024qgroup}         & CL   & E: DP + BINLP                        & Không                                    & Hiệu chuẩn         & Giải thuật          & $O(n^3)$ + BINLP           \\
-    \algo{QuFlex}~\cite{kulkarni2025quflex}          & CL   & E: DP + BINLP                        & Nếu makespan ước lượng giảm          & Hiệu chuẩn         & Giải thuật          & $O(n)$ lần lập lịch        \\
-    \algo{MILQ}~\cite{seitz2023milq}                 & CL   & E: MILP chỉ số thời gian             & Không                                    & Hiệu chuẩn         & Giải thuật          & MILP, $\le 300$\,s         \\
-    \algo{SCIM\_MILQ\_Meta}~\cite{seitz2024scimmilq} & CL   & M: tìm kiếm phân tán                 & Thử vài cách chia mạch                   & Hiệu chuẩn         & Giải thuật          & $100$ vòng lặp             \\
-    \algo{SCIM\_MILQ\_RL}~\cite{seitz2024scimmilq}   & CL   & R: PPO chỉnh sửa lịch                & Khi tác tử chọn cắt                            & Hiệu chuẩn         & Giải thuật          & $\le 1000$ bước suy luận   \\
-    \algo{QCOEM}~\cite{pham2026qcoem}                & CL   & M: NSGA-II                           & Không                                    & Hiệu chuẩn         & --                  & $300$ cá thể, $\le 1000$ thế hệ \\
-    \algo{ResourceAware}~\cite{howe2026resource}     & CL   & H: chấm điểm ba kế hoạch             & Nếu điểm tốt hơn chạy nguyên mạch                             & Hiệu chuẩn         & Giải thuật          & $O(nm)$ mỗi kế hoạch       \\
-    \algo{FidelityGNN}~\cite{fulginiti2026fidelity}  & CL   & H: fidelity dự đoán bằng GNN         & Không                                    & GNN                & --                  & $O(nm)$ + suy luận GNN     \\
-    \algo{CutAndShoot}~\cite{bisicchia2026cutshoot}  & CL   & H: cắt + phân phối shot              & Mọi job gốc                              & --                 & Môi trường          & $O(nm)$ + cắt              \\
-    \algo{NoTaDS}~\cite{bhoumik2023notads}           & CL   & E: hai ILP                           & Mọi job gốc, chia đôi                    & Hiệu chuẩn         & --                  & 2 ILP, $\le 60$\,s mỗi ILP \\
-    \algo{FitCut}~\cite{kan2024fitcut}               & CL   & H: cộng đồng + gộp từ dưới lên       & Chỉ cắt lại job quá lớn                  & Số qubit           & --                  & Louvain + tìm kiếm cục bộ  \\
-    \algo{Qonductor}~\cite{giortamis2025qonductor}   & CL   & M: NSGA-II                           & Không                                    & Hiệu chuẩn         & --                  & $100$ cá thể, $\le 1000$ thế hệ \\
-    \algo{QOS}~\cite{giortamis2025qos}               & CL   & H: ghép cặp + cân bằng               & Không                                    & Hiệu chuẩn         & Giải thuật            & $O(n^2 + nm)$              \\
-    \algo{MTMB}~\cite{zheng2024mtmb}                 & CL   & H: ghép quanh job chờ lâu nhất       & Không                                    & Độ sâu mạch, hiệu chuẩn & Giải thuật      & $O(n^2\log n)$ + liệt kê vùng \\
-    \algo{QCRAFT\_Shotwise}~\cite{bisicchia2026multiprogramming} & CL & H: chia shot + AL-FIFO      & Không                                    & --                 & Giải thuật            & $O(n^2 m)$                 \\
+    \algo{QGroup}~\cite{orenstein2024qgroup}         & CL   & E: DP + BINLP                        & Không                                    & Hiệu chuẩn           & ESP\textsuperscript{a} & --                   & Giải thuật          & $O(n^3)$ + BINLP           \\
+    \algo{QuFlex}~\cite{kulkarni2025quflex}          & CL   & E: DP + BINLP                        & Nếu makespan ước lượng giảm          & Hiệu chuẩn           & ESP\textsuperscript{a} & --                   & Giải thuật          & $O(n)$ lần lập lịch        \\
+    \algo{MILQ}~\cite{seitz2023milq}                 & CL   & E: MILP chỉ số thời gian             & Không                                    & Hiệu chuẩn           & --                   & --                   & Giải thuật          & MILP, $\le 300$\,s         \\
+    \algo{SCIM\_MILQ\_Meta}~\cite{seitz2024scimmilq} & CL   & M: tìm kiếm phân tán                 & Thử vài cách chia mạch                   & Hiệu chuẩn           & --                   & --                   & Giải thuật          & $100$ vòng lặp             \\
+    \algo{SCIM\_MILQ\_RL}~\cite{seitz2024scimmilq}   & CL   & R: PPO chỉnh sửa lịch                & Khi tác tử chọn cắt                            & Hiệu chuẩn           & ESP, máy kém nhất    & --                   & Giải thuật          & $\le 1000$ bước suy luận   \\
+    \algo{QCOEM}~\cite{pham2026qcoem}                & CL   & M: NSGA-II                           & Không                                    & Hiệu chuẩn           & ESP\textsuperscript{a} & --                   & --                  & $300$ cá thể, $\le 1000$ thế hệ \\
+    \algo{ResourceAware}~\cite{howe2026resource}     & CL   & H: chấm điểm ba kế hoạch             & Nếu điểm tốt hơn chạy nguyên mạch                             & Hiệu chuẩn           & Lỗi của máy\textsuperscript{a} & Vùng rời nhau        & Giải thuật          & $O(nm)$ mỗi kế hoạch       \\
+    \algo{FidelityGNN}~\cite{fulginiti2026fidelity}  & CL   & H: fidelity dự đoán bằng GNN         & Không                                    & --                   & GNN\textsuperscript{a} & --                   & --                  & $O(nm)$ + suy luận GNN     \\
+    \algo{CutAndShoot}~\cite{bisicchia2026cutshoot}  & CL   & H: cắt + phân phối shot              & Mọi job gốc                              & --                   & --                   & --                   & Môi trường          & $O(nm)$ + cắt              \\
+    \algo{NoTaDS}~\cite{bhoumik2023notads}           & CL   & E: hai ILP                           & Mọi job gốc, chia đôi                    & Số tầng cổng         & ESP\textsuperscript{a} & Ít lỗi nhất          & --                  & 2 ILP, $\le 60$\,s mỗi ILP \\
+    \algo{FitCut}~\cite{kan2024fitcut}               & CL   & H: cộng đồng + gộp từ dưới lên       & Chỉ cắt lại job quá lớn                  & --                   & --                   & --                   & --                  & Louvain + tìm kiếm cục bộ  \\
+    \algo{Qonductor}~\cite{giortamis2025qonductor}   & CL   & M: NSGA-II                           & Không                                    & Hiệu chuẩn           & ESP\textsuperscript{a} & --                   & --                  & $100$ cá thể, $\le 1000$ thế hệ \\
+    \algo{QOS}~\cite{giortamis2025qos}               & CL   & H: ghép cặp + cân bằng               & Không                                    & Hiệu chuẩn           & ESP\textsuperscript{a} & Ít lỗi nhất, có đệm  & Giải thuật            & $O(n^2 + nm)$              \\
+    \algo{MTMB}~\cite{zheng2024mtmb}                 & CL   & H: ghép quanh job chờ lâu nhất       & Không                                    & Độ sâu               & Lỗi của vùng         & Ít lỗi nhất, có đệm  & Giải thuật      & $O(n^2\log n)$ + liệt kê vùng \\
+    \algo{QCRAFT\_Shotwise}~\cite{bisicchia2026multiprogramming} & CL & H: chia shot + AL-FIFO      & Không                                    & --                   & --                   & --                   & Giải thuật            & $O(n^2 m)$                 \\
     \bottomrule
   \end{tabular}
+
+  \medskip
+  \begin{minipage}{0.96\textwidth}
+    \emph{Nhóm}: CS = cơ sở, TC = tham chiếu, CL = cài đặt lại từ công trình đã công bố. \emph{Họ}: H = heuristic, kể cả chính sách đơn giản, E = tối ưu chính xác, M = metaheuristic, R = học tăng cường. \emph{Cắt chủ động}: khi nào giải thuật cắt thêm, ngoài phép cắt bắt buộc cho mạch vượt mọi máy. \emph{Thời lượng}: ``Hiệu chuẩn'' là thời lượng của mạch đã biên dịch, tính từ dữ liệu hiệu chuẩn của máy; ``Độ sâu'' là độ sâu của mạch trước khi biên dịch; ``Cổng của máy'' là thời lượng cổng trung bình của máy, không phụ thuộc job. \emph{Fidelity}: ``Lỗi của máy'' và ``Lỗi của vùng'' là lỗi trung bình trên cả máy hoặc trên vùng qubit được xét. \textsuperscript{a}Ước lượng này ảnh hưởng đến việc chọn máy. \emph{Chọn qubit}: ``--'' là để Qiskit ánh xạ; ``có đệm'' là chừa qubit trống giữa các job chung máy (\cref{subsec:placement}). \emph{Lập lô bởi}: bên chọn các job chạy chung một lô; ``--'' là mỗi lô chỉ có một job. $n$: số job, $m$: số máy, $V$: số vòng đóng thùng.
+  \end{minipage}
 \end{table*}
 
 \subsection{First Fit Decreasing (\algo{FFD})}
@@ -1500,7 +1507,7 @@ Ba thay đổi trong danh sách giải thuật cũng là post-hoc. Thay đổi t
     \toprule
     Câu hỏi & Phần & Phân tích & Kết quả \\
     \midrule
-    \RQ{1} Đối đầu & E & Hạng trung bình trên $12$ ô, bootstrap theo ô và so với giải thuật dẫn đầu, trên cả $30$ giải thuật và trong từng nhóm; biên Pareto $\cmax$--$\overline{F}$; Gantt minh hoạ & \cref{tab:rq1}; \cref{fig:cd,fig:overall,fig:gantt,fig:cd-groups} \\
+    \RQ{1} Đối đầu & E & Hạng trung bình trên $12$ ô, bootstrap theo ô và so với giải thuật dẫn đầu, trên cả $30$ giải thuật và trong từng nhóm; biên Pareto $\cmax$--$\overline{F}$; hạng theo loại ước lượng được dùng (post-hoc); Gantt minh hoạ & \cref{tab:rq1,tab:rq1-info}; \cref{fig:cd,fig:overall,fig:gantt,fig:cd-groups} \\
     \RQ{2} Bài gốc và proxy & E; A--H & (a) Wilcoxon trên $29$ cặp định trước, trên $12$ ô của E; với các cặp có trong bài gốc, đối chiếu với lợi thế mà bài gốc khẳng định; (b) tương quan giữa proxy và kết quả đo trong từng khối của A--H (post-hoc) & (a) \cref{tab:rq2-claims,tab:rq2-pairs}; (b) \cref{tab:rq2-proxy} \\
     \RQ{3} Workload & A, E & $21$ dự đoán của A và cơ chế; hạng theo quyết định; các case có dự báo được thứ hạng của E không (Kendall $\tau$); thứ hạng trong E đổi theo kịch bản và họ mạch đến đâu (post-hoc); hồi quy theo đặc trưng workload (khám phá) & \cref{tab:rq3-pred,tab:rq3-decisions,tab:rq3-valid,tab:rq3-variation,tab:moderators}; \cref{fig:rq3-decisions} \\
     \RQ{4} Giả định và chính sách & B, C, F--J & Dự đoán của B, C, I và J; độ ổn định thứ hạng (Kendall $\tau$ giữa thiết lập và mặc định); độ nhạy của từng giải thuật & \cref{tab:rq4-pred,tab:rq4-stab,tab:rq4-budget,tab:costs-pred,tab:costs-ranks}; \cref{fig:rq4-stab,fig:sensitivity,fig:sensitivity-extra,fig:sensitivity-extra2} \\
@@ -1707,6 +1714,32 @@ Các nhóm khác nhau về quy mô ($4$, $11$ và $15$ giải thuật) và thàn
 Trong riêng nhóm cài đặt lại (\cref{fig:cd-groups}), \algo{SCIM\_MILQ\_Meta} dẫn đầu makespan và \algo{Qonductor} dẫn đầu fidelity. \algo{Qonductor} giữ vị trí khi bỏ bất kỳ họ mạch hay kịch bản nào; \algo{SCIM\_MILQ\_Meta} cũng vậy, trừ khi bỏ \texttt{mixed\_cut}. Mỗi giải thuật tách được khỏi $13$ trên $14$ giải thuật còn lại của nhóm ($p_{\mathrm{Holm}}\le0{,}01$); ngoại lệ là \algo{QCRAFT\_Shotwise} về makespan ($p_{\mathrm{Holm}}=0{,}68$) và \algo{NoTaDS} về fidelity ($p_{\mathrm{Holm}}=0{,}08$).
 
 Hai giải thuật này nằm ở hai đầu của đánh đổi: xét trên cả $30$ giải thuật, \algo{SCIM\_MILQ\_Meta} có hạng fidelity kém nhất, còn \algo{Qonductor} chỉ có hạng makespan $20{,}3$, gần các chính sách chọn máy hơn là các giải thuật gộp. \algo{QOS}, vừa chọn máy vừa ghép cặp job, đứng giữa về makespan ($12{,}6$) và ngay sau các giải thuật chọn máy và \algo{NoTaDS} về fidelity ($9{,}3$). Giải thuật học tăng cường duy nhất không vượt được giải thuật cùng bài: \algo{SCIM\_MILQ\_RL} có hạng makespan $9{,}2$, so với $4{,}0$ của \algo{SCIM\_MILQ\_Meta}, dù cả hai cùng gộp.
+
+\begin{table}[t]
+  \centering
+  \caption{Hạng trung bình trên E theo loại ước lượng mà giải thuật dùng (post-hoc; $1$ là tốt nhất). Trong ngoặc là hạng tốt nhất và kém nhất của nhóm. Cách xếp nhóm theo \cref{tab:algos}; hạng lấy từ \cref{tab:rq1}.}
+  \label{tab:rq1-info}
+  \scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \begin{tabular}{@{}l c c c@{}}
+    \toprule
+    Ước lượng & Số giải thuật & Hạng $\cmax$ & Hạng $\overline{F}$ \\
+    \midrule
+    Chỉ thời lượng, từ độ sâu mạch & 4 & $13{,}6$ ($9{,}4$--$20{,}7$) & $20{,}4$ ($15{,}2$--$22{,}8$) \\
+    Chỉ thời lượng, từ hiệu chuẩn & 5 & $\mathbf{11{,}8}$ ($4{,}0$--$27{,}3$) & $16{,}0$ ($4{,}0$--$23{,}6$) \\
+    Chỉ fidelity & 3 & $22{,}8$ ($16{,}4$--$27{,}3$) & $\mathbf{5{,}3}$ ($3{,}8$--$8{,}1$) \\
+    Cả hai & 10 & $15{,}7$ ($9{,}2$--$26{,}8$) & $13{,}8$ ($5{,}0$--$21{,}8$) \\
+    Không ước lượng & 8 & $15{,}8$ ($6{,}8$--$23{,}8$) & $18{,}8$ ($15{,}4$--$20{,}1$) \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\paragraph{Thứ hạng theo thông tin được dùng (post-hoc)}
+\Cref{tab:rq1-info} gộp các hạng của \cref{tab:rq1} theo loại ước lượng mà giải thuật dựa vào. Ba giải thuật chỉ ước lượng fidelity có hạng fidelity trung bình tốt nhất ($5{,}3$) và hạng makespan kém nhất ($22{,}8$). Nhóm chỉ ước lượng thời lượng, từ hiệu chuẩn, có hạng makespan tốt nhất ($11{,}8$), dù gồm cả \algo{FDF}, vốn chọn máy có cổng nhanh nhất mà bỏ qua tải; không tính \algo{FDF}, hạng makespan và fidelity của nhóm là $7{,}9$ và $19{,}0$. Tuy vậy, makespan ngắn không đòi hỏi phải ước lượng: \algo{QCRAFT\_Shotwise} có hạng $6{,}8$ mà không dùng ước lượng nào.
+
+Với fidelity, khác biệt nằm ở chỗ ước lượng được dùng vào việc gì, không chỉ ở việc có ước lượng hay không. Mười giải thuật chọn máy có xét đến fidelity ước lượng (dấu \textsuperscript{a} ở \cref{tab:algos}) chiếm chín trong mười hạng fidelity đầu; hạng còn lại thuộc về \algo{FDF}, vốn gần như trùng với \algo{SEF} trên E. Ba giải thuật khác cũng ước lượng fidelity nhưng không dùng nó để phân biệt các máy: \algo{QuCloudPlus} chỉ dùng để giới hạn việc ghép, \algo{MTMB} chỉ để chọn vùng qubit sau khi đã chọn máy, còn \algo{SCIM\_MILQ\_RL} lấy ESP trên máy kém nhất của mỗi job. Hạng fidelity trung bình của chúng là $20{,}1$, không tốt hơn mức $19{,}2$ của $16$ giải thuật không ước lượng fidelity (không tính \algo{FDF}).
+
+Các so sánh này chỉ mô tả, vì loại thông tin đi cùng loại quyết định (\cref{tab:decisions}): cả ba giải thuật chỉ ước lượng fidelity đều thuộc nhóm chọn máy và chạy mỗi lô một job, còn ba trong năm giải thuật chỉ ước lượng thời lượng từ hiệu chuẩn thuộc nhóm gộp. Khi hồi quy hạng của $30$ giải thuật theo từng cách phân nhóm, quyết định giải thích được nhiều hơn thông tin: $R^2$ hiệu chỉnh là $0{,}41$ so với $0{,}06$ về makespan, và $0{,}58$ so với $0{,}40$ về fidelity. Khi đã biết quyết định, thêm thông tin không giúp gì cho makespan ($0{,}39$) nhưng vẫn giúp cho fidelity ($0{,}69$). Tác dụng riêng của việc chọn qubit theo topology của máy được đo trực tiếp, bằng cách bật và tắt bước này, ở \cref{app:placement}; độ tin cậy của chính các ước lượng được xét ở \RQ{2}.
 
 \paragraph{Cơ chế}
 \Cref{fig:gantt} cho thấy cơ chế trên một workload cụ thể. Job $2$ vượt dung lượng máy nên bị cắt bắt buộc thành hai mạch con $2$A và $2$B. Mỗi mạch con chạy khoảng $1{,}6$\,s, nên makespan không thể thấp hơn mức này.
@@ -2436,7 +2469,7 @@ Tác tử học tăng cường của \algo{SCIM\_MILQ\_RL} được huấn luy�
 \label{subsec:posthoc}
 
 \paragraph{Các phân tích khám phá}
-Các phân tích không nằm trong dự đoán đã cam kết, gồm xếp hạng tổng hợp (\cref{fig:overall}), so sánh proxy với kết quả đo (\RQ{2}b), mức phụ thuộc của thứ hạng vào workload (\cref{tab:rq3-variation}) và các yếu tố điều tiết (\cref{tab:moderators}), là phân tích khám phá; kết luận từ chúng cần được kiểm tra lại trên dữ liệu mới. Việc chuyển đơn vị bằng chứng từ khối sang ô (\cref{subsec:stats}) cũng được làm sau khi thấy kết quả. Nó làm số kết luận giảm chứ không tăng, nhưng $12$ ô được chọn chứ không được lấy mẫu, chỉ có ba kịch bản và bốn họ mạch, và hai kịch bản dùng cùng cụm máy. Vì vậy, các $p$-value ở \RQ{1} và \RQ{2}a mô tả mức nhất quán giữa các ô này, không phải một bảo đảm cho mọi workload.
+Các phân tích không nằm trong dự đoán đã cam kết, gồm xếp hạng tổng hợp (\cref{fig:overall}), hạng theo loại ước lượng được dùng (\cref{tab:rq1-info}), so sánh proxy với kết quả đo (\RQ{2}b), mức phụ thuộc của thứ hạng vào workload (\cref{tab:rq3-variation}) và các yếu tố điều tiết (\cref{tab:moderators}), là phân tích khám phá; kết luận từ chúng cần được kiểm tra lại trên dữ liệu mới. Việc chuyển đơn vị bằng chứng từ khối sang ô (\cref{subsec:stats}) cũng được làm sau khi thấy kết quả. Nó làm số kết luận giảm chứ không tăng, nhưng $12$ ô được chọn chứ không được lấy mẫu, chỉ có ba kịch bản và bốn họ mạch, và hai kịch bản dùng cùng cụm máy. Vì vậy, các $p$-value ở \RQ{1} và \RQ{2}a mô tả mức nhất quán giữa các ô này, không phải một bảo đảm cho mọi workload.
 
 \paragraph{Ba thay đổi trong danh sách và bản cài đặt của giải thuật}
 \Cref{tab:timeline} tóm tắt ba thay đổi theo thứ tự thời gian. Lý do của chúng là phạm vi của bài hoặc độ trung thành với bài gốc, không phải kết quả của giải thuật. Tuy vậy, cả ba được làm sau khi đã đọc kết quả, nên bảng ghi rõ mỗi thay đổi làm đổi kết luận nào.
