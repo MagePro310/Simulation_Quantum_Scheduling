@@ -16,6 +16,8 @@ two is the effect of that characteristic. Writes to <csv dir>/strengths/:
     moderators.csv     gain against RoundRobin regressed on features of the workload (exploratory)
     strengths.md       all of it to read
     strengths.pdf|png  heatmap of average ranks, algorithms x cases
+    decision_ranks.pdf|png  heatmap of the decisions' mean ranks, cases of part A x decisions, with
+                       each case's leader (a figure of the paper, so labelled in its language)
 
 Top group: the algorithm with the best average rank and every algorithm it does not beat
 significantly (Wilcoxon signed-rank on the within-workload ranks, Holm over the algorithms of
@@ -34,7 +36,7 @@ from collections import Counter
 from pathlib import Path
 
 import numpy as np
-from analysis_plots import LABELS, SEQUENTIAL, SURFACE, TEXT, _save
+from analysis_plots import LABELS, SEQUENTIAL, SURFACE, TEXT, TEXT_2, _decimal, _save
 from analysis_stats import algorithm_order, build_metric_table, holm, wilcoxon_pair
 from generalise import cross_predictions, moderators
 from mechanisms import QUANTITIES, Index, case_mechanisms, cell_of, index_rows, predictions
@@ -49,6 +51,16 @@ EXTREMES = 3  # strong and weak cases named per algorithm
 BEHAVIOUR_CASES = ("narrow", "large", "many_jobs", "oversized")  # where packing and cutting are possible
 RATIOS = ("makespan", "busiest_batches", "load_imbalance", "batch_shots", "used_error", "gates_per_job", "cutting_overhead")
 MIN_SHIFT = 2.0  # rank places against the reference case worth reporting for one algorithm
+# decision_ranks.pdf: the cases of part A, grouped by what they change (nothing, widths, jobs, machines, circuits)
+DECISION_CASES = (
+    ("base",),
+    ("narrow", "wide", "oversized"),
+    ("few_jobs", "many_jobs"),
+    ("uneven_quality", "uneven_sizes", "large", "large_good", "uneven_speed"),
+    ("circuit_chain", "circuit_dense", "circuit_deep", "circuit_very_deep"),
+)
+DECISION_LABELS = {"pack": "Gộp", "balance": "Cân\nbằng", "select": "Chọn\nmáy", "split": "Chia"}
+DECISION_PANELS = {"makespan": r"Makespan $C_{\max}$", "average_fidelity": r"Fidelity $\overline{F}$"}
 
 
 def rows_of(case: dict, index: Index, study: dict) -> list[dict]:
@@ -194,6 +206,33 @@ def _leader_lines(records: list[dict], cases: list[dict]) -> list[str]:
     return lines
 
 
+def _decision_means(records: list[dict], case: str, metric: str, decisions: dict[str, list[str]]) -> dict[str, float]:
+    """Mean rank of the algorithms of each decision; a decision none of them ran for is left out."""
+    ranks = {r["algorithm"]: r["rank"] for r in records if (r["case"], r["metric"]) == (case, metric)}
+    values = {d: [ranks[a] for a in members if a in ranks] for d, members in decisions.items()}
+    return {d: float(np.mean(v)) for d, v in values.items() if v}
+
+
+def decision_ranks(records: list[dict], decisions: dict[str, list[str]]) -> list[dict]:
+    """The rows of decision_ranks.pdf, one per case and headline metric: the decisions' mean ranks, the
+    leaders (every algorithm whose rank prints like the best one) and the size of the top group."""
+    rows = []
+    for group, names in enumerate(DECISION_CASES):
+        for case in names:
+            for metric in HEADLINE:
+                mine = [r for r in records if (r["case"], r["metric"]) == (case, metric)]
+                means = _decision_means(records, case, metric, decisions)
+                if means:
+                    best = min(r["rank"] for r in mine)
+                    rows.append({
+                        "group": group, "case": case, "metric": metric,
+                        "ranks": means,
+                        "leaders": [r["algorithm"] for r in mine if f"{r['rank']:.1f}" == f"{best:.1f}"],
+                        "leader_rank": best, "top_group": sum(r["top_group"] for r in mine),
+                    })
+    return rows
+
+
 def _decision_lines(records: list[dict], cases: list[dict], decisions: dict[str, list[str]], metric: str) -> list[str]:
     lines = [
         f"## Decisions: {LABELS[metric]}", "",
@@ -201,13 +240,10 @@ def _decision_lines(records: list[dict], cases: list[dict], decisions: dict[str,
         "| Case | " + " | ".join(decisions) + " |",
         "|---" * (len(decisions) + 1) + "|",
     ]
-    ranks = {(r["case"], r["algorithm"]): r["rank"] for r in records if r["metric"] == metric}
     for case in cases:
-        means = []
-        for members in decisions.values():
-            values = [ranks[case["name"], a] for a in members if (case["name"], a) in ranks]
-            means.append(f"{np.mean(values):.1f}" if values else "-")
-        lines.append(f"| {case['name']} | " + " | ".join(means) + " |")
+        means = _decision_means(records, case["name"], metric, decisions)
+        cells = [f"{means[d]:.1f}" if d in means else "-" for d in decisions]
+        lines.append(f"| {case['name']} | " + " | ".join(cells) + " |")
     return lines
 
 
@@ -357,6 +393,81 @@ def draw_strengths(records: list[dict], order: list[str], cases: list[dict], ste
     _save(fig, stem)
 
 
+def _ink(shade: tuple) -> str:
+    """White or dark text, whichever stands out more on the shade (WCAG contrast)."""
+    from matplotlib.colors import to_rgb
+
+    def luminance(color) -> float:
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in to_rgb(color)]
+        return float(np.dot(linear, (0.2126, 0.7152, 0.0722))) + 0.05
+
+    on = luminance(shade)
+    return SURFACE if luminance(SURFACE) / on > on / luminance(TEXT) else TEXT
+
+
+def _draw_decision_row(ax, row: dict, decisions: list[str], box: tuple[float, float, float, float], shade_of) -> None:
+    """One case in one panel: a cell per decision, the best one framed, then the leader."""
+    from matplotlib.patches import Rectangle
+
+    x, y, width, height = box
+    best = min(row["ranks"], key=row["ranks"].__getitem__)
+    for j, decision in enumerate(decisions):
+        if decision not in row["ranks"]:
+            continue
+        left, rank = x + j * width, row["ranks"][decision]
+        shade, is_best = shade_of(rank), decision == best
+        ax.add_patch(Rectangle((left, y), width, height, facecolor=shade, edgecolor=SURFACE, lw=1.0))
+        if is_best:
+            inset = 0.012
+            ax.add_patch(Rectangle((left + inset, y + inset), width - 2 * inset, height - 2 * inset,
+                                   fill=False, edgecolor=TEXT, lw=0.9, zorder=3))
+        ax.text(left + width / 2, y + height / 2, _decimal(rank), ha="center", va="center_baseline", fontsize=6.5,
+                color=_ink(shade), fontweight="bold" if is_best else "normal")
+    leader = f"{', '.join(row['leaders'])} {_decimal(row['leader_rank'])} ({row['top_group']})"
+    ax.text(x + len(decisions) * width + 0.07, y + height / 2, leader, ha="left", va="center_baseline",
+            fontsize=5.8, color=TEXT_2)
+
+
+def draw_decisions(rows: list[dict], decisions: list[str], stem: Path) -> None:
+    """Heatmap of decision_ranks' rows, cases x decisions, one panel per headline metric on one colour
+    scale (dark = good). Laid out in inches, at its printed size (the width of a page)."""
+    import matplotlib.pyplot as plt
+    from matplotlib.colors import LinearSegmentedColormap, Normalize
+
+    cell_width, cell_height, group_gap, label_width, leader_width, top = 0.38, 0.165, 0.06, 1.05, 1.48, 0.5
+    panel_width = len(decisions) * cell_width + leader_width
+    group_of_case = {r["case"]: r["group"] for r in rows}
+    tops, y, previous = {}, top, None
+    for case, group in group_of_case.items():
+        y += group_gap if previous not in (None, group) else 0
+        tops[case], previous = y, group
+        y += cell_height
+    width, height = label_width + len(HEADLINE) * panel_width - 0.05, y + 0.04
+
+    fig = plt.figure(figsize=(width, height))
+    ax = fig.add_axes((0, 0, 1, 1), xlim=(0, width), ylim=(height, 0))
+    ax.axis("off")
+    ranks = [rank for r in rows for rank in r["ranks"].values()]
+    cmap, norm = LinearSegmentedColormap.from_list("ranks", [*SEQUENTIAL[::-1], "#f1f7fe"]), Normalize(min(ranks), max(ranks))
+    for case, y in tops.items():
+        ax.text(label_width - 0.05, y + cell_height / 2, case, ha="right", va="center_baseline", fontsize=6.5,
+                color=TEXT, family="monospace")
+    for panel, metric in enumerate(HEADLINE):
+        x = label_width + panel * panel_width
+        ax.text(x + len(decisions) * cell_width / 2, 0.09, DECISION_PANELS[metric], ha="center", va="center",
+                fontsize=7.5, color=TEXT)
+        for j, decision in enumerate(decisions):
+            ax.text(x + (j + 0.5) * cell_width, top - 0.04, DECISION_LABELS.get(decision, decision), ha="center",
+                    va="bottom", fontsize=6.5, color=TEXT, linespacing=0.95)
+        ax.text(x + len(decisions) * cell_width + 0.07, top - 0.04, "Dẫn đầu", ha="left", va="bottom",
+                fontsize=6.5, color=TEXT)
+        for row in rows:
+            if row["metric"] == metric:
+                _draw_decision_row(ax, row, decisions, (x, tops[row["case"]], cell_width, cell_height),
+                                   lambda rank: cmap(norm(rank)))
+    _save(fig, stem, crop=None)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("csv", type=Path)
@@ -398,6 +509,9 @@ def main() -> int:
 
         matplotlib.use("Agg")
         draw_strengths(records, order, cases, out / "strengths")
+        by_decision = decision_ranks(records, decisions)
+        if by_decision:
+            draw_decisions(by_decision, list(decisions), out / "decision_ranks")
     print(", ".join(f"{name} ({len(table)} rows)" for name, table in tables.items()) + f", strengths.md in {out}")
     return 0
 

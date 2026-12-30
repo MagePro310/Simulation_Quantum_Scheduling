@@ -115,6 +115,11 @@ Chaudhary's notation: one group of circuits running together on one QPU.
   circuit) unless `execution.rep_delay` overrides it. Set it to 0 only to reproduce
   gate-time-only results. A joint cutting batch pays it for every shot of every
   subexperiment circuit.
+- The qubit reset between shots is not added to that time. The backend data does not say
+  whether `rep_delay` already covers it, and Vigo, Valencia and Ourense list no reset
+  duration; the other 16 backends of the matrix list 0.8-7.3 µs, at most about 3% of a shot.
+  A `reset` instruction inside a circuit does count, as part of the circuit's duration, and
+  raises an error on a backend that lists no duration for it.
 - `execution.batch_overhead` (default 0) is a fixed time added to every batch, once however
   many joint circuits it runs. No qubit counts as used during it (`qubit_time`), and
   `estimators.processing_time` includes it, so the algorithms that estimate times see it.
@@ -313,6 +318,7 @@ whose qubits the algorithm did not place) or `TimelineReporter`
 | `analysis/summarize.py` | means, 95% CIs, Friedman tests and average ranks overall and per group (`ranks.csv`, `group_ranks.csv`) |
 | `analysis/analyze.py` | mean ranks with Nemenyi ±CD/2 bars, Wilcoxon + Holm on `planned_pairs`, Spearman, Pareto fronts, the overall makespan-fidelity ranking (hypervolume score), factor effects, scaling heatmaps, Gantt from the store's `json/`; writes `analysis/` |
 | `analysis/strengths.py` | the cases: ranks and mechanisms of each (`mechanisms.py`), the predictions tested, the composite scenarios against what the cases predict (`generalise.py`); writes `strengths/` |
+| `analysis/stability.py` | the figure of how far each assumption (B, C, F-J) moves the ranking, from `analyze.py`'s `rank_stability.csv` of suites `full` and `costs` |
 | `run/estimate_time.py` | failures of the `check` suite, hours the longer suites will take, and the gate `run_full.sh` puts before them |
 | `run/run_full.sh` | server run end to end: checks, tests, the suite with retries, collect, the analysis, archive; `SUITE` selects what to run |
 | `dataset/describe_dataset.py` | regenerates `dataset/DATASET.md` |

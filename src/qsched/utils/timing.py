@@ -51,5 +51,9 @@ def shots_duration(duration_per_shot: float, shots: int, rep_delay: float) -> fl
 
     Each shot is the circuit itself (gates and measurement, from the transpiled
     schedule) followed by the device's rep_delay before the next shot starts.
+
+    The qubit reset between shots is not added: the backend data does not say whether
+    rep_delay already covers it, and some backends list no reset duration. Where listed
+    it is under 8 us, against a rep_delay of 100-250 us.
     """
     return float(shots) * (float(duration_per_shot) + float(rep_delay))

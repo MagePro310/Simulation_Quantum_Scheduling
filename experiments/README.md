@@ -33,6 +33,7 @@ SUITE=latency bash experiments/run/run_full.sh         # 4. decision times, one 
 | `analysis/summarize.py` | Means, 95% confidence intervals, Friedman tests and average ranks, overall and per algorithm group |
 | `analysis/analyze.py` | Statistical tests and figures: Nemenyi critical differences, Wilcoxon + Holm, Spearman, Pareto fronts, factor effects, scaling heatmaps, Gantt charts |
 | `analysis/strengths.py` | The cases: ranking and mechanisms of each, the predictions tested, the composite scenarios against what the cases predict |
+| `analysis/stability.py` | How far each assumption of RQ4 moves the ranking: a figure from the results of suites `full` and `costs` |
 | `analysis/analysis_stats.py`, `analysis_plots.py`, `mechanisms.py`, `generalise.py` | What `analyze.py` and `strengths.py` call (not run directly) |
 | `analysis/placement.py` | What choosing the qubits is worth: each algorithm that does it against itself without (`placement.csv`) |
 | `train/` | Training scripts for the two learned algorithms, and the workloads they train on (see `train/README.md`) |
@@ -611,12 +612,24 @@ workload instances (scenario x benchmark x seed).
 | `predictions.csv` | A-C | Each prediction: the change of the outcome and of the mechanism, their corrected p, the verdict |
 | `mechanisms.csv` | A-C | Per case and algorithm: jobs per batch, batches on the busiest machine, crosstalk exposure, error of the machines used, cutting overhead, and their change against the reference case |
 | `strengths.csv`, `strengths.pdf` | A-C | Average rank, gap to the best and top group per case and metric, rank shift against the reference case; heatmap |
+| `decision_ranks.pdf` | A | Mean rank of the algorithms of each decision (`decisions` in `analysis.yaml`) on the 15 cases of A, makespan and fidelity, with each case's leader, its rank and the size of the top group; labelled in Vietnamese because the paper prints it (copy it to `paper/figures/`) |
 | `composite.csv` | E | Each algorithm's rank over the 12 cells: mean, spread, best and worst cell |
 | `validation.csv` | E | Kendall tau between each cell's ranking and the one its cases predict, and with the first case alone |
 | `moderators.csv` | A, E | The regression of the gain on workload features (exploratory) |
 
 Ranks are relative: when one group moves up, others move down without changing themselves. Read
 `mechanisms.csv` and `predictions.csv` for what an algorithm itself did.
+
+`stability.py` draws the paper's figure of how far each assumption moves the ranking, from the
+`rank_stability.csv` that `analyze.py` wrote for suites `full` (parts B, C, F-H) and `costs` (I, J), and
+prints its rows, the numbers of the paper's table:
+
+```bash
+python experiments/analysis/stability.py experiments/results/full/runs.csv experiments/results/costs/runs.csv
+```
+
+It writes `rank_stability.pdf` to `analysis/` of the first suite, labelled in Vietnamese like
+`decision_ranks.pdf`; copy it to `paper/figures/`.
 
 Every figure is written as PDF (for LaTeX) and PNG.
 

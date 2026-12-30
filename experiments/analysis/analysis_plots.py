@@ -67,6 +67,11 @@ def _fmt(value: float) -> str:
     return f"{value:.2g}"
 
 
+def _decimal(value: float, digits: int = 1) -> str:
+    """A number with the decimal comma of the paper's language."""
+    return f"{value:.{digits}f}".replace(".", ",")
+
+
 def _style_axes(ax, grid_axis: str = "both") -> None:
     for side in ("top", "right"):
         ax.spines[side].set_visible(False)

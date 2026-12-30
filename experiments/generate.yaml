@@ -127,7 +127,7 @@ suites:
 
   full:    # the results: 39760 runs
 
-    # A. One mechanism at a time. A batch takes shots x (circuit + 250 us reset), and a shallow
+    # A. One mechanism at a time. A batch takes shots x (circuit + 250 us rep_delay), and a shallow
     # circuit takes about 10 us, so the makespan counts batches: packing pays only where jobs
     # fit together, and costs fidelity; choosing machines pays only where they differ.
     - name: mechanisms            # 6160 runs

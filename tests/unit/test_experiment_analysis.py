@@ -18,6 +18,7 @@ import generalise
 import mechanisms
 import placement
 import proxies
+import stability
 import strengths
 import summarize
 
@@ -388,6 +389,52 @@ def test_the_report_names_the_leaders_the_verdicts_and_the_timeouts():
     text = strengths.report(records, tested, mechanisms.case_mechanisms(cases, ORDER, index, STUDY), ORDER, cases, DECISIONS)
     assert next(line for line in text.splitlines() if line.startswith("| noisy | base |") and "B (1.0)" in line)
     assert "**no effect shown**" in text and "C in noisy (12)" in text
+
+
+def test_the_decision_heatmap_names_every_leader_and_skips_what_did_not_run(tmp_path):
+    rows = _case_rows("base", {"RoundRobin": 10, "A": 10, "B": 20}) + _case_rows("more", {"RoundRobin": 10, "A": 5, "B": 20})
+    records, decisions = _ranked(rows), {**DECISIONS, "three": ["D"]}
+    drawn = strengths.decision_ranks(records, decisions)
+    assert {r["case"] for r in drawn} == {"base"}  # "more" is not a case of part A
+    makespan = next(r for r in drawn if r["metric"] == "makespan")
+    assert makespan["ranks"] == {"one": 1.5, "two": 3.0}
+    assert (makespan["leaders"], makespan["leader_rank"], makespan["top_group"]) == (["RoundRobin", "A"], 1.5, 2)
+    strengths.draw_decisions(drawn, list(decisions), tmp_path / "decision_ranks")
+    assert {p.name for p in tmp_path.iterdir()} == {"decision_ranks.pdf", "decision_ranks.png"}
+    assert strengths.decision_ranks(records, {}) == []
+
+
+def _tau(experiment, scenario, benchmark, setting, makespan, fidelity):
+    row = {"experiment": experiment, "scenario": scenario, "benchmark": benchmark, "setting": json.dumps(setting)}
+    return [{**row, "metric": m, "kendall_tau": str(t)} for m, t in (("makespan", makespan), ("average_fidelity", fidelity))]
+
+
+def test_a_stability_row_pools_its_panels_and_shows_the_smallest_tau(tmp_path):
+    cut_type, sizes = "scheduling.cut_type", "scheduling.cutting_policy"
+    shots, overhead = "workload.generator.shots", "execution.batch_overhead"
+    study = {"composites": {"mixed": [], "mixed_cut": []}, "experiments": [
+        {"name": "composite_costs", "scenarios": ["mixed", "mixed_cut"], "benchmarks": ["ghz"]},
+        {"name": "job_shots", "scenarios": ["narrow", "many_jobs"], "benchmarks": ["ghz"]},
+        {"name": "cutting", "scenarios": ["oversized"], "benchmarks": ["ghz", "dj"]},
+    ]}
+    records = [
+        *_tau("composite_costs", "mixed", "ghz", {overhead: 1.8, shots: [256, 1024, 4096]}, 0.7, 0.8),
+        *_tau("composite_costs", "mixed_cut", "ghz", {overhead: 1.8, shots: [256, 1024, 4096]}, 0.5, 0.9),
+        *_tau("job_shots", "many_jobs", "ghz", {shots: [256, 1024, 4096]}, 0.9, 0.9),
+        *_tau("job_shots", "narrow", "ghz", {shots: [256, 1024, 4096]}, 0.8, 1.0),
+        *_tau("cutting", "oversized", "dj", {cut_type: "gate", sizes: "half"}, 0.5, 0.4),
+        *_tau("cutting", "oversized", "dj", {cut_type: "wire", sizes: "greedy"}, 0.7, 0.3),
+        *_tau("cutting", "oversized", "ghz", {cut_type: "wire", sizes: "half"}, 0.6, 0.5),
+    ]
+    rows = stability.stability_rows(records, study)
+    assert [(r["part"], r["setting"], r["where"], r["makespan"], r["average_fidelity"]) for r in rows] == [
+        ("C", "cắt cổng, half", "oversized · dj", 0.5, 0.4),
+        ("C", "cắt dây", "oversized · ghz, dj", 0.6, 0.3),  # wire cuts take no sizes: one row
+        ("I", "256–4096 shot", "narrow, many_jobs · ghz", 0.8, 0.9),
+        ("I", "cả hai", "E (2 ô) · cả bốn", 0.5, 0.8),
+    ]
+    stability.draw_stability(rows, tmp_path / "rank_stability")
+    assert {p.name for p in tmp_path.iterdir()} == {"rank_stability.pdf", "rank_stability.png"}
 
 
 PACKERS = {"P1": 1, "P2": 2, "P3": 3, "P4": 4, "P5": 5, "P6": 6}  # jobs per batch
