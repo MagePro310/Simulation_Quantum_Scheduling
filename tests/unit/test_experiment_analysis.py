@@ -568,6 +568,29 @@ def test_every_algorithm_has_a_family_in_the_decision_time_figure():
     )
 
 
+def test_the_overall_pareto_figure_is_drawn_and_its_front_is_the_csvs(rows, tmp_path):
+    records = analysis_plots.run_pareto(rows, {"ours": ["A", "B"], "reimplemented": ["Lossy"]}, tmp_path / "out")
+    overall = {r["algorithm"]: r for r in records if r["values"] == "normalised"}
+    assert overall.keys() == {"A", "B", "Lossy"}
+    assert overall["A"]["on_front"] and not overall["B"]["on_front"]
+    assert {p.name for p in (tmp_path / "out").iterdir()} == {
+        f"{name}.{kind}" for name in ("pareto", "pareto_panels") for kind in ("pdf", "png")
+    }
+
+
+def test_the_overall_pareto_figure_enlarges_something_even_if_nobody_is_near_the_best(tmp_path):
+    analysis_plots._draw_overall_pareto({"A": (2.5, 0.8), "B": (4.0, 0.9)}, {"A": "ours"}, tmp_path / "pareto")
+    assert (tmp_path / "pareto.pdf").exists()
+
+
+def test_algorithms_on_the_same_spot_share_one_label():
+    points = {"SEF": (3.15623, 0.98929), "FDF": (3.15624, 0.98930), "LPT": (1.33, 0.954)}
+    labels = analysis_plots._joined_labels(points, front=["LPT"])
+    assert [(name, color) for name, _, _, color in labels] == [
+        ("SEF, FDF", analysis_plots.TEXT_2), ("LPT", analysis_plots.TEXT)
+    ]
+
+
 def test_spread_separates_close_labels_and_leaves_the_others():
     placed = analysis_plots._spread([0.0, 5.0, 5.1, 5.2, 9.0], gap=1.0)
     assert placed[0] == 0.0 and placed[-1] == 9.0

@@ -14,7 +14,7 @@ Section 7. Everything goes to <csv dir>/analysis/ (--out overrides):
                        (these three take the seeds of a cell as independent: they hold for these cells only)
     spearman.csv       Spearman correlations of fidelity with key metrics
     proxies.csv        Kendall tau between proxies and measured outcomes per block (proxies.py)
-    pareto.csv, pareto_panels.pdf|png
+    pareto.csv, pareto.pdf|png, pareto_panels.pdf|png
     overall.csv        one makespan-fidelity ranking (hypervolume score, post-hoc); drawn in cd/<group>__overall
     factor_effects.csv, rank_stability.csv
     factor_sensitivity.csv, factor_sensitivity_<experiment>.pdf|png
@@ -231,7 +231,7 @@ def main() -> int:
     if not args.no_figures and main_rows:
         pareto = run_pareto(main_rows, groups, out)
         _write(out / "pareto.csv", pareto)
-        print("pareto.csv, pareto_panels")
+        print("pareto.csv, pareto, pareto_panels")
 
     overall = _run_overall(main_rows, order, args.alpha)
     _write(out / "overall.csv", overall)

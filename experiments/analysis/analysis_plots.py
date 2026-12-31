@@ -6,6 +6,7 @@ import itertools
 import json
 import math
 import textwrap
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -62,6 +63,9 @@ GANTT_ROW, GANTT_BAR = 0.35, 0.8  # inches per machine, and the share of them it
 _OFFSETS = [(4, 3), (4, -9), (-4, 3), (-4, -9), (0, 6), (0, -12), (8, 9), (8, -15), (-8, 9), (-8, -15)]
 # farther places, joined to the point by a leader line, for a label that fits none of the near ones
 _FAR_OFFSETS = [(dx, dy) for dy in (16, -22, 28, -34, 40, -46) for dx in (14, -14, 32, -32)]
+
+OVERALL_ZOOM = 1.75  # the overall Pareto figure enlarges the algorithms up to this normalised makespan
+SAME_SPOT = 0.0005  # and names two algorithms together if both their coordinates differ by less
 
 
 def _fmt(value: float) -> str:
@@ -147,10 +151,11 @@ def _gap(box, point) -> float:
     return math.hypot(dx, dy)
 
 
-def _place_labels(ax, labels: list[tuple[str, float, float, str]]) -> None:
+def _place_labels(ax, labels: list[tuple[str, float, float, str]], steps: Sequence[tuple[float, float]] = ()) -> None:
     """Direct labels next to their points. Each goes to the first offset that overlaps no point
     or label and stays inside the axes; a near label must also lie closer to its own point than
-    to any other, and a far one gets a leader line."""
+    to any other, and a far one gets a leader line. `steps`: the points of a step line (where =
+    "post") that the labels must not cross either."""
     from matplotlib.text import Text
 
     fig = ax.figure
@@ -159,6 +164,9 @@ def _place_labels(ax, labels: list[tuple[str, float, float, str]]) -> None:
     frame = ax.get_window_extent(renderer)
     points = [ax.transData.transform((x, y)) for _, x, y, _ in labels]
     taken = [(px - 4, py - 4, px + 4, py + 4) for px, py in points]
+    corners = [ax.transData.transform(p) for p in steps]
+    for (x0, y0), (x1, y1) in itertools.pairwise(corners):  # each step goes right, then up
+        taken += [(x0, y0, x1, y0), (x1, y0, x1, y1)]
     leader = {"arrowstyle": "-", "color": LEADER_LINE, "lw": 0.5, "shrinkA": 0, "shrinkB": 3}
 
     def free(box, own: int, near: bool) -> bool:
@@ -223,6 +231,60 @@ def _scatter(ax, points, groups_of, pending_labels: dict) -> list[str]:
     return front
 
 
+def _joined_labels(points: dict[str, tuple[float, float]], front: list[str]) -> list[tuple[str, float, float, str]]:
+    """Labels for _place_labels, one for algorithms whose points print on top of each other."""
+    spots: dict[tuple[float, float], list[str]] = {}
+    for name, (x, y) in points.items():
+        same = next((s for s in spots if abs(s[0] - x) < SAME_SPOT and abs(s[1] - y) < SAME_SPOT), (x, y))
+        spots.setdefault(same, []).append(name)
+    return [
+        (", ".join(names), x, y, TEXT if set(names) & set(front) else TEXT_2)
+        for (x, y), names in spots.items()
+    ]
+
+
+def _draw_overall_pareto(points: dict[str, tuple[float, float]], groups_of: dict[str, str], stem: Path) -> None:
+    """The overall front of the paper: normalised_points with every algorithm named. Left all of
+    them, on a log makespan axis; right the crowded region (up to OVERALL_ZOOM times the best
+    makespan) enlarged. Drawn at its printed size (the page's width)."""
+    import matplotlib.pyplot as plt
+    from matplotlib.patches import Rectangle
+
+    fig, (wide, close) = plt.subplots(1, 2, figsize=(7.0, 3.7), width_ratios=(1, 1.75))
+    pending: dict = {}
+    front = _scatter(wide, points, groups_of, pending)
+    _scatter(close, points, groups_of, pending)
+
+    limit = max(OVERALL_ZOOM, 1.1 * min(x for x, _ in points.values()))  # never an empty region
+    crowded = {name: xy for name, xy in points.items() if xy[0] <= limit}
+    for ax, shown in ((wide, points.keys() - crowded.keys()), (close, crowded.keys())):
+        pending[ax] = _joined_labels({n: points[n] for n in points if n in shown}, front)
+        ax.set_xlabel("Makespan / best makespan of the workload", fontsize=7, color=TEXT)
+    wide.set_ylabel("Fidelity / best fidelity of the workload", fontsize=7, color=TEXT)
+
+    wide.set_xscale("log")
+    ticks = [t for t in (1, 1.5, 2, 3, 5, 8, 12, 20) if t <= 1.2 * max(x for x, _ in points.values())]
+    wide.set_xticks(ticks, [f"{t:g}" for t in ticks])
+    wide.minorticks_off()
+    ys = [y for _, y in crowded.values()]
+    pad = 0.09 * (max(ys) - min(ys)) or 0.01
+    close.set_xlim(0.87, limit)  # 1 is the best possible; the room on its left is for labels
+    close.set_xticks(np.arange(1.0, limit, 0.1))
+    close.set_ylim(min(ys) - pad, max(ys) + pad)
+    (x0, x1), (y0, y1) = close.get_xlim(), close.get_ylim()
+    wide.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, edgecolor=TEXT_2, lw=0.6, zorder=2))
+    wide.set_xlim(left=0.96 * x0)  # the whole box in view
+    wide.set_ylim(bottom=y0 - 0.03 * (y1 - y0))
+    wide.set_title("(a) all algorithms (log scale)", fontsize=7.5, color=TEXT, loc="left")
+    close.set_title("(b) the box in (a), enlarged", fontsize=7.5, color=TEXT, loc="left")
+
+    _group_legend(fig, [g for g in GROUP_STYLE if g in {groups_of.get(n) for n in points}])
+    fig.tight_layout(rect=(0, 0, 1, 0.94), w_pad=1.5)
+    for ax, labels in pending.items():
+        _place_labels(ax, labels, steps=[points[n] for n in front])
+    _save(fig, stem, crop=None)
+
+
 def _group_legend(fig, groups_present: list[str]) -> None:
     from matplotlib.lines import Line2D
 
@@ -261,6 +323,7 @@ def run_pareto(rows: list[dict], groups: dict[str, list[str]], out: Path) -> lis
                 "on_front": name in front,
                 "values": "normalised",
             })
+        _draw_overall_pareto(overall, groups_of, out / "pareto")
 
     scenarios = sorted({r["scenario"] for r in rows})
     benchmarks = sorted({r["benchmark"] for r in rows})
