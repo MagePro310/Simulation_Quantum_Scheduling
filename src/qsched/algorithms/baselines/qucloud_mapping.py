@@ -4,28 +4,32 @@ After Liu & Dou, "QuCloud+: A Holistic Qubit Mapping Scheme for Single/Multi-pro
 2D/3D NISQ Quantum Computers" (ACM TACO 2024, arXiv:2207.14483), Sec. 4.1-4.2:
 
     Alg. 1  involvement lists    `profile`: when each program qubit is in consecutive CNOTs
-    Alg. 2  hierarchy tree       `hierarchy_tree`: qubits merged into communities by the reward
+    4.2.1   hierarchy tree       `hierarchy_tree`: qubits merged into communities by the reward
                                  F = Q_merged - Q_origin + omega E V X                      (1)
-    Alg. 3  qubit partition      `partition`: one community per program, densest program first
-    Alg. 4  qubit allocation     `allocate`: program qubits onto the community's qubits
+    Alg. 2  qubit partition      `partition`: one community per program, densest program first
+    Alg. 3  qubit allocation     `allocate`: program qubits onto the community's qubits
+
+Algorithm numbers are those of the TACO article. The arXiv version also numbers the hierarchy
+tree (Alg. 2), so its Alg. 3-6 are Alg. 2-5 here. Equation numbers and pseudocode lines are
+those of the arXiv version (v1).
 
 Q is the modularity, E the mean reliability (1 - error) of the links between the two
 communities, V the mean readout reliability of their qubits. omega = 0.4, the paper's choice.
 
 Choices where the paper leaves a step open, or where this environment differs:
 - X, the reliability under crosstalk, is 1 and no pair of links counts as crosstalk-prone (the
-  fourth sorting key of Alg. 3): the fake backends have no crosstalk data, and no algorithm
+  fourth sorting key of Alg. 2): the fake backends have no crosstalk data, and no algorithm
   here knows the engine's crosstalk factor.
 - Only coupled communities are merged (E has no value for others).
-- Alg. 3's first sorting key, the smallest average distance between two program qubits over all
+- Alg. 2's first sorting key, the smallest average distance between two program qubits over all
   mappings, is taken over the connected sets of the program's width. A candidate must have
   such a set: after earlier programs took their qubits, a community can fall apart.
 - Redundant qubits (a community can be larger than its program) are "added to adjacent
   communities": only the qubits the program is mapped to leave the tree.
-- Alg. 4 sorts program qubits by the start of their first CNOT run; ties go to the longer run,
+- Alg. 3 sorts program qubits by the start of their first CNOT run; ties go to the longer run,
   the tuple's second value. "The most reliable SWAP paths" to the mapped qubits are weighted by
   the coupling strength (a pair that never interacts needs no path), then unweighted.
-- X-SWAP (Alg. 5), the paper's router, is not reproduced: the engine's one compiler routes
+- X-SWAP (Alg. 4), the paper's router, is not reproduced: the engine's one compiler routes
   every algorithm's batches. It routes a batch as one circuit, so SWAPs between programs, which
   X-SWAP was made for, are possible.
 """
@@ -125,7 +129,7 @@ class Community:
 
 
 def hierarchy_tree(device: Device, omega: float = OMEGA) -> list[Community]:
-    """Alg. 2: the leaves (one per qubit) of the tree of merged communities."""
+    """Sec. 4.2.1: the leaves (one per qubit) of the tree of merged communities."""
     leaves = [Community({q}) for q in device.graph.node_indices()]
     links = [_pair(a, b) for a, b in device.graph.edge_list()]
     degree = {q: device.graph.degree(q) for q in device.graph.node_indices()}
@@ -166,7 +170,7 @@ def _reward(
 def map_workload(
     circuits: dict[str, QuantumCircuit], device: Device, tree: list[Community]
 ) -> dict[str, tuple[int, ...]] | None:
-    """Alg. 3 and 4: the layout of every program, or None if they do not fit the device together.
+    """Alg. 2 and 3: the layout of every program, or None if they do not fit the device together.
 
     `tree` is the device's `hierarchy_tree`; it is left as it is, so one tree serves every workload.
     """
@@ -187,7 +191,7 @@ def map_workload(
 
 
 def partition(width: int, leaves: list[Community], device: Device) -> Community | None:
-    """The best community for a program of this width (the body of Alg. 3's loop)."""
+    """The best community for a program of this width (the body of Alg. 2's loop)."""
     candidates: dict[int, tuple[tuple[float, int, float], Community]] = {}
     for leaf in leaves:
         if not leaf.qubits:
@@ -205,7 +209,7 @@ def partition(width: int, leaves: list[Community], device: Device) -> Community 
 
 
 def _smallest_mean_distance(qubits: set[int], width: int, device: Device) -> float | None:
-    """Alg. 3's first sorting key; None if the community has no connected set of this width."""
+    """Alg. 2's first sorting key; None if the community has no connected set of this width."""
     if width == 1:
         return 0.0 if qubits else None
     inside = [region for region in device.regions(width) if region <= qubits] if len(qubits) >= width else []
@@ -236,7 +240,7 @@ def _mean_error(qubits: set[int], device: Device) -> float:
 
 
 def _take(used: set[int], community: Community, leaves: list[Community], device: Device) -> None:
-    """Remove a program's qubits from the tree, then the qubits of a sibling they cut off (Alg. 3, 16-20)."""
+    """Remove a program's qubits from the tree, then the qubits of a sibling they cut off (Alg. 2, 16-20)."""
     nodes = {id(node): node for leaf in leaves for node in leaf.path_up()}
     for node in nodes.values():
         node.qubits -= used
@@ -252,7 +256,7 @@ def _take(used: set[int], community: Community, leaves: list[Community], device:
 
 
 def allocate(program: Profile, community: set[int], device: Device) -> tuple[int, ...]:
-    """Alg. 4: the physical qubit of each program qubit, within the community."""
+    """Alg. 3: the physical qubit of each program qubit, within the community."""
     degree = {q: len(device.neighbours([q]) & community) for q in sorted(community)}
     error = {q: _mean_link_error(q, community, device) for q in degree}
     pending = sorted(range(program.width), key=lambda q: _first_run(program, q))
@@ -270,7 +274,7 @@ def allocate(program: Profile, community: set[int], device: Device) -> tuple[int
 
 
 def _first_run(program: Profile, qubit: int) -> tuple[float, int]:
-    """Sorting key of Alg. 4: start of the qubit's first CNOT run, then the longer run (no CNOT: last)."""
+    """Sorting key of Alg. 3: start of the qubit's first CNOT run, then the longer run (no CNOT: last)."""
     runs = program.involvement[qubit]
     return (runs[0][0], -runs[0][1]) if runs else (math.inf, 0)
 
@@ -278,7 +282,7 @@ def _first_run(program: Profile, qubit: int) -> tuple[float, int]:
 def _next_qubit(
     partners: dict[int, int], mapped: dict[int, int], community: set[int], paths: dict[int, dict[int, float]], device: Device
 ) -> int:
-    """The free neighbour of the mapped qubits with the most reliable paths to them (Alg. 4, 15-16)."""
+    """The free neighbour of the mapped qubits with the most reliable paths to them (Alg. 3, 15-16)."""
     free = community - set(mapped.values())
     options = sorted(device.neighbours(mapped.values()) & free)
 

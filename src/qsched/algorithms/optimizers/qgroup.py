@@ -29,7 +29,8 @@ Notation in the code:
     T_j               per-shot runtime: the `runtime` callback (`QGroup._runtime_callback`)
     m, d              `runtime_scale` (0.748), `overhead` (1.8 s per workload change)
     alpha             `alpha`, the cost of a singleton group in `partition`
-    EPST              the `fidelity` callback (`QGroup._fidelity_callback`)
+    EPST              the `fidelity` callback (`QGroup._fidelity_callback`), computed from
+                      per-gate errors, not QuCloud+'s averages (see `QGroup`)
 """
 
 from __future__ import annotations
@@ -695,15 +696,20 @@ class QGroup:
       naively by adding the estimated runtime for each gate"). The objective scales it
       by m = runtime_scale = 0.748 and charges d = overhead = 1.8 s per workload
       change, the regression values the paper fitted on IBM Kyoto and Osaka.
-    - Fidelity (Sec. IV-D): EPST as in QuCloud+, the product of (1 - error) over the
-      job's gates and measurements on the physical qubits it gets when compiled
+    - Fidelity (Sec. IV-D): each job's EPST on the physical qubits it gets when compiled
       together with the jobs of its workload; a job in several workloads takes the
-      lowest. Machines are ranked by finish time - ln(min EPST of the group).
+      lowest. Machines are ranked by finish time - ln(min EPST of the group). How the
+      EPST itself is computed is adapted, see below.
     - Execution follows the BILP matrix X: each workload is one batch, run in order
       on its machine, and a job spanning several workloads is split into shot shards,
       one per workload.
 
     Adaptations to this framework:
+    - EPST is the product of (1 - error) over the job's own compiled gates and
+      measurements. The paper takes QuCloud+'s EPST (Liu & Dou, Eq. 5 of
+      arXiv:2207.14483v1), r_2q^(two-qubit gates) x r_1q^(one-qubit gates) x
+      r_ro^(qubits), with r the average reliability (1 - error) over the job's physical
+      qubits. Neither has a crosstalk term.
     - eta defaults to 1.0, not the paper's 0.75: the devices here have 5 qubits, so
       0.75 would forbid every 4- and 5-qubit job the other algorithms run. Crosstalk
       is modelled by the execution phase, so packing a machine full still costs fidelity.
@@ -832,7 +838,7 @@ class QGroup:
         return self._epst_cache[key]
 
     def _fidelity_callback(self, job: QGroupJob, machine: QGroupMachine, schedule: QGroupSchedule) -> float:
-        """EPST of the job (QuCloud+ definition), lowest over the workloads it runs in."""
+        """EPST of the job (from per-gate errors), lowest over the workloads it runs in."""
         index = next(i for i, j in enumerate(schedule.jobs) if j.id == job.id)
         values = []
         for members, _ in _workload_segments(schedule):

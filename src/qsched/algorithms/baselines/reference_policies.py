@@ -278,23 +278,27 @@ class ParallelRoundRobin:
 
 @register_algorithm("QuCloudPlus")
 class QuCloudPlus(ParallelRoundRobin):
-    """The QuCloud+ scheduler (Liu & Dou, ACM TACO 2024, arXiv:2207.14483, Alg. 6) as QGroup
-    and QuFlex use it as a baseline: "modified ... to use the qubit bound from Parallel RR
-    instead of the job count bound", assigning workloads to computers in turn.
+    """The QuCloud+ scheduler (Liu & Dou, ACM TACO 2024, Alg. 5; Alg. 6 of arXiv:2207.14483v1)
+    as QGroup and QuFlex use it as a baseline: "modified ... to use the qubit bound from
+    Parallel RR instead of the job count bound", assigning workloads to computers in turn.
+    Algorithm numbers below are the TACO article's, equation numbers the arXiv version's.
 
-    Alg. 6 on the next idle machine: the first queued job P0 that fits it, then candidates
+    Alg. 5 on the next idle machine: the first queued job P0 that fits it, then candidates
     among the next `window` jobs that can join it, sorted by fitness with P0 (Eq. 4)
         fitness = 1 / (P.n_qubits x S(|P.depth - P0.depth|)),  S = logistic sigmoid,
     each added if every job of the workload keeps its EPST violation
         1 - co-located EPST / separate EPST  <=  epsilon.
     EPST is the product of (1 - calibrated error) over the job compiled for the machine,
-    alone (separate) or with the workload (co-located); epsilon = 0.15, the value with
-    the paper's best throughput. The job-count bound M is replaced by the qubit bound
-    (75% of the machine, QGroup's modification). Depth is the circuit's before compilation;
-    `window` 50 is the queue window QGroup's simulation gives every scheduler.
+    alone (separate) or with the workload (co-located). The paper's own EPST (Eq. 5 of
+    arXiv:2207.14483v1) raises the average reliability (1 - error) of the job's physical
+    qubits to its gate and qubit counts instead; neither has a crosstalk term.
+    epsilon = 0.15, the value with the paper's best throughput. The job-count bound M is
+    replaced by the qubit bound (75% of the machine, QGroup's modification). Depth is the
+    circuit's before compilation; `window` 50 is the queue window QGroup's simulation gives
+    every scheduler.
 
     Qubits: every workload, a job alone included, gets the layout of QuCloud+'s community
-    partition and qubit allocation (Alg. 1-4, `qucloud_mapping.py`), and both EPSTs are those
+    partition and qubit allocation (Alg. 1-3, `qucloud_mapping.py`), and both EPSTs are those
     of the jobs compiled with it; a candidate that finds no community is refused. Its router,
     X-SWAP, is not reproduced: every batch is routed by the engine's compiler.
     `qubit_placement=False` leaves the layout to the compiler too, to measure what choosing it
@@ -346,7 +350,7 @@ class QuCloudPlus(ParallelRoundRobin):
     def _workload(
         self, queue: list[str], machine: str, scheduler_job: dict[str, SchedulerJobInfo], machines: dict[str, MachineCharacteristic], limit: int
     ) -> list[str]:
-        """Alg. 6's loop body: the first queued job and the candidates that may join it."""
+        """Alg. 5's loop body: the first queued job and the candidates that may join it."""
         fitting = [n for n in queue if fits(scheduler_job[n].job_info, machines[machine])]
         if not fitting:
             return []
