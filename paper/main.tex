@@ -433,7 +433,7 @@ NoTaDS thuộc nhóm thứ nhất vì bài toán của nó được phát biểu
 Tám công trình có đa chương trình (\cref{tab:tools}) và sáu công trình có cắt mạch hoặc chia shot; năm công trình (QuFlex, MILQ, SCIM MILQ, Howe và cộng sự, Bisicchia và cộng sự) kết hợp cả hai, trong đó MILQ chỉ cắt những mạch không vừa QPU nào và Bisicchia và cộng sự chỉ chia shot. QOS và Qonductor cũng cắt mạch, nhưng chỉ ở bước giảm lỗi, trước khi lập lịch, nên không được tính vào sáu công trình có cắt mạch hoặc chia shot.
 
 \paragraph{Môi trường đánh giá và workload}
-Tám công trình dùng mô phỏng hệ thống trừu tượng hoặc ước lượng giải tích cho ít nhất một phần đánh giá fidelity (\cref{tab:tools}): sáu công trình chỉ đánh giá bộ lập lịch theo cách này (QGroup, QuFlex, MILQ, SCIM MILQ, Fulginiti và cộng sự, và QOS; \cref{tab:repro}), cùng QCOEM và Howe và cộng sự vốn có chạy mô phỏng nhưng vẫn báo cáo fidelity ước lượng (chú thích~\textsuperscript{b} của \cref{tab:tools}). Ngoài ra, Qonductor và MTMB đo fidelity trên mô phỏng có nhiễu nhưng dùng mô hình hồi quy hoặc hằng số cho thời gian chạy. Bảy công trình có dùng phần cứng, nhưng trừ NoTaDS và Bisicchia và cộng sự, chúng chỉ dùng nó để hiệu chỉnh mô hình thời gian (QGroup), kiểm chứng mô phỏng (Howe và cộng sự), thu dữ liệu cho bộ ước lượng (Qonductor) hoặc cho các thí nghiệm tách khỏi bộ lập lịch (QuFlex, QOS). Chỉ các công trình cùng nhóm tác giả mới dùng chung môi trường đánh giá (QGroup và QuFlex, QOS và Qonductor), và ngay cả khi đó tập QPU hay workload vẫn khác nhau.
+Tám công trình dùng mô phỏng hệ thống trừu tượng hoặc ước lượng giải tích cho ít nhất một phần đánh giá (\cref{tab:tools}): sáu công trình chỉ đánh giá bộ lập lịch theo cách này (QGroup, QuFlex, MILQ, SCIM MILQ, Fulginiti và cộng sự, và QOS; \cref{tab:repro}), cùng QCOEM và Howe và cộng sự vốn có chạy mô phỏng nhưng vẫn báo cáo fidelity ước lượng (chú thích~\textsuperscript{b} của \cref{tab:tools}). Ngoài ra, Qonductor và MTMB đo fidelity trên mô phỏng có nhiễu nhưng dùng mô hình hồi quy hoặc hằng số cho thời gian chạy. Bảy công trình có dùng phần cứng, nhưng trừ NoTaDS và Bisicchia và cộng sự, chúng chỉ dùng nó để hiệu chỉnh mô hình thời gian (QGroup), kiểm chứng mô phỏng (Howe và cộng sự), thu dữ liệu cho bộ ước lượng (Qonductor) hoặc cho các thí nghiệm tách khỏi bộ lập lịch (QuFlex, QOS). Chỉ các công trình cùng nhóm tác giả mới dùng chung môi trường đánh giá (QGroup và QuFlex, QOS và Qonductor), và ngay cả khi đó tập QPU hay workload vẫn khác nhau.
 
 Đầu vào thử nghiệm khác nhau rất nhiều giữa các bài, kể cả giữa tám công trình cùng dùng MQT Bench (\cref{tab:lit-workload}): số job mỗi lần chạy, khi bài có nêu, từ một đến $5\,117$, mỗi mạch có từ $1$ đến $130$ qubit, và cụm có từ hai đến $15$ QPU trong các thí nghiệm chính. Vì vậy, độ dài hàng đợi và độ khít của mạch với QPU, hai đặc trưng được khảo sát ở \RQ{3}, cũng khác nhau, và một lợi thế đo trên workload của một bài chưa chắc còn trên workload của bài khác.
 
@@ -1551,7 +1551,7 @@ Hai thay đổi được làm sau khi đã thấy kết quả là post-hoc (\cre
     \toprule
     Câu hỏi & Phần & Phân tích & Kết quả \\
     \midrule
-    \RQ{1} Đối đầu & E & Hạng trung bình trên $12$ ô, bootstrap theo ô và so với giải thuật dẫn đầu, trên cả $28$ giải thuật và trong từng nhóm; biên Pareto $\cmax$--$\overline{F}$; hạng theo loại ước lượng được dùng (post-hoc); Gantt minh hoạ & \cref{tab:rq1,tab:rq1-info}; \cref{fig:cd,fig:pareto,fig:overall,fig:gantt,fig:cd-groups} \\
+    \RQ{1} Đối đầu & E & Hạng trung bình trên $12$ ô, bootstrap theo ô và so với giải thuật dẫn đầu, trên cả $28$ giải thuật và trong từng nhóm; biên Pareto $\cmax$--$\overline{F}$; hạng theo loại ước lượng được dùng và hạng theo $\overline{T}$ (post-hoc); Gantt minh hoạ & \cref{tab:rq1,tab:rq1-info,tab:turnaround}; \cref{fig:cd,fig:pareto,fig:overall,fig:gantt,fig:cd-groups} \\
     \RQ{2} Bài gốc và proxy & E; A--H & (a) Wilcoxon trên $24$ cặp định trước, trên $12$ ô của E; với các cặp có trong bài gốc, đối chiếu với lợi thế mà bài gốc khẳng định; (b) tương quan giữa proxy và kết quả đo trong từng khối của A--H (post-hoc) & (a) \cref{tab:rq2-claims,tab:rq2-pairs} (\cref{app:extra}); (b) \cref{tab:rq2-proxy} \\
     \RQ{3} Workload & A, E & $21$ dự đoán của A và cơ chế; hạng theo quyết định; các case có dự báo được thứ hạng của E không (Kendall $\tau$); thứ hạng trong E đổi theo kịch bản và họ mạch đến đâu (post-hoc); hồi quy theo đặc trưng workload (khám phá) & \cref{tab:rq3-pred,tab:rq3-decisions,tab:rq3-valid,tab:rq3-variation,tab:moderators}; \cref{fig:rq3-decisions} \\
     \RQ{4} Giả định và chính sách & B, C, F--J & Dự đoán của B, C, I và J; độ ổn định thứ hạng (Kendall $\tau$ giữa thiết lập và mặc định); độ nhạy của từng giải thuật & \cref{tab:rq4-pred,tab:rq4-stab,tab:rq4-budget,tab:costs-pred,tab:costs-ranks} (\cref{app:costs}); \cref{fig:rq4-stab,fig:sensitivity,fig:sensitivity-extra,fig:sensitivity-extra2} \\
@@ -1718,6 +1718,8 @@ Về fidelity, nhóm đứng đầu gồm \algo{BestFidelity} ($3{,}6$), \algo{F
 
 Hai bảng xếp hạng gần như đối xứng. Năm giải thuật kém nhất về fidelity (\algo{SCIM\_MILQ\_RL}, \algo{QuCloudPlus}, \algo{FFD\_v2}, \algo{Adaptive\_FFD}, \algo{SCIM\_MILQ\_Meta}) đều gộp hoặc cắt. Năm giải thuật kém nhất về makespan gồm ba chính sách chọn máy (\algo{SEF}, \algo{FDF}, \algo{BestFidelity}) và hai giải thuật cắt chủ động (\algo{NoTaDS}, \algo{CutOnly}).
 
+Thời gian quay vòng $\overline{T}$ cho một thứ hạng khác với makespan, với \algo{QGroup} và \algo{QuFlex} có hạng tốt nhất dù chưa tách được khỏi nhiều giải thuật khác; kết quả này là post-hoc và nằm ở \cref{app:extra} (\cref{tab:turnaround}).
+
 \paragraph{Đánh đổi}
 Trên $28$ giải thuật, hạng makespan và hạng fidelity tương quan nghịch (Spearman $r_s=-0{,}57$, $p=0{,}0015$), nhưng đánh đổi giữa hai mục tiêu không cân xứng. Trên toàn bộ E, makespan chuẩn hoá (cột ``Tỉ số'' của \cref{tab:rq1}) trải từ $1{,}08$ đến $8{,}4$ lần makespan tốt nhất của workload, còn fidelity chuẩn hoá chỉ trải từ $0{,}92$ đến $0{,}99$ lần fidelity tốt nhất. Biên Pareto chung (\cref{fig:pareto}) gồm chín giải thuật, kèm cặp (makespan; fidelity) chuẩn hoá của mỗi giải thuật:
 
@@ -1745,7 +1747,7 @@ Các giải thuật cắt chủ động bị trội rõ rệt. \algo{FFD\_v2} v�
 Bốn giải thuật \algo{QGroup}, \algo{ResourceAware}, \algo{CutOnly} và \algo{Random} không nằm trên biên của ô nào. Chỉ hai giải thuật có ô đứng đầu ở cả hai mục tiêu, và đều ở rất ít ô: \algo{QOS} ($1$ ô về makespan và $1$ ô về fidelity) và \algo{NoTaDS} ($1$ và $4$).
 
 \paragraph{Xếp hạng tổng hợp (post-hoc)}
-Theo điểm $H_a$ ở \cref{eq:overall}, với makespan và fidelity có vai trò ngang nhau, ba giải thuật dẫn đầu là \algo{FidelityGNN} (hạng trung bình $4{,}8$), \algo{Qonductor} ($5{,}3$) và \algo{QOS} ($6{,}0$) (\cref{fig:overall}). \algo{Qonductor} và \algo{QOS} không tách được khỏi \algo{FidelityGNN} ($p_{\mathrm{Holm}}=1$). \algo{BestFidelity} ($12{,}3$) cũng không tách được ($p_{\mathrm{Holm}}=0{,}09$), nhưng đó là vì hạng của nó dao động mạnh giữa các ô (từ $2{,}6$ đến $26{,}5$). Cả $24$ giải thuật còn lại tách được ($p_{\mathrm{Holm}}=0{,}013$), đứng đầu trong số đó là \algo{QCOEM} ($9{,}8$). Ba giải thuật dẫn đầu vẫn giữ ba hạng đầu khi bỏ bất kỳ họ mạch hay kịch bản nào, nhưng thứ tự giữa chúng thay đổi: \algo{Qonductor} đứng thứ nhất khi bỏ QFT hoặc \texttt{mixed\_cut}, \algo{QOS} khi bỏ Grover.
+Theo điểm $H_a$ ở \cref{eq:overall}, với makespan và fidelity có vai trò ngang nhau, ba giải thuật dẫn đầu là \algo{FidelityGNN} (hạng trung bình $4{,}8$), \algo{Qonductor} ($5{,}3$) và \algo{QOS} ($6{,}0$) (\cref{fig:overall}). \algo{Qonductor} và \algo{QOS} không tách được khỏi \algo{FidelityGNN} ($p_{\mathrm{Holm}}=1$). \algo{BestFidelity} ($12{,}3$) cũng không tách được ($p_{\mathrm{Holm}}=0{,}08$), nhưng đó là vì hạng của nó dao động mạnh giữa các ô (từ $2{,}6$ đến $26{,}5$). Cả $24$ giải thuật còn lại tách được ($p_{\mathrm{Holm}}=0{,}013$), đứng đầu trong số đó là \algo{QCOEM} ($9{,}8$). Ba giải thuật dẫn đầu vẫn giữ ba hạng đầu khi bỏ bất kỳ họ mạch hay kịch bản nào, nhưng thứ tự giữa chúng thay đổi: \algo{Qonductor} đứng thứ nhất khi bỏ QFT hoặc \texttt{mixed\_cut}, \algo{QOS} khi bỏ Grover.
 
 Cả ba đều cân nhắc fidelity ước lượng cùng với tải của máy, và đạt trung bình $68$--$70\%$ hypervolume của biên. Các giải thuật dẫn đầu một mục tiêu tụt hạng vì gần kém nhất ở mục tiêu kia: \algo{SCIM\_MILQ\_Meta} đứng đầu makespan nhưng có fidelity thấp nhất ở $16\%$ số khối và xếp thứ $23$ ($18{,}3$); \algo{BestFidelity} chậm nhất ở $23\%$ số khối. \algo{MTMB}, gộp job trên máy có hàng đợi ngắn nhất và đặt từng mạch vào vùng qubit ít lỗi, xếp thứ $10$ ($12{,}4$); \algo{QCRAFT\_Shotwise}, không xét fidelity, xếp thứ $15$ ($14{,}7$). Ba giải thuật cắt mọi job gốc đứng cuối ($21{,}3$--$23{,}1$).
 
@@ -2093,7 +2095,7 @@ Quyết định của mỗi giải thuật được gán theo thiết kế của
 \paragraph{Từ case đơn lẻ đến workload tổng hợp}
 Các case dự báo khá tốt thứ hạng makespan của E ($\tau$ từ $0{,}40$ đến $0{,}77$, \cref{tab:rq3-valid}); dự báo kém nhất ở \texttt{mixed\_cut} ($0{,}40$--$0{,}55$), kịch bản có nhiều mạch phải cắt nhất. Với fidelity, dự báo tốt trên GHZ và DJ ($0{,}53$--$0{,}70$), nhưng yếu trên QFT và Grover ($0{,}32$--$0{,}48$). Các case thành phần đều dùng GHZ, nên không mang thông tin về các mạch dày, nơi fidelity phụ thuộc vào cấu trúc mạch nhiều hơn vào lịch.
 
-Thêm case thành phần thường không làm dự báo tốt hơn. Ở \texttt{mixed} và \texttt{mixed\_queue}, riêng case đầu (\texttt{base} hoặc \texttt{many\_jobs}) dự báo tốt bằng hoặc hơn tổ hợp ở $12$ trên $16$ ô, trong đó có cả $8$ ô fidelity. Chỉ ở \texttt{mixed\_cut}, case \texttt{oversized} thường bổ sung thông tin: tổ hợp tốt hơn case đầu ở $7$ trên $8$ ô.
+Thêm case thành phần thường không làm dự báo tốt hơn. Ở \texttt{mixed} và \texttt{mixed\_queue}, riêng case đầu (\texttt{base} hoặc \texttt{many\_jobs}) dự báo tốt hơn tổ hợp ở $12$ trên $16$ ô, trong đó có cả $8$ ô fidelity. Chỉ ở \texttt{mixed\_cut}, case \texttt{oversized} thường bổ sung thông tin: tổ hợp tốt hơn case đầu ở $7$ trên $8$ ô.
 
 \begin{table}[t]
   \centering
@@ -2262,7 +2264,7 @@ Cả mười hai dự đoán của B đều được xác nhận (\cref{tab:rq4-
 
 Vì vậy, khi nói về các dự đoán được xác nhận, chúng tôi dựa vào A ($17/21$), C ($9/10$) và hai phần bổ sung I, J ($16/19$; tức $25/29$ cho C, I và J). Thứ hạng makespan giữ nguyên ($\tau=1$), còn thứ hạng fidelity đổi vừa phải ($\tau\ge0{,}79$), nhiều nhất ở $\kappa=5$.
 
-Trên workload tổng hợp (H), hướng ảnh hưởng giữ nguyên, nhưng trên DJ mọi giải thuật đều bị ảnh hưởng. Sau biên dịch, mạch DJ có những cổng hai qubit láng giềng chạy song song ngay trong một mạch. Vì vậy, cả lịch chạy mỗi lô một job cũng có mức phơi nhiễm khác $0$: với \algo{Random}, mức phơi nhiễm là $0{,}17$ trên DJ và $0$ trên GHZ. Do đó, giả định về $\kappa$ không chỉ là giả định về đa chương trình.
+Trên workload tổng hợp (H), hướng ảnh hưởng giữ nguyên, nhưng trên DJ gần như mọi giải thuật đều bị ảnh hưởng. Sau biên dịch, mạch DJ có những cổng hai qubit láng giềng chạy song song ngay trong một mạch. Vì vậy, lịch chạy mỗi lô một job cũng có thể có mức phơi nhiễm khác $0$: với \algo{Random}, mức phơi nhiễm là $0{,}17$ trên DJ và $0$ trên GHZ. Do đó, giả định về $\kappa$ không chỉ là giả định về đa chương trình. Ngoại lệ là \algo{QOS} và \algo{NoTaDS}: vì đặt mỗi job lên layout ít lỗi nhất, chúng có mức phơi nhiễm bằng $0$ trên DJ và fidelity gần như không đổi theo $\kappa$. Mức phơi nhiễm của \algo{MTMB} và \algo{ResourceAware} cũng dưới $0{,}01$. Khi để Qiskit chọn qubit (\cref{app:placement}), mức phơi nhiễm của \algo{QOS} và \algo{NoTaDS} trên cùng các workload tăng lên $0{,}12$ và $0{,}10$.
 
 \paragraph{Chính sách hàng đợi}
 Backfill chỉ giúp ba chính sách để môi trường tự lập lô: \algo{Vanilla}, \algo{CutOnly} và \algo{ShotwiseOnly}. Chúng xếp job theo thứ tự đến, nên khi job đầu hàng bị chặn, các job phía sau phải chờ theo. Trên \texttt{many\_jobs}, makespan giảm $8{,}5\%$ với \algo{ShotwiseOnly}, $6{,}8\%$ với \algo{Vanilla} và $3{,}8\%$ với \algo{CutOnly}. Trên H, mức giảm tính gộp hai họ mạch lên đến $12{,}8\%$ (\algo{Vanilla}); riêng trên GHZ, \algo{CutOnly} giảm $14{,}5\%$. Trên \texttt{many\_jobs}, số job mỗi lô của chúng tăng $0{,}09$, đúng cơ chế dự đoán. Các giải thuật đã sắp thứ tự điều phối khít (\algo{FFD}, \algo{LPT}, \algo{MILQ}, \algo{QGroup}) hoặc tự chia lô (\algo{MTMB}, \algo{QCRAFT\_Shotwise}) không đổi. Thứ hạng gần như giữ nguyên ($\tau\ge0{,}94$).
@@ -2270,7 +2272,7 @@ Backfill chỉ giúp ba chính sách để môi trường tự lập lô: \algo{
 \paragraph{Loại và cách cắt}
 Trong các thiết lập của B, C và F--H, chỉ loại và cách cắt làm thứ hạng đổi hẳn ($\tau$ từ $0{,}49$ đến $0{,}71$ với makespan và từ $0{,}31$ đến $0{,}41$ với fidelity). Hướng ảnh hưởng phụ thuộc cấu trúc mạch (\cref{tab:rq4-pred}).
 
-Trên chuỗi GHZ, một nhát cắt dây có chi phí $16$ thay vì $9$ (\cref{eq:overhead}), nên makespan tăng $38\%$ (\texttt{oversized\_wire}). Cắt đôi thay vì cắt vừa khít làm hai nửa không còn ghép được trên một máy, nên makespan của nhóm gộp tăng $20\%$ (\texttt{oversized\_half}). Trên DJ, hình sao, cắt đôi phải cắt ba cổng thay vì một hoặc hai, nên makespan dài gấp $11$ lần (\texttt{oversized\_dj\_half}). Ngược lại, cắt một dây ở tâm hình sao thay cho nhiều cổng làm makespan giảm $62\%$ (\texttt{oversized\_dj\_wire}).
+Trên chuỗi GHZ, mỗi dây bị cắt cần $8$ thí nghiệm con thay vì $6$ như mỗi cổng (chi phí $16$ thay vì $9$, \cref{eq:overhead}), nên makespan tăng $38\%$ (\texttt{oversized\_wire}). Cắt đôi thay vì cắt vừa khít làm hai nửa không còn ghép được trên một máy, nên makespan của nhóm gộp tăng $20\%$ (\texttt{oversized\_half}). Trên DJ, hình sao, cắt đôi phải cắt ba cổng thay vì một hoặc hai, nên makespan dài gấp $11$ lần (\texttt{oversized\_dj\_half}). Ngược lại, cắt một dây ở tâm hình sao thay cho nhiều cổng làm makespan giảm $62\%$ (\texttt{oversized\_dj\_wire}).
 
 Trung bình trên hai họ mạch, cắt dây làm fidelity tăng $7$--$12\%$ ở mọi giải thuật.
 
@@ -2318,7 +2320,7 @@ Trong $19$ dự đoán của I và J, $16$ được xác nhận và ba không ch
 
 Trên $12$ ô của E, khi cả hai thay đổi cùng tác động (\cref{tab:costs-ranks}), \algo{SCIM\_MILQ\_Meta} vẫn có hạng makespan tốt nhất, kể cả khi bỏ bất kỳ họ mạch hay kịch bản nào, nhưng không còn tách được khỏi \algo{ParallelRoundRobin}, \algo{Greedy}, \algo{MILQ} và \algo{QuCloudPlus}. Thứ hạng fidelity đổi ít hơn thứ hạng makespan, đúng như kỳ vọng: tính trên hạng trung bình của $12$ ô, $\tau$ là $0{,}91$ so với $0{,}68$.
 
-Cả hai giải thuật chia shot tụt xuống cuối bảng về makespan. Hạng của \algo{QCRAFT\_Shotwise} tụt từ $6{,}5$ xuống $21{,}4$ và kém đi ở cả $12$ ô, nên nó rời nhóm đứng đầu. Hạng của \algo{ShotwiseOnly} tụt từ $8{,}8$ xuống $22{,}1$ và kém đi ở $11$ ô. Makespan của chúng, trước đó gần bằng \algo{SCIM\_MILQ\_Meta} ($1{,}00$ và $1{,}07$ lần), nay gấp đôi ($2{,}01$ và $2{,}06$ lần). Kỳ vọng đã cam kết là \algo{ShotwiseOnly} rời nhóm đứng đầu; trên $10$ seed này, nó đã nằm ngoài nhóm đó ngay ở thiết lập mặc định ($p=0{,}042$, so với $0{,}15$ trên $30$ seed của E), nên bằng chứng là mức tụt hạng, không phải việc rời nhóm.
+Cả hai giải thuật chia shot tụt xuống cuối bảng về makespan. Hạng của \algo{QCRAFT\_Shotwise} tụt từ $6{,}5$ xuống $21{,}4$ và kém đi ở cả $12$ ô, nên nó rời nhóm đứng đầu. Hạng của \algo{ShotwiseOnly} tụt từ $8{,}8$ xuống $22{,}1$ và kém đi ở $11$ ô. Makespan của chúng, trước đó gần bằng \algo{SCIM\_MILQ\_Meta} ($1{,}00$ và $1{,}07$ lần), nay gấp đôi ($2{,}00$ và $2{,}06$ lần). Kỳ vọng đã cam kết là \algo{ShotwiseOnly} rời nhóm đứng đầu; trên $10$ seed này, nó đã nằm ngoài nhóm đó ngay ở thiết lập mặc định ($p=0{,}042$, so với $0{,}15$ trên $30$ seed của E), nên bằng chứng là mức tụt hạng, không phải việc rời nhóm.
 
 \algo{MTMB}, gộp job nguyên vẹn, gần như giữ hạng makespan ($10{,}0$ và $9{,}9$), nhưng chuyển từ nhanh hơn \algo{Greedy} $2\%$ thành chậm hơn $5\%$ ($p_{\mathrm{Holm}}=0{,}037$).
 
@@ -2332,7 +2334,7 @@ Trên E, makespan của ba giải thuật cắt mọi job gốc dài gấp $1{,}
 %% ---------------------------------------------------------------------
 \subsection{RQ5: Quy mô và chi phí ra quyết định}
 
-\textbf{Trả lời.} Khi số job mỗi máy tăng, makespan của các giải thuật gộp xích lại gần nhau: ở $n=64$, hầu hết chậm hơn lịch tốt nhất không quá $32\%$. Ngược lại, các chính sách chỉ chọn máy tốt nhất không dùng thêm máy, nên khoảng cách của chúng tăng theo số máy. Độ trễ lập lịch trải trên hơn năm bậc độ lớn, từ khoảng $1$\,ms đến $300$\,s ở $n=64$, và chỉ ba bộ tối ưu chính xác \algo{MILQ}, \algo{QGroup} và \algo{QuFlex} tăng nhanh hơn tuyến tính theo $n$ ở mọi seed.
+\textbf{Trả lời.} Khi số job mỗi máy tăng, makespan của các giải thuật gộp xích lại gần nhau: ở $n=64$, hầu hết chậm hơn lịch tốt nhất không quá $32\%$. Ngược lại, \algo{SEF} và \algo{FDF} dồn mọi job lên một máy, nên khoảng cách của chúng tăng theo số máy. Độ trễ lập lịch trải trên hơn năm bậc độ lớn, từ khoảng $1$\,ms đến $300$\,s ở $n=64$, và chỉ ba bộ tối ưu chính xác \algo{MILQ}, \algo{QGroup} và \algo{QuFlex} tăng nhanh hơn tuyến tính theo $n$ ở mọi seed.
 
 \begin{figure*}[t]
   \centering
@@ -2393,13 +2395,13 @@ Về \emph{mô hình thời gian}, mỗi thí nghiệm con chạy đủ số sho
 \subsection{Hướng dẫn lựa chọn giải thuật}
 \Cref{tab:guide} chuyển các phát hiện thành khuyến nghị cho người vận hành, theo các điều kiện của workload đã được kiểm tra ở \RQ{3} và \RQ{4}. Khi chi phí cố định của mỗi lô lớn so với thời lượng của lô, không nên dùng \algo{QCRAFT\_Shotwise} hay \algo{ShotwiseOnly}, vì chúng chia một job ra nhiều lô và lô nào cũng chịu chi phí này (\cref{subsec:rq4}); khi đó, \algo{SCIM\_MILQ\_Meta}, \algo{ParallelRoundRobin} và \algo{Greedy} có hạng makespan tốt nhất.
 
-Hai khuyến nghị về makespan cần giải thích thêm; các con số dưới đây tính từ các lần chạy của A (post-hoc). Khi job gần bằng máy, gộp gần như mất lợi thế: \algo{Greedy}, vốn không gộp, có $\cmax$ chênh không quá $0{,}13\%$ so với \algo{SCIM\_MILQ\_Meta} trên từng workload, còn khi ít job, \algo{QCRAFT\_Shotwise} nhanh hơn khoảng một phần ba ở $8$ trên $20$ workload và chênh không quá $0{,}25\%$ ở $12$ workload còn lại. Khi máy lệch kích thước, \algo{QuCloudPlus} và \algo{ResourceAware} có lợi vì chúng chia sáu job cho cả ba máy, mỗi máy một lô (trung bình hai job), thay vì dồn job lên máy lớn.
+Hai khuyến nghị về makespan cần giải thích thêm; các con số dưới đây tính từ các lần chạy của A (post-hoc). Khi job gần bằng máy, gộp gần như mất lợi thế: \algo{Greedy}, vốn không gộp, có $\cmax$ chênh không quá $0{,}12\%$ so với \algo{SCIM\_MILQ\_Meta} trên từng workload, còn khi ít job, \algo{QCRAFT\_Shotwise} nhanh hơn khoảng một phần ba ở $8$ trên $20$ workload và chênh không quá $0{,}25\%$ ở $12$ workload còn lại. Khi máy lệch kích thước, \algo{QuCloudPlus} và \algo{ResourceAware} có lợi vì chúng chia sáu job cho cả ba máy, mỗi máy một lô (trung bình hai job), thay vì dồn job lên máy lớn.
 
 Các khuyến nghị về fidelity cũng có điều kiện. \algo{BestFidelity} có makespan gấp khoảng $2{,}3$ lần mức tốt nhất trên E (\cref{tab:rq1}). Trên các cụm có máy $27$ qubit, nên dùng \algo{QOS}, vì ở đó việc đặt job lên các qubit ít lỗi quan trọng hơn việc chọn máy (\cref{subsec:rq3}). Khuyến nghị cân bằng hai mục tiêu kém chắc chắn hơn các khuyến nghị khác, vì nó phụ thuộc vào cách gộp hai mục tiêu (\cref{subsec:rq1}).
 
 \begin{table*}[t]
   \centering
-  \caption{Hướng dẫn lựa chọn giải thuật theo điều kiện của workload và mục tiêu. ``Bằng chứng'': các kịch bản (\cref{tab:scenarios}) hoặc phần thí nghiệm mà khuyến nghị dựa vào. Khuyến nghị lấy từ các giải thuật dẫn đầu từng case (\cref{tab:rq3-decisions}) và từng ô của E (\cref{tab:rq1}); hai dòng cuối lấy từ \cref{fig:overall,fig:latency}. \textsuperscript{a}Chỉ khi chi phí cố định của mỗi lô nhỏ (phần I, \cref{subsec:rq4}).}
+  \caption{Hướng dẫn lựa chọn giải thuật theo điều kiện của workload và mục tiêu. ``Bằng chứng'': các kịch bản (\cref{tab:scenarios}) hoặc phần thí nghiệm mà khuyến nghị dựa vào. Khuyến nghị lấy từ các giải thuật dẫn đầu từng case (\cref{tab:rq3-decisions}) và từng ô của E (\cref{tab:rq1}); khuyến nghị về $\overline{T}$ lấy từ \cref{tab:turnaround,tab:scen-many-jobs}, và hai dòng cuối lấy từ \cref{fig:overall,fig:latency}. \textsuperscript{a}Chỉ khi chi phí cố định của mỗi lô nhỏ (phần I, \cref{subsec:rq4}).}
   \label{tab:guide}
   \footnotesize
   \setlength{\tabcolsep}{5pt}
@@ -2449,7 +2451,7 @@ Thứ năm, \emph{mục tiêu nên do người dùng chọn}. Vì không có gi�
 \label{subsec:ml-latency}
 Thời gian nạp mô hình của \algo{FidelityGNN} và \algo{SCIM\_MILQ\_RL} được báo cáo riêng (thời gian chuẩn bị, \cref{subsec:pipeline}), vì trong vận hành nó chỉ trả một lần cho một tiến trình phục vụ lâu dài, còn trong thực nghiệm, mỗi lần chạy là một tiến trình mới nên lần nào cũng phải trả. Trong suite \texttt{latency}, thời gian chuẩn bị có trung vị $15{,}9$\,s (\algo{SCIM\_MILQ\_RL}) và $18{,}4$\,s (\algo{FidelityGNN}), không tăng theo $n$, và gấp khoảng $13$ đến $130$ lần độ trễ lập lịch ở $n=64$. Các giá trị này được đo trên máy chủ của chúng tôi và phụ thuộc cả tốc độ đọc đĩa lẫn phiên bản thư viện.
 
-Khi mô hình đã nạp, hai giải thuật học máy không chậm hơn các giải thuật dùng cùng loại thông tin. Ở $n=64$, \algo{FidelityGNN} cần $0{,}14$\,s, thấp nhất trong các giải thuật có ước lượng trên từng job, vì nó suy luận thay cho biên dịch. \algo{SCIM\_MILQ\_RL} cần $1{,}2$\,s, bằng một phần tư thời gian của \algo{SCIM\_MILQ\_Meta} ($4{,}95$\,s), nhưng cho đúng makespan của \algo{FFD} ở cả $25$ workload, vì chính sách thường dừng ngay ở lịch \algo{FFD} ban đầu (\cref{subsec:learned}); ở đây, chi phí suy luận không mang lại lợi ích nào.
+Khi mô hình đã nạp, hai giải thuật học máy không chậm hơn các giải thuật dùng cùng loại thông tin. Ở $n=64$, \algo{FidelityGNN} cần $0{,}14$\,s, thấp nhất trong các giải thuật có ước lượng trên từng job, trừ \algo{LPT} ($7{,}3$\,ms, chỉ dựa vào độ sâu mạch), vì nó suy luận thay cho biên dịch. \algo{SCIM\_MILQ\_RL} cần $1{,}2$\,s, bằng một phần tư thời gian của \algo{SCIM\_MILQ\_Meta} ($4{,}95$\,s), nhưng cho đúng makespan của \algo{FFD} ở cả $25$ workload, vì chính sách thường dừng ngay ở lịch \algo{FFD} ban đầu (\cref{subsec:learned}); ở đây, chi phí suy luận không mang lại lợi ích nào.
 
 \subsection{Bài học về phương pháp đánh giá}
 \label{subsec:lessons}
@@ -2509,7 +2511,7 @@ Tác tử học tăng cường của \algo{SCIM\_MILQ\_RL} được huấn luy�
 \label{subsec:posthoc}
 
 \paragraph{Các phân tích khám phá}
-Các phân tích không nằm trong dự đoán đã cam kết, gồm xếp hạng tổng hợp (\cref{fig:overall}), hạng theo loại ước lượng được dùng (\cref{tab:rq1-info}), so sánh proxy với kết quả đo (\RQ{2}b), mức phụ thuộc của thứ hạng vào workload (\cref{tab:rq3-variation}) và các yếu tố điều tiết (\cref{tab:moderators}), là phân tích khám phá; kết luận từ chúng cần được kiểm tra lại trên dữ liệu mới. Việc chuyển đơn vị bằng chứng từ khối sang ô (\cref{subsec:stats}) cũng được làm sau khi thấy kết quả. Nó làm số kết luận giảm chứ không tăng, nhưng $12$ ô được chọn chứ không được lấy mẫu, chỉ có ba kịch bản và bốn họ mạch, và hai kịch bản dùng cùng cụm máy. Vì vậy, các $p$-value ở \RQ{1} và \RQ{2}a mô tả mức nhất quán giữa các ô này, không phải một bảo đảm cho mọi workload.
+Các phân tích không nằm trong dự đoán đã cam kết, gồm xếp hạng tổng hợp (\cref{fig:overall}), hạng theo loại ước lượng được dùng (\cref{tab:rq1-info}), hạng theo thời gian quay vòng (\cref{tab:turnaround}), so sánh proxy với kết quả đo (\RQ{2}b), mức phụ thuộc của thứ hạng vào workload (\cref{tab:rq3-variation}) và các yếu tố điều tiết (\cref{tab:moderators}), là phân tích khám phá; kết luận từ chúng cần được kiểm tra lại trên dữ liệu mới. Việc chuyển đơn vị bằng chứng từ khối sang ô (\cref{subsec:stats}) cũng được làm sau khi thấy kết quả. Nó làm số kết luận giảm chứ không tăng, nhưng $12$ ô được chọn chứ không được lấy mẫu, chỉ có ba kịch bản và bốn họ mạch, và hai kịch bản dùng cùng cụm máy. Vì vậy, các $p$-value ở \RQ{1} và \RQ{2}a mô tả mức nhất quán giữa các ô này, không phải một bảo đảm cho mọi workload.
 
 \paragraph{Bốn giải thuật tự chọn qubit}
 Bài gốc của \algo{NoTaDS}, \algo{QOS}, \algo{ResourceAware} và \algo{QuCloudPlus} tự chọn qubit, còn bản cài đặt đầu tiên của chúng tôi để Qiskit chọn (\cref{subsec:placement}). Cả bốn được sửa như nhau, dù thay đổi có lợi hay có hại, và $5\,680$ lần chạy của chúng được tính lại; không dự đoán nào được sửa. Để biết bước này làm đổi kết luận nào, chúng tôi phân tích lại $28$ giải thuật với các lần chạy cũ của bốn giải thuật này.
@@ -2854,6 +2856,14 @@ Với \algo{MTMB} và \algo{QCRAFT\_Shotwise}, các lần chạy mới và các 
 \label{app:extra}
 \Cref{tab:rq2-pairs} cho kết quả đầy đủ của $24$ cặp định trước ở \RQ{2}, gồm cả các cặp bổ sung và các kết quả lẫn lộn không có trong \cref{tab:rq2-claims}.
 
+\Cref{tab:rq1} chỉ xếp hạng theo hai mục tiêu chính. \Cref{tab:turnaround} bổ sung thời gian quay vòng $\overline{T}$ trên cùng $12$ ô; đây là phân tích khám phá. \algo{QGroup}, \algo{QuFlex} và \algo{QCRAFT\_Shotwise} có hạng và tỉ số tốt nhất. Với \algo{QGroup} và \algo{QuFlex}, lợi thế rõ nhất khi hàng đợi dài: hạng của chúng là $2{,}6$ và $2{,}9$ ở \texttt{mixed\_queue}, so với $5{,}7$ và $5{,}3$ ở \texttt{mixed}. \algo{QCRAFT\_Shotwise} có hạng gần như nhau ở hai kịch bản này ($4{,}2$ và $4{,}1$). Ở \texttt{many\_jobs}, cả ba cũng thuộc năm giải thuật có $\overline{T}$ ngắn nhất (\cref{tab:scen-many-jobs}).
+
+Lợi thế này không giữ ở \texttt{mixed\_cut}, nơi nhiều job phải cắt và máy chênh lệch kích thước. Ở đó, hạng của ba giải thuật trên là $9{,}7$, $13{,}0$ và $15{,}4$, kém \algo{ParallelRoundRobin}, \algo{MTMB} và \algo{Greedy} ($5{,}9$--$6{,}5$), và còn đổi theo họ mạch: \algo{QGroup} có hạng $1{,}8$ với DJ nhưng $17{,}0$ với \texttt{qftentangled}. Vì hạng dao động mạnh giữa các ô, $17$ giải thuật khác không tách được khỏi \algo{QGroup} trên cả $12$ ô, và thứ tự trong nhóm này chỉ là xu hướng.
+
+Thứ hạng theo $\overline{T}$ không trùng với thứ hạng theo makespan (Kendall $\tau=0{,}57$ giữa hạng trung bình của $28$ giải thuật ở hai metric). \algo{SCIM\_MILQ\_Meta} có hạng makespan tốt nhất ($3{,}8$) nhưng hạng $\overline{T}$ là $9{,}4$, còn \algo{QGroup} có hạng $\overline{T}$ tốt nhất ($6{,}0$) nhưng hạng makespan là $13{,}4$. Một cách giải thích cho \algo{QGroup} đã nêu ở \cref{subsec:rq2}: gom các job có thời lượng gần nhau rút ngắn thời gian hoàn thành trung bình, nhưng có thể để máy bận nhất chạy lâu hơn.
+
+Khi mỗi lô chịu thêm $1{,}8$\,s và các job khác số shot (phần I, seed $1$--$10$), \algo{QuFlex} và \algo{QGroup} vẫn có hạng $\overline{T}$ tốt nhất ($5{,}8$ và $6{,}6$), còn \algo{QCRAFT\_Shotwise} tụt từ $8{,}2$ xuống $22{,}4$ trên cùng các seed. Vì vậy, khuyến nghị dùng nó khi ưu tiên $\overline{T}$ (\cref{tab:guide}) chỉ áp dụng khi chi phí cố định của mỗi lô nhỏ.
+
 \Cref{tab:moderators} là phân tích khám phá cho \RQ{3}, không nằm trong các dự đoán đã cam kết. Với mỗi giải thuật và mỗi metric, lợi thế so với \algo{RoundRobin} trên cùng seed là log của tỉ số makespan hoặc hiệu của fidelity. Lợi thế này được lấy trung bình theo seed trong mỗi ô có thiết lập mặc định, rồi được hồi quy tuyến tính trên ba đặc trưng kỳ vọng của workload trong ô, với kích thước job phân bố đều trong khoảng của kịch bản. Ba đặc trưng này là tải qubit (tổng số qubit kỳ vọng của các job chia cho tổng dung lượng cụm), tỉ lệ cặp job cùng vừa máy lớn nhất, và tỉ lệ job lớn hơn máy lớn nhất. Các đặc trưng được chuẩn hoá, nên mỗi hệ số là mức thay đổi của lợi thế khi đặc trưng tăng một độ lệch chuẩn; với makespan, hệ số âm là tốt hơn.
 
 Bảng chỉ ghi phần mà \cref{subsec:rq3} dùng: makespan của các giải thuật gộp, của \algo{ShotwiseOnly} và của \algo{QCRAFT\_Shotwise}. Để đối chiếu, ở $10$ giải thuật luôn chạy mỗi lô một job, hệ số của tỉ lệ cặp job vừa cùng một máy chỉ từ $-0{,}03$ đến $0{,}17$. Với fidelity, ba đặc trưng này giải thích được ít: $R^2$ dưới $0{,}45$ ở $24$ trên $27$ giải thuật và không quá $0{,}62$ ở ba giải thuật còn lại.
@@ -2914,6 +2924,55 @@ Kết quả của mọi giải thuật trên cả hai metric nằm trong \texttt
     \emph{Bài gốc}: metric mà bài gốc khẳng định A tốt hơn chính B (quy tắc ở \cref{subsec:stats}), sau khi quy $T_{\mathrm{total}}$, JCT và thời gian hoàn thành thành $\overline{T}$, PST, LPST và sai số của giá trị kỳ vọng thành $\overline{F}$, thời gian thực thi của cả workload thành $\cmax$. \emph{Bổ sung}: cặp không có trong bài gốc, hoặc có nhưng bài không nêu bên nào tốt hơn. \emph{Cận trên}: B là cận trên, không phải đối thủ. \emph{A/B}: tỉ số thời gian, trung bình nhân trên các ô, nhỏ hơn $1$ là A nhanh hơn. \emph{A$-$B}: hiệu fidelity trung bình. \emph{Ô}: số ô mà A -- B tốt hơn, phần còn lại của $12$ ô là hoà. \textsuperscript{a}Các thí nghiệm của bài gốc trái chiều nhau trên metric này, nên không được tính. \textsuperscript{b}Bài gốc chỉ khẳng định về chi phí tính bằng USD và số tác vụ, là các đại lượng không được đo ở đây. Nguồn: \texttt{analysis/cell\_pairs.csv}.
   \end{minipage}
 \end{table*}
+
+\begin{table}[tp]
+  \centering
+  \caption{Thời gian quay vòng trung bình $\overline{T}$ của $28$ giải thuật trên $12$ ô của E (post-hoc). Hạng: trung bình trên cả $12$ ô và trên bốn ô của mỗi kịch bản, $1$ là tốt nhất (\texttt{\_queue}, \texttt{\_cut}: \texttt{mixed\_queue}, \texttt{mixed\_cut}); in đậm: nhóm đứng đầu trên cả $12$ ô (\cref{subsec:stats}); như ở \cref{tab:rq1}, một giải thuật ngoài nhóm có thể có hạng tốt hơn một giải thuật trong nhóm. \emph{Tỉ số}: $\overline{T}$ chia cho $\overline{T}$ tốt nhất trong cùng khối, trung bình nhân trên $360$ khối. \emph{Giây}: trung bình cộng trên $360$ khối, nên chịu ảnh hưởng nhiều của các ô có lịch dài. \emph{Ô}: số ô mà giải thuật thuộc nhóm đứng đầu của riêng ô đó. Nguồn: \texttt{runs.csv}, \texttt{strengths/composite.csv}, \texttt{analysis/cell\_ranks.csv}.}
+  \label{tab:turnaround}
+  \scriptsize
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{@{}l cccc cc c@{}}
+    \toprule
+                & \multicolumn{4}{c}{Hạng} & \multicolumn{2}{c}{$\overline{T}$} & \\
+    \cmidrule(lr){2-5}\cmidrule(lr){6-7}
+    Giải thuật  & Cả E & \texttt{mixed} & \texttt{\_queue} & \texttt{\_cut} & Tỉ số & Giây & Ô \\
+    \midrule
+    \multicolumn{8}{@{}l}{\textit{Cơ sở (CS)}} \\
+    \algo{FFD} & $\mathbf{13{,}7}$ & $14{,}1$ & $14{,}7$ & $12{,}2$ & $1{,}64$ & $7{,}53$ & 0 \\
+    \algo{FFD\_v2} & $22{,}6$ & $25{,}7$ & $26{,}3$ & $15{,}7$ & $6{,}44$ & $29{,}30$ & 0 \\
+    \algo{Adaptive\_FFD} & $\mathbf{14{,}8}$ & $16{,}2$ & $17{,}2$ & $11{,}1$ & $1{,}80$ & $6{,}74$ & 0 \\
+    \algo{LPT} & $18{,}2$ & $18{,}9$ & $20{,}2$ & $15{,}7$ & $1{,}91$ & $10{,}14$ & 0 \\
+    \midrule
+    \multicolumn{8}{@{}l}{\textit{Tham chiếu (TC)}} \\
+    \algo{Greedy} & $\mathbf{9{,}6}$ & $10{,}2$ & $11{,}9$ & $6{,}5$ & $1{,}46$ & $6{,}47$ & 1 \\
+    \algo{Random} & $19{,}6$ & $22{,}1$ & $16{,}8$ & $20{,}0$ & $2{,}04$ & $9{,}42$ & 0 \\
+    \algo{RoundRobin} & $\mathbf{12{,}5}$ & $14{,}4$ & $13{,}7$ & $9{,}4$ & $1{,}56$ & $6{,}76$ & 0 \\
+    \algo{ParallelRoundRobin} & $\mathbf{9{,}2}$ & $9{,}8$ & $11{,}8$ & $5{,}9$ & $1{,}46$ & $6{,}45$ & 3 \\
+    \algo{BestFidelity} & $21{,}7$ & $20{,}8$ & $18{,}2$ & $26{,}2$ & $2{,}68$ & $14{,}61$ & 0 \\
+    \algo{SEF} & $25{,}5$ & $25{,}4$ & $25{,}0$ & $26{,}2$ & $4{,}04$ & $16{,}89$ & 0 \\
+    \algo{FDF} & $25{,}5$ & $25{,}3$ & $24{,}9$ & $26{,}2$ & $4{,}04$ & $16{,}89$ & 0 \\
+    \algo{QuCloudPlus} & $\mathbf{10{,}5}$ & $9{,}9$ & $11{,}7$ & $9{,}9$ & $1{,}46$ & $6{,}45$ & 0 \\
+    \algo{Vanilla} & $\mathbf{9{,}3}$ & $7{,}9$ & $6{,}4$ & $13{,}7$ & $1{,}53$ & $10{,}61$ & 1 \\
+    \algo{CutOnly} & $21{,}0$ & $23{,}6$ & $25{,}0$ & $14{,}6$ & $5{,}18$ & $22{,}82$ & 1 \\
+    \algo{ShotwiseOnly} & $\mathbf{8{,}9}$ & $5{,}3$ & $5{,}9$ & $15{,}6$ & $1{,}49$ & $9{,}19$ & 1 \\
+    \midrule
+    \multicolumn{8}{@{}l}{\textit{Cài đặt lại (CL)}} \\
+    \algo{QGroup} & $\mathbf{6{,}0}$ & $5{,}7$ & $2{,}6$ & $9{,}7$ & $1{,}14$ & $3{,}55$ & 6 \\
+    \algo{QuFlex} & $\mathbf{7{,}0}$ & $5{,}3$ & $2{,}9$ & $13{,}0$ & $1{,}26$ & $3{,}95$ & 2 \\
+    \algo{MILQ} & $\mathbf{12{,}1}$ & $12{,}4$ & $9{,}8$ & $14{,}1$ & $1{,}63$ & $9{,}54$ & 0 \\
+    \algo{SCIM\_MILQ\_Meta} & $\mathbf{9{,}4}$ & $10{,}2$ & $10{,}4$ & $7{,}6$ & $1{,}50$ & $6{,}39$ & 0 \\
+    \algo{SCIM\_MILQ\_RL} & $\mathbf{13{,}6}$ & $13{,}9$ & $14{,}6$ & $12{,}2$ & $1{,}64$ & $7{,}52$ & 0 \\
+    \algo{QCOEM} & $16{,}8$ & $16{,}6$ & $17{,}3$ & $16{,}5$ & $1{,}78$ & $7{,}48$ & 0 \\
+    \algo{ResourceAware} & $\mathbf{16{,}8}$ & $13{,}5$ & $20{,}4$ & $16{,}6$ & $2{,}80$ & $14{,}92$ & 0 \\
+    \algo{FidelityGNN} & $\mathbf{12{,}1}$ & $11{,}2$ & $13{,}9$ & $11{,}3$ & $1{,}50$ & $4{,}84$ & 0 \\
+    \algo{NoTaDS} & $25{,}8$ & $27{,}4$ & $27{,}9$ & $22{,}3$ & $9{,}79$ & $45{,}50$ & 0 \\
+    \algo{Qonductor} & $16{,}8$ & $15{,}8$ & $14{,}0$ & $20{,}6$ & $1{,}74$ & $8{,}89$ & 0 \\
+    \algo{QOS} & $\mathbf{9{,}8}$ & $10{,}1$ & $7{,}5$ & $11{,}7$ & $1{,}47$ & $6{,}45$ & 1 \\
+    \algo{MTMB} & $\mathbf{9{,}1}$ & $10{,}3$ & $10{,}9$ & $6{,}1$ & $1{,}45$ & $6{,}45$ & 2 \\
+    \algo{QCRAFT\_Shotwise} & $\mathbf{7{,}9}$ & $4{,}1$ & $4{,}2$ & $15{,}4$ & $1{,}42$ & $9{,}00$ & 6 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
 
 \begin{table}[tp]
   \centering
