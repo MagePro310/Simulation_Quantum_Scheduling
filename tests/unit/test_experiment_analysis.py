@@ -578,9 +578,20 @@ def test_the_overall_pareto_figure_is_drawn_and_its_front_is_the_csvs(rows, tmp_
     }
 
 
-def test_the_overall_pareto_figure_enlarges_something_even_if_nobody_is_near_the_best(tmp_path):
-    analysis_plots._draw_overall_pareto({"A": (2.5, 0.8), "B": (4.0, 0.9)}, {"A": "ours"}, tmp_path / "pareto")
-    assert (tmp_path / "pareto.pdf").exists()
+def test_the_overall_pareto_figure_enlarges_the_whole_front(tmp_path, monkeypatch):
+    import matplotlib.pyplot as plt
+
+    figures = []
+    monkeypatch.setattr(analysis_plots, "_save", lambda fig, *args, **kwargs: figures.append(fig))
+    points = {"Fast": (1.1, 0.8), "Middle": (2.5, 0.9), "Faithful": (4.0, 0.95), "Slow": (9.0, 0.85)}
+    analysis_plots._draw_overall_pareto(points, {"Fast": "ours"}, tmp_path / "pareto")
+    wide, close = figures[0].axes
+    names = [{text.get_text() for text in ax.texts} for ax in (wide, close)]
+    limits = close.get_xlim(), close.get_ylim()
+    plt.close(figures[0])
+    assert names == [{"Slow"}, {"Fast", "Middle", "Faithful"}]
+    for name in ("Fast", "Middle", "Faithful"):
+        assert all(low < value < high for value, (low, high) in zip(points[name], limits, strict=True))
 
 
 def test_algorithms_on_the_same_spot_share_one_label():

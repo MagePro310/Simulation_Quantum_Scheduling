@@ -64,8 +64,8 @@ _OFFSETS = [(4, 3), (4, -9), (-4, 3), (-4, -9), (0, 6), (0, -12), (8, 9), (8, -1
 # farther places, joined to the point by a leader line, for a label that fits none of the near ones
 _FAR_OFFSETS = [(dx, dy) for dy in (16, -22, 28, -34, 40, -46) for dx in (14, -14, 32, -32)]
 
-OVERALL_ZOOM = 1.75  # the overall Pareto figure enlarges the algorithms up to this normalised makespan
-SAME_SPOT = 0.0005  # and names two algorithms together if both their coordinates differ by less
+CLEARLY = 1.2  # a label without a leader line is this many times farther from any other point
+SAME_SPOT = 0.0005  # the overall Pareto figure names two algorithms together if both coordinates differ by less
 
 
 def _fmt(value: float) -> str:
@@ -154,7 +154,7 @@ def _gap(box, point) -> float:
 def _place_labels(ax, labels: list[tuple[str, float, float, str]], steps: Sequence[tuple[float, float]] = ()) -> None:
     """Direct labels next to their points. Each goes to the first offset that overlaps no point
     or label and stays inside the axes; a near label must also lie closer to its own point than
-    to any other, and a far one gets a leader line. `steps`: the points of a step line (where =
+    to any other (CLEARLY so), and a far one gets a leader line. `steps`: the points of a step line (where =
     "post") that the labels must not cross either."""
     from matplotlib.text import Text
 
@@ -173,7 +173,8 @@ def _place_labels(ax, labels: list[tuple[str, float, float, str]], steps: Sequen
         inside = frame.x0 <= box.x0 and box.x1 <= frame.x1 and frame.y0 <= box.y0 and box.y1 <= frame.y1
         clear = not any(box.x0 < b[2] and box.x1 > b[0] and box.y0 < b[3] and box.y1 > b[1] for b in taken)
         # without a leader line, the label must read as its own point's
-        own_nearest = not near or all(_gap(box, p) >= _gap(box, points[own]) for p in points)
+        others = [p for i, p in enumerate(points) if i != own]
+        own_nearest = not near or all(_gap(box, p) >= CLEARLY * _gap(box, points[own]) for p in others)
         return inside and clear and own_nearest
 
     for index in sorted(range(len(labels)), key=lambda i: -points[i][1]):
@@ -243,39 +244,43 @@ def _joined_labels(points: dict[str, tuple[float, float]], front: list[str]) -> 
     ]
 
 
+def _log_makespan_axis(ax, ticks: Sequence[float]) -> None:
+    ax.set_xscale("log")
+    ax.set_xticks(ticks, [f"{t:g}" for t in ticks])
+    ax.minorticks_off()
+    ax.set_xlabel("Makespan / best makespan of the workload", fontsize=7, color=TEXT)
+
+
 def _draw_overall_pareto(points: dict[str, tuple[float, float]], groups_of: dict[str, str], stem: Path) -> None:
     """The overall front of the paper: normalised_points with every algorithm named. Left all of
-    them, on a log makespan axis; right the crowded region (up to OVERALL_ZOOM times the best
-    makespan) enlarged. Drawn at its printed size (the page's width)."""
+    them; right, enlarged, those up to the slowest one on the front, so the whole front is in it.
+    Both makespan axes are log. Drawn at its printed size (the page's width)."""
     import matplotlib.pyplot as plt
     from matplotlib.patches import Rectangle
 
-    fig, (wide, close) = plt.subplots(1, 2, figsize=(7.0, 3.7), width_ratios=(1, 1.75))
+    fig, (wide, close) = plt.subplots(1, 2, figsize=(7.0, 3.9), width_ratios=(1, 2.2))
     pending: dict = {}
     front = _scatter(wide, points, groups_of, pending)
     _scatter(close, points, groups_of, pending)
 
-    limit = max(OVERALL_ZOOM, 1.1 * min(x for x, _ in points.values()))  # never an empty region
+    limit = 1.07 * max(points[name][0] for name in front)
     crowded = {name: xy for name, xy in points.items() if xy[0] <= limit}
     for ax, shown in ((wide, points.keys() - crowded.keys()), (close, crowded.keys())):
         pending[ax] = _joined_labels({n: points[n] for n in points if n in shown}, front)
-        ax.set_xlabel("Makespan / best makespan of the workload", fontsize=7, color=TEXT)
+    slowest = max(x for x, _ in points.values())
+    _log_makespan_axis(wide, [t for t in (1, 1.5, 2, 3, 5, 8, 12, 20) if t <= 1.2 * slowest])
+    _log_makespan_axis(close, [t for t in (1, 1.1, 1.2, 1.3, 1.4, 1.6, 1.8, 2, 2.4, 3, 5, 8, 12, 20) if t <= limit])
     wide.set_ylabel("Fidelity / best fidelity of the workload", fontsize=7, color=TEXT)
 
-    wide.set_xscale("log")
-    ticks = [t for t in (1, 1.5, 2, 3, 5, 8, 12, 20) if t <= 1.2 * max(x for x, _ in points.values())]
-    wide.set_xticks(ticks, [f"{t:g}" for t in ticks])
-    wide.minorticks_off()
     ys = [y for _, y in crowded.values()]
     pad = 0.09 * (max(ys) - min(ys)) or 0.01
-    close.set_xlim(0.87, limit)  # 1 is the best possible; the room on its left is for labels
-    close.set_xticks(np.arange(1.0, limit, 0.1))
+    close.set_xlim(0.85, limit)  # 1 is the best possible; the room on its left is for labels
     close.set_ylim(min(ys) - pad, max(ys) + pad)
     (x0, x1), (y0, y1) = close.get_xlim(), close.get_ylim()
     wide.add_patch(Rectangle((x0, y0), x1 - x0, y1 - y0, fill=False, edgecolor=TEXT_2, lw=0.6, zorder=2))
     wide.set_xlim(left=0.96 * x0)  # the whole box in view
-    wide.set_ylim(bottom=y0 - 0.03 * (y1 - y0))
-    wide.set_title("(a) all algorithms (log scale)", fontsize=7.5, color=TEXT, loc="left")
+    wide.set_ylim(y0 - 0.03 * (y1 - y0), y1 + 0.03 * (y1 - y0))
+    wide.set_title("(a) all algorithms", fontsize=7.5, color=TEXT, loc="left")
     close.set_title("(b) the box in (a), enlarged", fontsize=7.5, color=TEXT, loc="left")
 
     _group_legend(fig, [g for g in GROUP_STYLE if g in {groups_of.get(n) for n in points}])
